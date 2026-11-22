@@ -1,0 +1,51 @@
+# Repository Instructions
+
+This file governs work in this repository. Read `docs/PRODUCT_SPEC.md` before making product or architecture decisions. Keep the product specification current when an accepted requirement changes.
+
+## Language and communication
+
+- Write source code, identifiers, comments, tests, documentation, commit messages, pull requests, and user facing text in the application in English.
+- Keep comments focused on intent, invariants, and non-obvious platform behavior. Prefer clear code over comments that restate it.
+- Use plain English in documentation. Record assumptions and unresolved decisions explicitly.
+
+## Product scope
+
+- Deliver a Windows-first desktop client for VLESS + REALITY and visual traffic routing. The user's own VPS must work with an imported connection profile.
+- Support direct, block, VLESS proxy, and Windows Zapret actions as specified in `docs/PRODUCT_SPEC.md`.
+- Treat Android, a local AI assistant, and WARP as later phases. Preserve clean extension points without implementing speculative frameworks for them.
+- The future Android-to-Windows LAN path must terminate in a local proxy on Windows; Windows Zapret does not support forwarded traffic as a simple network gateway. Validate the final integration on real devices before claiming support.
+
+## Engineering standards
+
+- Keep the domain model and routing policy independent of UI widgets, Xray configuration, and operating system APIs. UI and generated configuration must derive from the same saved policy.
+- Define small, explicit interfaces at platform and process boundaries. Validate untrusted input, including subscription content, imported URIs, update metadata, and AI-generated actions if that feature is added later.
+- Make configuration application atomic: validate first, apply, confirm health, and roll back to the previous working configuration on failure.
+- Never silently change the user's routing policy. Explain precedence, fallback, DNS behavior, and the effective route for a queried destination.
+- Treat credentials and subscription URLs as secrets. Do not log them, include them in diagnostic exports, or commit them. Store them using an appropriate Windows credential facility.
+- Pin and document third-party components and licenses. Verify provenance and integrity before installing executable updates. Never run downloaded scripts or archives without validation.
+- Prefer small, reviewable changes. Do not add a dependency without explaining its purpose, maintenance status, license, and effect on distribution.
+- Preserve accessibility: keyboard navigation, readable labels, visible focus, and a usable non-graph representation of routing rules.
+
+## Tests and evidence
+
+- Add automated tests for every behavior change and regression fix. Cover policy precedence, parsing, validation, config generation, persistence, process lifecycle, failure recovery, and security-sensitive boundaries.
+- Use unit tests for pure logic, contract tests for adapters, integration tests for Xray/Zapret and OS-facing components, and end-to-end smoke tests for the installed application. Critical user journeys must be exercised through the real UI or a thin automation layer, not only by calling internal functions.
+- Keep a repeatable Windows test environment. Separate tests that require administrator rights, network access, a VPS, or a real Android device, and document how each is run. CI must run deterministic tests; hardware and network tests may run in a documented release gate.
+- A passing test is insufficient evidence by itself. For every new or materially changed test, deliberately introduce a small temporary defect in the behavior it claims to protect, run the test and observe the expected failure, restore the code, then run the test again and observe success. Record the defect, failing assertion, and restored result in the pull request or task notes. Never commit the defect. If mutation is impractical, explain why and provide an equivalent independent check.
+- Test observable outcomes rather than implementation details. Do not weaken assertions, alter fixtures to fit a bug, or mock away the boundary the test is intended to verify.
+- Run the focused tests during development and the relevant full suite before completion. Report commands, results, and any unrun gates honestly.
+
+## Documentation
+
+- `docs/PRODUCT_SPEC.md` is the product source of truth. Keep acceptance criteria testable and distinguish committed scope from later ideas.
+- Maintain a README with setup, supported platforms, architecture overview, development commands, and user installation instructions once implementation begins.
+- Record important architecture decisions in short dated ADRs under `docs/adr/`, including alternatives and consequences.
+- Document privileges, network behavior, update channels, bundled licenses, and limitations that users need to make informed choices.
+- Keep a local working plan in `PLAN.md`. It is intentionally ignored by Git; durable decisions belong in tracked documentation.
+
+## Git and collaboration
+
+- Use a dedicated branch for each task, named `feature/<topic>`, `fix/<topic>`, or `docs/<topic>`. Do not develop directly on the default branch after initialization.
+- If delegating to a subagent, assign a bounded task and give it an isolated Git worktree and branch. Agents must not switch branches or edit files in another agent's worktree. Integrate changes only after reviewing the diff and running relevant tests.
+- Make commits focused and self-contained. Use imperative English subjects such as `Add routing policy validation`; explain why in the body when the reason is not obvious. Do not commit generated build outputs, credentials, local plans, or failing tests.
+- Before merging, review the diff, confirm documentation and tests match the behavior, and verify the relevant CI and release gates. Resolve conflicts intentionally; do not discard another agent's work to make a merge pass.
