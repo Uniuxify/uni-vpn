@@ -17,10 +17,12 @@ Build an open-source Windows desktop client that makes traffic routing understan
 5. Support `direct`, `block`, and `vless_proxy` exits, plus the local `zapret` processing stage followed by `direct`. The UI must distinguish selectors, processing stages, and exits.
 6. Install, check for updates, update, start, stop, and test the Windows Zapret package from its official release source. Preserve user data and the last working version on update failure.
 7. Provide diagnostics and automated tests for the core journeys, including a release smoke test on Windows.
+8. Use a phone-first interface on Windows. The main screen centers one prominent connection control that starts and stops the configured routing system as a whole.
 
 ### Later phases, outside Version 1
 
 - Android client using a shared policy model and a platform-specific VPN service.
+- Reuse the same visual design, navigation model, and policy interactions on Android. Platform permission and background-service flows may differ, but the primary screens should feel like the same application.
 - A LAN companion mode: Android sends selected traffic to an authenticated proxy on the Windows machine, which creates outgoing connections locally so Windows Zapret can process them. This mode requires both devices to reach each other on the local network and the Windows machine to remain running. UDP behavior needs separate validation.
 - Cloudflare WARP as an additional exit, subject to platform feasibility and service terms. A proposed `zapret -> WARP` path needs a separate proof of concept and precise semantics: Zapret may affect the outer connection to Cloudflare, not the encrypted website traffic inside WARP. Do not present this path as supported in Version 1.
 - An optional local AI assistant. It may propose validated policy edits and diagnostic commands through a narrow application API, with user review for consequential changes. The core application must not depend on a model.
@@ -28,11 +30,20 @@ Build an open-source Windows desktop client that makes traffic routing understan
 
 ## 3. Primary user journeys
 
-1. **Connect to a VPS.** Import a `vless://` URI, review the parsed endpoint and REALITY settings, save it, connect, and see a meaningful connectivity result.
+1. **Connect the system.** Import a `vless://` URI, review the parsed endpoint and REALITY settings, save it, then use the single main connection control to activate the configured routing paths and see an accurate result.
 2. **Build a path.** Add or edit a destination selector on the graph, connect it to a compatible processing stage and exit, save, and see the path take effect without editing JSON.
 3. **Understand a route.** Enter a domain or IP and see the winning selector expression, precedence, processing stages, exit, and relevant DNS or protocol limitations.
 4. **Use Zapret.** Install the verified official package, run its strategy tests from the UI, inspect results, select a strategy, and build a `PC -> selector -> Zapret -> direct` path.
 5. **Recover.** If a configuration, core process, update, or strategy fails, show an actionable error and restore the last known working state where possible.
+
+### Interface and main connection control
+
+- Design the interface for a narrow portrait phone viewport first. On Windows, display the same compact application layout in a centered, phone-width content column rather than stretching controls, cards, and navigation across a wide desktop window. The surrounding desktop space may remain visually quiet. The layout must still handle window resizing, display scaling, and keyboard use.
+- Put one large, clearly labeled Connect/Disconnect control at the visual center of the main screen. Show the current state next to it: disconnected, preparing, connecting, connected, disconnecting, or error. Do not indicate success until the required components are active and connectivity has been checked.
+- One press of Connect activates the saved policy as one operation: validate it, start the required Xray/TUN components and any selected Zapret strategy, install the effective routes, and report failures. A missing profile, Zapret installation, permission, or other required dependency leads to a guided setup or actionable error, never a false connected state.
+- One press of Disconnect stops the app-managed tunnel and Zapret processes, removes app-managed routing/DNS changes, and returns the machine to its prior network behavior. Graph rules remain saved but are not enforced while disconnected. The app must show when cleanup fails.
+- Keep graph editing, profiles, Zapret tests/updates, and diagnostics accessible through secondary navigation. These are not separate main power buttons. The graph must support pan/zoom or a focused path view on a narrow screen, with the equivalent list/editor available for accessibility.
+- Keep labels, status, errors, and onboarding in English as required by `AGENTS.md`. Avoid a decorative phone frame that consumes usable space; the centered content should remain a normal resizable desktop application.
 
 ## 4. Typed graph and routing policy
 
@@ -62,7 +73,7 @@ Selector and destination nodes may appear at different positions in the drawing,
 
 ## 5. Windows components
 
-- **UI:** accessible desktop interface with a typed graph, equivalent path list/editor, profile management, connection status, Zapret management, and diagnostics.
+- **UI:** shared phone-first design with a centered compact layout on Windows, one main connection control, a typed graph, equivalent path list/editor, profile management, Zapret management, and diagnostics.
 - **Policy service:** validates graph shapes and selector logic, resolves precedence, computes effective paths, and generates backend configurations. It must be testable without a running UI.
 - **Rule-data manager:** pins and updates compatible `geosite` and `geoip` datasets, validates referenced categories, records dataset provenance/version, and supports rollback. Explain that category membership and IP geolocation are approximations that can change.
 - **Xray adapter:** manages the pinned Xray-core version, profile import, configuration validation, lifecycle, TUN/system-routing integration, and logs with secrets redacted.
@@ -75,12 +86,14 @@ The preferred starting stack is Flutter for the UI and Xray-core for the VLESS +
 ## 6. Acceptance criteria for Version 1
 
 - A user can import a valid VLESS + REALITY profile for their VPS, connect, disconnect, and receive accurate status and useful errors without using a terminal.
+- On a wide Windows window, the main interface remains centered at phone-like width. The primary connection control is visually central, keyboard accessible, and clearly reports every transition and failure. Narrow-window and display-scaling checks keep all essential controls usable.
+- The single Connect action activates all components required by the saved policy; Disconnect removes app-managed network changes and stops app-managed processes. Missing dependencies and partial startup or cleanup failures are visible and covered by integration and smoke tests.
 - A user can create, connect, reorder, edit, disable, and delete typed paths in either the graph or list. Both views remain consistent after restart. Invalid chains are rejected with actionable explanations.
 - Direct, block, and VPS paths produce the expected observed result for representative domains and IPs. The path inspector identifies the winning selector expression, priority, processors, exit, and default path.
 - The reference graph's Version 1 paths can coexist: advertising categories block, connections matching both the RU domain and RU IP conditions go direct, a specific site uses VLESS, and Discord uses local Zapret. Tests verify AND semantics and priority when categories overlap explicit destinations.
 - A selected Zapret strategy can be installed or updated and tested from the UI. At least one representative site can be routed through local Zapret while a second site uses VLESS and a third goes direct on the same machine.
 - A bad profile, invalid rule, interrupted update, or failed backend start does not silently leave the system in an unintended routing state. The app reports the failure and restores or clearly identifies the prior state.
-- Automated unit and integration suites pass. A documented Windows end-to-end smoke run covers import, connection, graph editing, AND selector lists, each Version 1 path shape, restart persistence, Zapret test execution, and recovery.
+- Automated unit and integration suites pass. A documented Windows end-to-end smoke run covers import, the main connection control and state transitions, connection, disconnection and cleanup, graph editing, AND selector lists, each Version 1 path shape, restart persistence, Zapret test execution, and recovery.
 - The release includes English documentation, third-party license notices, reproducible build instructions, and a clear statement of supported Windows versions and known limitations.
 
 ## 7. Open decisions and validation work
