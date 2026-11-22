@@ -1,0 +1,5 @@
+Placeholder for the central connection button image in the connected state.
+
+Replace this placeholder with your artwork named connect-on.png in this directory.
+Use a transparent background if the artwork should sit directly on the button.
+The button must still have an accessible text label: Disconnect.
