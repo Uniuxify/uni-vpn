@@ -28,6 +28,7 @@ This file governs work in this repository. Read `docs/PRODUCT_SPEC.md` before ma
 
 ## Tests and evidence
 
+- For optional live proxy integration tests, read the subscription URL from `secrets/subscription-url.txt` when that file exists. It is a local, Git-ignored fixture supplied by the user, not a production default or a required CI dependency. Do not print the URL, embed it in snapshots or reports, send it to unrelated services, or commit a copy. Skip live tests with a clear reason when the file or network access is unavailable; keep deterministic tests runnable without it.
 - Add automated tests for every behavior change and regression fix. Cover policy precedence, parsing, validation, config generation, persistence, process lifecycle, failure recovery, and security-sensitive boundaries.
 - Use unit tests for pure logic, contract tests for adapters, integration tests for Xray/Zapret and OS-facing components, and end-to-end smoke tests for the installed application. Critical user journeys must be exercised through the real UI or a thin automation layer, not only by calling internal functions.
 - Keep a repeatable Windows test environment. Separate tests that require administrator rights, network access, a VPS, or a real Android device, and document how each is run. CI must run deterministic tests; hardware and network tests may run in a documented release gate.
