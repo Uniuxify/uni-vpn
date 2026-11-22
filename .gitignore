@@ -2,6 +2,8 @@
 /PLAN.md
 
 # Local secrets and environment
+/secrets/**
+!/secrets/.gitkeep
 .env
 .env.*
 !.env.example
