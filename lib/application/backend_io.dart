@@ -1,0 +1,140 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+
+import '../domain/health_probe.dart';
+import 'backend.dart';
+
+class WindowsXrayBackend implements VpnBackend {
+  Process? _process;
+  File? _configFile;
+
+  Future<int> _reserveProbePort() async {
+    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = socket.port;
+    await socket.close();
+    return port;
+  }
+
+  Future<void> _checkProxy(int port) async {
+    final client = HttpClient();
+    client.findProxy = (_) => 'PROXY 127.0.0.1:$port';
+    client.connectionTimeout = const Duration(seconds: 8);
+    try {
+      final request = await client
+          .getUrl(Uri.parse('https://www.gstatic.com/generate_204'))
+          .timeout(const Duration(seconds: 10));
+      final response = await request.close().timeout(
+        const Duration(seconds: 10),
+      );
+      await response.drain<void>();
+      if (response.statusCode != 204) {
+        throw StateError('VLESS health check returned an unexpected response.');
+      }
+    } catch (_) {
+      throw StateError(
+        'VLESS health check failed. Verify the profile and server.',
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<File> _findXray() async {
+    final configured = Platform.environment['UNI_VPN_XRAY_PATH'];
+    final executable = File(
+      configured ??
+          '${Directory.current.path}${Platform.pathSeparator}runtime${Platform.pathSeparator}xray${Platform.pathSeparator}v26.10.31${Platform.pathSeparator}xray.exe',
+    );
+    if (!await executable.exists()) {
+      throw StateError(
+        'Xray is missing. Install the verified core before connecting.',
+      );
+    }
+    return executable;
+  }
+
+  @override
+  Future<void> connect(
+    Map<String, Object?> configuration, {
+    required bool usesZapret,
+  }) async {
+    if (!Platform.isWindows) {
+      throw StateError('This backend is available on Windows only.');
+    }
+    if (usesZapret) {
+      throw StateError('Zapret integration is not available yet.');
+    }
+    if (_process != null) throw StateError('Xray is already running.');
+    final executable = await _findXray();
+    final probePort = await _reserveProbePort();
+    final effectiveConfiguration = addHealthProbe(
+      configuration,
+      port: probePort,
+    );
+    final support = await getApplicationSupportDirectory();
+    await support.create(recursive: true);
+    final configFile = File(
+      '${support.path}${Platform.pathSeparator}active-config.json',
+    );
+    _configFile = configFile;
+    await configFile.writeAsString(
+      jsonEncode(effectiveConfiguration),
+      flush: true,
+    );
+    final environment = {'XRAY_LOCATION_ASSET': executable.parent.path};
+    try {
+      final validation = await Process.run(executable.path, [
+        'run',
+        '-test',
+        '-c',
+        configFile.path,
+      ], environment: environment);
+      if (validation.exitCode != 0) {
+        throw StateError('Xray rejected the generated configuration.');
+      }
+      final process = await Process.start(executable.path, [
+        'run',
+        '-c',
+        configFile.path,
+      ], environment: environment);
+      _process = process;
+      process.stdout.drain<void>();
+      process.stderr.drain<void>();
+      final exitedEarly = await Future.any<bool>([
+        process.exitCode.then((_) => true),
+        Future<bool>.delayed(const Duration(seconds: 2), () => false),
+      ]);
+      if (exitedEarly) {
+        throw StateError(
+          'Xray stopped during startup. Check administrator rights and TUN availability.',
+        );
+      }
+      await _checkProxy(probePort);
+    } catch (_) {
+      await disconnect();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> disconnect() async {
+    final process = _process;
+    _process = null;
+    if (process != null) {
+      process.kill();
+      await process.exitCode.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => -1,
+      );
+    }
+    final configFile = _configFile;
+    _configFile = null;
+    if (configFile != null && await configFile.exists()) {
+      await configFile.delete();
+    }
+  }
+}
+
+VpnBackend createBackend() => WindowsXrayBackend();

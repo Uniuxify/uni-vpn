@@ -1,0 +1,29 @@
+# Uni VPN Client
+
+Windows-first, open-source VPN client with a visual routing policy. The first implementation uses Flutter for a phone-width interface and Xray-core for VLESS + REALITY and TUN routing. Android, WARP, and the local assistant are later phases. The product requirements are in [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md).
+
+## Current state
+
+The Flutter application can import a VLESS + REALITY link or an HTTPS subscription, save routing paths as a graph, and compile them to a pinned Xray configuration. The Windows backend starts Xray and makes a local HTTP proxy probe through VLESS before reporting a successful connection. This is an **incomplete development build**: Zapret installation and strategies, continuing health monitoring, route inspection, release packaging, and a native Windows smoke test remain to be implemented. Do not rely on the current connection indicator as proof that all traffic is protected.
+
+## Development setup
+
+1. Install Flutter 3.50.1 or a compatible Flutter release with Dart 3.14.
+2. Install Visual Studio with **Desktop development with C++**, including MSVC, CMake tools, and a Windows SDK. Flutter needs this to build the Windows runner.
+3. Run `flutter pub get`.
+4. Run `powershell -ExecutionPolicy Bypass -File scripts/install-xray.ps1` to download the pinned Xray release and verify its SHA-256 before extraction. The executable and geodata remain in ignored `runtime/`.
+5. Run `flutter run -d windows` once `flutter doctor -v` reports the Windows toolchain ready.
+
+The app looks for Xray at `runtime/xray/v26.10.31/xray.exe` relative to the working directory, or at `UNI_VPN_XRAY_PATH` if set. The current TUN setup may require administrator rights. Native connection behavior has not yet passed a real Windows smoke test.
+
+## Verification
+
+Run `flutter analyze` and `flutter test`. The pinned Xray contract test runs if its executable is installed. The private subscription test is opt-in: put the user-supplied URL in ignored `secrets/subscription-url.txt`, then run `UNI_VPN_LIVE_TEST=1 flutter test test/live_subscription_test.dart` in a shell that supports that syntax. This test fetches the subscription and checks that Xray accepts a generated configuration. It does not connect to the VPS or change system routing.
+
+Tests for new behavior use a temporary source mutation to verify that the relevant assertion fails, followed by restoration and a passing rerun. Test evidence and remaining release gates are tracked in [docs/TESTING.md](docs/TESTING.md).
+
+## Security and components
+
+The subscription URL and VLESS profiles use `flutter_secure_storage`; routing policy is stored in the application support directory. Xray currently requires a temporary JSON configuration containing connection credentials. The app removes that file on a normal disconnect, but a crash can leave it behind; cleanup and Windows access control hardening are still required. Never commit or log subscription URLs or generated configs.
+
+Xray-core v26.10.31 is pinned by SHA-256 in `scripts/install-xray.ps1`. It is licensed under [MPL 2.0](https://github.com/XTLS/Xray-core/blob/main/LICENSE). Zapret integration is planned around the official [Flowseal release](https://github.com/Flowseal/zapret-discord-youtube/releases), with an independent update and validation path.

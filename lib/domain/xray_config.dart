@@ -1,0 +1,131 @@
+import 'policy.dart';
+import 'profile.dart';
+
+Map<String, Object?> _fieldForCondition(Condition condition) =>
+    switch (condition.kind) {
+      ConditionKind.domain => {
+        'domain': ['full:${condition.value.toLowerCase()}'],
+      },
+      ConditionKind.domainSuffix => {
+        'domain': ['domain:${condition.value.toLowerCase()}'],
+      },
+      ConditionKind.geosite => {
+        'domain': ['geosite:${condition.value.toLowerCase()}'],
+      },
+      ConditionKind.ip || ConditionKind.cidr => {
+        'ip': [condition.value],
+      },
+      ConditionKind.geoip => {
+        'ip': ['geoip:${condition.value.toLowerCase()}'],
+      },
+    };
+
+Map<String, Object?> compileXrayConfig(
+  RoutingPolicy policy,
+  List<VlessProfile> profiles,
+) {
+  validatePolicy(policy);
+  final profileById = {for (final profile in profiles) profile.id: profile};
+  final requiredIds = <String>{};
+  for (final path in policy.paths.where((path) => path.enabled)) {
+    final exit = analyzePath(path).exit;
+    if (exit.exit == ExitKind.vless) requiredIds.add(exit.profileId!);
+  }
+  if (policy.defaultExit == ExitKind.vless && profiles.isEmpty) {
+    throw const FormatException('Default VLESS exit needs a profile.');
+  }
+  for (final id in requiredIds) {
+    if (!profileById.containsKey(id)) {
+      throw const FormatException(
+        'A route references a missing VLESS profile.',
+      );
+    }
+  }
+  final outbounds = <Map<String, Object?>>[
+    {'tag': 'direct', 'protocol': 'freedom'},
+    {'tag': 'block', 'protocol': 'blackhole'},
+  ];
+  for (final profile in profiles.where(
+    (profile) =>
+        requiredIds.contains(profile.id) ||
+        policy.defaultExit == ExitKind.vless,
+  )) {
+    outbounds.add({
+      'tag': 'vless:${profile.id}',
+      'protocol': 'vless',
+      'settings': {
+        'address': profile.address,
+        'port': profile.port,
+        'id': profile.userId,
+        'encryption': 'none',
+        'flow': profile.flow,
+      },
+      'streamSettings': {
+        'network': 'raw',
+        'security': 'reality',
+        'realitySettings': {
+          'serverName': profile.serverName,
+          'fingerprint': profile.fingerprint,
+          'publicKey': profile.publicKey,
+          'shortId': profile.shortId,
+          'spiderX': profile.spiderX,
+        },
+      },
+    });
+  }
+  final rules = <Map<String, Object?>>[];
+  final orderedPaths = policy.paths.where((path) => path.enabled).toList()
+    ..sort((a, b) => a.priority.compareTo(b.priority));
+  for (final path in orderedPaths) {
+    final analysis = analyzePath(path);
+    final criteria = <String, Object?>{};
+    for (final condition in analysis.selector.conditions) {
+      criteria.addAll(_fieldForCondition(condition));
+    }
+    rules.add({
+      'type': 'field',
+      ...criteria,
+      'outboundTag': analysis.exit.exit == ExitKind.vless
+          ? 'vless:${analysis.exit.profileId}'
+          : analysis.exit.exit!.name,
+      'ruleTag': path.id,
+    });
+  }
+  final defaultTag = policy.defaultExit == ExitKind.vless
+      ? 'vless:${profiles.first.id}'
+      : policy.defaultExit.name;
+  rules.add({
+    'type': 'field',
+    'network': 'tcp,udp',
+    'outboundTag': defaultTag,
+    'ruleTag': 'default',
+  });
+  return {
+    'log': {'loglevel': 'warning'},
+    'dns': {
+      'servers': ['1.1.1.1', '8.8.8.8'],
+    },
+    'inbounds': [
+      {
+        'tag': 'system-tun',
+        'protocol': 'tun',
+        'settings': {
+          'name': 'uni-vpn',
+          'desc': 'Uni VPN',
+          'mtu': 1500,
+          'gateway': ['172.19.0.1/16', 'fd00:19::1/64'],
+          'dns': ['1.1.1.1', '8.8.8.8'],
+          'autoSystemRoutingTable': ['0.0.0.0/0', '::/0'],
+          'autoOutboundsInterface': 'auto',
+        },
+        'sniffing': {
+          'enabled': true,
+          'destOverride': ['http', 'tls', 'quic'],
+          'routeOnly': true,
+        },
+      },
+    ],
+    'outbounds': outbounds,
+    'routing': {'domainStrategy': 'IPIfNonMatch', 'rules': rules},
+  };
+}

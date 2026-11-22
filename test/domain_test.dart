@@ -1,0 +1,97 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:uni_vpn_client/domain/policy.dart';
+import 'package:uni_vpn_client/domain/profile.dart';
+import 'package:uni_vpn_client/domain/xray_config.dart';
+
+void main() {
+  test('VLESS import keeps REALITY connection fields', () {
+    final profile = parseVlessUri(
+      'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&type=tcp&sni=www.example.com&pbk=public-key&sid=abcd&fp=chrome&flow=xtls-rprx-vision#Home',
+    );
+    expect(profile.name, 'Home');
+    expect(profile.address, 'vpn.example.com');
+    expect(profile.port, 443);
+    expect(profile.serverName, 'www.example.com');
+    expect(profile.publicKey, 'public-key');
+    expect(profile.shortId, 'abcd');
+    expect(profile.flow, 'xtls-rprx-vision');
+  });
+
+  test('graph rejects Zapret chained into VLESS', () {
+    final path = createPath(
+      name: 'Discord',
+      conditions: [const Condition(ConditionKind.domain, 'discord.com')],
+      exit: ExitKind.vless,
+      priority: 10,
+      profileId: 'p1',
+      zapret: true,
+    );
+    expect(() => analyzePath(path), throwsA(isA<FormatException>()));
+  });
+
+  test('graph rejects a processor after the exit', () {
+    final path = createPath(
+      name: 'Discord',
+      conditions: [const Condition(ConditionKind.domain, 'discord.com')],
+      exit: ExitKind.direct,
+      priority: 10,
+      zapret: true,
+    );
+    final nodes = path.nodes;
+    final invalid = RoutePath(
+      id: path.id,
+      name: path.name,
+      enabled: true,
+      priority: 10,
+      nodes: nodes,
+      edges: [
+        GraphEdge(nodes[0].id, nodes[3].id),
+        GraphEdge(nodes[3].id, nodes[2].id),
+        GraphEdge(nodes[2].id, nodes[1].id),
+      ],
+    );
+    expect(() => analyzePath(invalid), throwsFormatException);
+  });
+
+  test('Xray rules preserve priority and domain plus IP AND matching', () {
+    final profile = VlessProfile(
+      id: 'p1',
+      name: 'Home',
+      address: 'vpn.example.com',
+      port: 443,
+      userId: '123e4567-e89b-12d3-a456-426614174000',
+      serverName: 'www.example.com',
+      publicKey: 'public-key',
+      shortId: 'abcd',
+      fingerprint: 'chrome',
+      flow: 'xtls-rprx-vision',
+      spiderX: '/',
+    );
+    final ru = createPath(
+      name: 'RU',
+      conditions: [
+        const Condition(ConditionKind.geosite, 'category-ru'),
+        const Condition(ConditionKind.geoip, 'ru'),
+      ],
+      exit: ExitKind.direct,
+      priority: 20,
+    );
+    final chat = createPath(
+      name: 'ChatGPT',
+      conditions: [const Condition(ConditionKind.domain, 'chatgpt.com')],
+      exit: ExitKind.vless,
+      profileId: 'p1',
+      priority: 10,
+    );
+    final config = compileXrayConfig(RoutingPolicy(paths: [ru, chat]), [
+      profile,
+    ]);
+    final routing = config['routing'] as Map<String, Object?>;
+    final rules = routing['rules'] as List<Map<String, Object?>>;
+    expect(rules[0]['ruleTag'], chat.id);
+    expect(rules[0]['outboundTag'], 'vless:p1');
+    expect(rules[1]['domain'], ['geosite:category-ru']);
+    expect(rules[1]['ip'], ['geoip:ru']);
+    expect(rules[2]['outboundTag'], 'direct');
+  });
+}

@@ -1,0 +1,982 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../application/app_controller.dart';
+import '../domain/policy.dart';
+
+const _background = Color(0xFF080807);
+const _surface = Color(0xFF1C1812);
+const _border = Color(0xFF654723);
+const _amber = Color(0xFFFFBF5D);
+const _muted = Color(0xFFB5A58F);
+
+class UniVpnApp extends StatelessWidget {
+  const UniVpnApp({super.key, required this.controller});
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Uni VPN',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: _background,
+      colorScheme: const ColorScheme.dark(
+        primary: _amber,
+        surface: _surface,
+        onSurface: Colors.white,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xFF11100D),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _border),
+        ),
+      ),
+    ),
+    home: AppShell(controller: controller),
+  );
+}
+
+class AppShell extends StatefulWidget {
+  const AppShell({super.key, required this.controller});
+  final AppController controller;
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  int page = 0;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: widget.controller,
+    builder: (context, _) => Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: _background,
+              border: Border.symmetric(vertical: BorderSide(color: _border)),
+            ),
+            child: SafeArea(
+              child: Column(
+                children: [
+                  const _Header(),
+                  Expanded(
+                    child: IndexedStack(
+                      index: page,
+                      children: [
+                        _HomeScreen(
+                          controller: widget.controller,
+                          onNavigate: (index) => setState(() => page = index),
+                        ),
+                        _GraphScreen(controller: widget.controller),
+                        _SettingsScreen(controller: widget.controller),
+                      ],
+                    ),
+                  ),
+                  NavigationBar(
+                    height: 70,
+                    backgroundColor: const Color(0xFF15110C),
+                    indicatorColor: const Color(0xFF674011),
+                    selectedIndex: page,
+                    onDestinationSelected: (index) =>
+                        setState(() => page = index),
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.home_outlined),
+                        selectedIcon: Icon(Icons.home),
+                        label: 'Home',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.account_tree_outlined),
+                        selectedIcon: Icon(Icons.account_tree),
+                        label: 'Graph',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.settings_outlined),
+                        selectedIcon: Icon(Icons.settings),
+                        label: 'Settings',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Header extends StatelessWidget {
+  const _Header();
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 58,
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: _border)),
+    ),
+    child: const Row(
+      children: [
+        Icon(Icons.shield_outlined, color: _amber),
+        SizedBox(width: 9),
+        Text(
+          'Uni VPN',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+        ),
+        Spacer(),
+        Text(
+          'WINDOWS PREVIEW',
+          style: TextStyle(fontSize: 10, color: _muted, letterSpacing: 1),
+        ),
+      ],
+    ),
+  );
+}
+
+class _HomeScreen extends StatelessWidget {
+  const _HomeScreen({required this.controller, required this.onNavigate});
+  final AppController controller;
+  final ValueChanged<int> onNavigate;
+
+  @override
+  Widget build(BuildContext context) {
+    final connected = controller.status == ConnectionStatus.connected;
+    final label = switch (controller.status) {
+      ConnectionStatus.disconnected => 'Disconnected',
+      ConnectionStatus.preparing => 'Preparing',
+      ConnectionStatus.connecting => 'Connecting',
+      ConnectionStatus.connected => 'Connected',
+      ConnectionStatus.disconnecting => 'Disconnecting',
+      ConnectionStatus.error => 'Connection error',
+    };
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final gap = ((constraints.maxHeight - 570) / 2).clamp(24.0, 90.0);
+        return SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 25, 20, 18),
+            child: Column(
+              children: [
+                const Text(
+                  'PRIVATE NETWORK CONTROL',
+                  style: TextStyle(
+                    color: _amber,
+                    fontSize: 11,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 31,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                const Text(
+                  'Your routing policy, controlled in one place.',
+                  style: TextStyle(color: _muted, fontSize: 13),
+                ),
+                if (controller.error.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 13),
+                    child: Text(
+                      controller.error,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFFFF9D82),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: gap),
+                  child: Center(
+                    child: Semantics(
+                      label: connected ? 'Disconnect VPN' : 'Connect VPN',
+                      button: true,
+                      child: InkWell(
+                        key: const Key('connectionButton'),
+                        customBorder: const CircleBorder(),
+                        onTap: controller.busy
+                            ? null
+                            : () => connected
+                                  ? controller.disconnect()
+                                  : controller.connect(),
+                        child: Container(
+                          width: 216,
+                          height: 216,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xFF21180E),
+                            border: Border.all(color: _amber, width: 3),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x443F2507),
+                                blurRadius: 35,
+                                spreadRadius: 7,
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (controller.busy)
+                                const SizedBox(
+                                  width: 96,
+                                  height: 96,
+                                  child: Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                )
+                              else
+                                Image.asset(
+                                  connected
+                                      ? 'assets/images/connect-on.png'
+                                      : 'assets/images/connect-off.png',
+                                  width: 130,
+                                  height: 130,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) => const Icon(
+                                    Icons.power_settings_new,
+                                    size: 90,
+                                    color: _amber,
+                                  ),
+                                ),
+                              const SizedBox(height: 4),
+                              Text(
+                                connected ? 'Disconnect' : 'Connect',
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  color: _amber,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                _InfoCard(
+                  icon: Icons.dns_outlined,
+                  title: 'Proxy profile',
+                  detail: controller.profiles.isEmpty
+                      ? 'Add a VLESS + REALITY profile'
+                      : controller.profiles.first.name,
+                  onTap: () => onNavigate(2),
+                ),
+                const SizedBox(height: 9),
+                _InfoCard(
+                  icon: Icons.account_tree_outlined,
+                  title: 'Routing graph',
+                  detail:
+                      '${controller.policy.paths.where((path) => path.enabled).length} active paths',
+                  onTap: () => onNavigate(1),
+                ),
+                const SizedBox(height: 9),
+                const _InfoCard(
+                  icon: Icons.bolt_outlined,
+                  title: 'Zapret',
+                  detail: 'Integration in progress',
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({
+    required this.icon,
+    required this.title,
+    required this.detail,
+    this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final String detail;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Card(
+    color: _surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(15),
+      side: const BorderSide(color: _border),
+    ),
+    margin: EdgeInsets.zero,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(15),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Icon(icon, color: _amber, size: 25),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    detail,
+                    style: const TextStyle(color: _muted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            if (onTap != null) const Icon(Icons.chevron_right, color: _muted),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _GraphScreen extends StatelessWidget {
+  const _GraphScreen({required this.controller});
+  final AppController controller;
+
+  Future<void> _edit(BuildContext context, [RoutePath? path]) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: _surface,
+      builder: (context) => _PathEditor(controller: controller, existing: path),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final paths = [...controller.policy.paths]
+      ..sort((a, b) => a.priority.compareTo(b.priority));
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        const Text(
+          'TRAFFIC POLICY',
+          style: TextStyle(
+            color: _amber,
+            fontSize: 11,
+            letterSpacing: 2,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Routing graph',
+          style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'First matching path wins. All conditions in a list must match.',
+          style: TextStyle(color: _muted, fontSize: 13),
+        ),
+        const SizedBox(height: 18),
+        Container(
+          constraints: const BoxConstraints(minHeight: 220),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF12100D),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _border),
+          ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _GraphChip('PC', icon: Icons.computer, color: _amber),
+                if (paths.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Text(
+                      'No paths yet. Add a destination and choose its route.',
+                      style: TextStyle(color: _muted),
+                    ),
+                  ),
+                for (final path in paths)
+                  InkWell(
+                    onTap: () => _edit(context, path),
+                    child: Opacity(
+                      opacity: path.enabled ? 1 : .4,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            const Text(
+                              ' └──→  ',
+                              style: TextStyle(color: _amber),
+                            ),
+                            for (final node
+                                in analyzePath(path).displayNodes
+                                    .skip(1)
+                                    .where(
+                                      (node) =>
+                                          !(node.kind == NodeKind.exit &&
+                                              node.exit == ExitKind.direct &&
+                                              analyzePath(path).processor !=
+                                                  null),
+                                    )) ...[
+                              _GraphChip(
+                                node.kind == NodeKind.selector
+                                    ? node.conditions
+                                          .map(
+                                            (condition) =>
+                                                condition.kind ==
+                                                    ConditionKind.domain
+                                                ? condition.value
+                                                : '${condition.kind.name}:${condition.value}',
+                                          )
+                                          .join(' + ')
+                                    : node.label,
+                                icon: node.kind == NodeKind.processor
+                                    ? Icons.bolt
+                                    : node.kind == NodeKind.exit
+                                    ? Icons.output
+                                    : Icons.language,
+                                color:
+                                    node.kind == NodeKind.exit &&
+                                        node.exit == ExitKind.block
+                                    ? const Color(0xFFFF9B86)
+                                    : _amber,
+                              ),
+                              if (node.id !=
+                                  analyzePath(path).displayNodes.last.id)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 6),
+                                  child: Icon(
+                                    Icons.arrow_forward,
+                                    size: 15,
+                                    color: _amber,
+                                  ),
+                                ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            FilledButton.icon(
+              onPressed: () => _edit(context),
+              icon: const Icon(Icons.add),
+              label: const Text('Add path'),
+            ),
+            const Spacer(),
+            Text(
+              'Default: ${controller.policy.defaultExit.name}',
+              style: const TextStyle(color: _muted, fontSize: 12),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'Paths',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+        ),
+        for (final path in paths)
+          Card(
+            color: _surface,
+            child: ListTile(
+              title: Text(path.name),
+              subtitle: Text(
+                '${analyzePath(path).processor == null ? '' : 'Zapret → '}${analyzePath(path).exit.exit!.name} · priority ${path.priority}',
+              ),
+              onTap: () => _edit(context, path),
+              trailing: Switch(
+                value: path.enabled,
+                onChanged: (_) async {
+                  try {
+                    await controller.savePolicy(
+                      controller.policy.copyWith(
+                        paths: [
+                          for (final item in controller.policy.paths)
+                            item.id == path.id
+                                ? item.copyWith(enabled: !item.enabled)
+                                : item,
+                        ],
+                      ),
+                    );
+                  } catch (error) {
+                    if (context.mounted) _showError(context, error);
+                  }
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _GraphChip extends StatelessWidget {
+  const _GraphChip(this.label, {required this.icon, required this.color});
+  final String label;
+  final IconData icon;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(maxWidth: 200),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    decoration: BoxDecoration(
+      color: const Color(0xFF302314),
+      border: Border.all(color: color),
+      borderRadius: BorderRadius.circular(9),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PathEditor extends StatefulWidget {
+  const _PathEditor({required this.controller, this.existing});
+  final AppController controller;
+  final RoutePath? existing;
+  @override
+  State<_PathEditor> createState() => _PathEditorState();
+}
+
+class _PathEditorState extends State<_PathEditor> {
+  late final TextEditingController name;
+  late final List<TextEditingController> values;
+  late List<ConditionKind> kinds;
+  late ExitKind exit;
+  late bool zapret;
+  String? profileId;
+
+  @override
+  void initState() {
+    super.initState();
+    final analysis = widget.existing == null
+        ? null
+        : analyzePath(widget.existing!);
+    name = TextEditingController(text: widget.existing?.name ?? '');
+    final conditions =
+        analysis?.selector.conditions ??
+        [const Condition(ConditionKind.domain, '')];
+    values = conditions
+        .map((condition) => TextEditingController(text: condition.value))
+        .toList();
+    kinds = conditions.map((condition) => condition.kind).toList();
+    exit = analysis?.exit.exit ?? ExitKind.direct;
+    zapret = analysis?.processor != null;
+    profileId = analysis?.exit.profileId;
+  }
+
+  @override
+  void dispose() {
+    name.dispose();
+    for (final value in values) {
+      value.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    try {
+      final policy = widget.controller.policy;
+      final priority =
+          widget.existing?.priority ??
+          (policy.paths.isEmpty
+              ? 10
+              : policy.paths
+                        .map((path) => path.priority)
+                        .reduce((a, b) => a > b ? a : b) +
+                    10);
+      final path = createPath(
+        name: name.text.trim(),
+        conditions: [
+          for (var i = 0; i < values.length; i++)
+            Condition(kinds[i], values[i].text.trim()),
+        ],
+        exit: exit,
+        priority: priority,
+        profileId: exit == ExitKind.vless ? profileId : null,
+        zapret: zapret && exit == ExitKind.direct,
+        existingId: widget.existing?.id,
+      );
+      final paths = widget.existing == null
+          ? [...policy.paths, path]
+          : [
+              for (final item in policy.paths)
+                item.id == widget.existing!.id ? path : item,
+            ];
+      await widget.controller.savePolicy(policy.copyWith(paths: paths));
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      20,
+      5,
+      20,
+      MediaQuery.viewInsetsOf(context).bottom + 25,
+    ),
+    child: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.existing == null ? 'Add path' : 'Edit path',
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: name,
+            decoration: const InputDecoration(
+              labelText: 'Path name',
+              hintText: 'Discord',
+            ),
+          ),
+          const SizedBox(height: 15),
+          const Text(
+            'Conditions · all required',
+            style: TextStyle(color: _muted),
+          ),
+          for (var i = 0; i < values.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(top: 9),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 130,
+                    child: DropdownButtonFormField<ConditionKind>(
+                      initialValue: kinds[i],
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        contentPadding: EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      items: [
+                        for (final kind in ConditionKind.values)
+                          DropdownMenuItem(
+                            value: kind,
+                            child: Text(
+                              kind.name,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          ),
+                      ],
+                      onChanged: (kind) => setState(() => kinds[i] = kind!),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: TextField(
+                      controller: values[i],
+                      decoration: const InputDecoration(labelText: 'Value'),
+                    ),
+                  ),
+                  if (values.length > 1)
+                    IconButton(
+                      onPressed: () => setState(() {
+                        values.removeAt(i).dispose();
+                        kinds.removeAt(i);
+                      }),
+                      icon: const Icon(Icons.close),
+                    ),
+                ],
+              ),
+            ),
+          if (values.length < 2)
+            TextButton.icon(
+              onPressed: () => setState(() {
+                values.add(TextEditingController());
+                kinds.add(ConditionKind.ip);
+              }),
+              icon: const Icon(Icons.add),
+              label: const Text('Add condition'),
+            ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<ExitKind>(
+            initialValue: exit,
+            decoration: const InputDecoration(labelText: 'Exit'),
+            items: const [
+              DropdownMenuItem(value: ExitKind.direct, child: Text('Direct')),
+              DropdownMenuItem(value: ExitKind.block, child: Text('Block')),
+              DropdownMenuItem(
+                value: ExitKind.vless,
+                child: Text('VLESS proxy'),
+              ),
+            ],
+            onChanged: (value) => setState(() {
+              exit = value!;
+              if (exit != ExitKind.direct) zapret = false;
+            }),
+          ),
+          if (exit == ExitKind.vless)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: DropdownButtonFormField<String>(
+                initialValue: profileId,
+                decoration: const InputDecoration(labelText: 'Proxy profile'),
+                items: [
+                  for (final profile in widget.controller.profiles)
+                    DropdownMenuItem(
+                      value: profile.id,
+                      child: Text(profile.name),
+                    ),
+                ],
+                onChanged: (value) => setState(() => profileId = value),
+              ),
+            ),
+          if (exit == ExitKind.direct)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Process through Zapret'),
+              value: zapret,
+              onChanged: (value) => setState(() => zapret = value),
+            ),
+          const SizedBox(height: 10),
+          FilledButton(onPressed: save, child: const Text('Save path')),
+        ],
+      ),
+    ),
+  );
+}
+
+class _SettingsScreen extends StatefulWidget {
+  const _SettingsScreen({required this.controller});
+  final AppController controller;
+  @override
+  State<_SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<_SettingsScreen> {
+  final link = TextEditingController();
+  final subscription = TextEditingController();
+  @override
+  void dispose() {
+    link.dispose();
+    subscription.dispose();
+    super.dispose();
+  }
+
+  Future<void> import() async {
+    try {
+      await widget.controller.importProfile(link.text);
+      link.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Profile imported.')));
+      }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> importSubscription() async {
+    try {
+      final count = await widget.controller.importSubscription(
+        subscription.text,
+      );
+      subscription.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Imported $count subscription profiles.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> refreshSubscription() async {
+    try {
+      final count = await widget.controller.refreshSubscription();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Updated $count subscription profiles.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(18),
+    children: [
+      const Text(
+        'CONFIGURATION',
+        style: TextStyle(
+          color: _amber,
+          fontSize: 11,
+          letterSpacing: 2,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      const SizedBox(height: 6),
+      const Text(
+        'Settings',
+        style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 16),
+      _SettingsCard(
+        title: 'VLESS + REALITY',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Import a link for your VPS. Credentials are stored securely on Windows.',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
+            for (final profile in widget.controller.profiles)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(profile.name),
+                subtitle: Text(profile.endpoint),
+              ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: link,
+              obscureText: true,
+              enableSuggestions: false,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'VLESS link',
+                hintText: 'vless://…',
+              ),
+            ),
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: import,
+              child: const Text('Import profile'),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: subscription,
+              obscureText: true,
+              enableSuggestions: false,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'HTTPS subscription URL',
+              ),
+            ),
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: importSubscription,
+              child: const Text('Import subscription'),
+            ),
+            if (widget.controller.subscriptionUrl != null)
+              TextButton(
+                onPressed: refreshSubscription,
+                child: const Text('Refresh saved subscription'),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 13),
+      const _SettingsCard(
+        title: 'Zapret',
+        child: Text(
+          'Installation, strategy testing, and updates are being implemented.',
+          style: TextStyle(color: _muted, fontSize: 12),
+        ),
+      ),
+      const SizedBox(height: 13),
+      const _SettingsCard(
+        title: 'Routing data',
+        child: Text(
+          'Geosite and GeoIP categories are interpreted by the Xray rule data.',
+          style: TextStyle(color: _muted, fontSize: 12),
+        ),
+      ),
+      const SizedBox(height: 13),
+      const _SettingsCard(
+        title: 'Diagnostics',
+        child: Text(
+          'Connection and route inspection tools will appear here.',
+          style: TextStyle(color: _muted, fontSize: 12),
+        ),
+      ),
+    ],
+  );
+}
+
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({required this.title, required this.child});
+  final String title;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: _surface,
+      border: Border.all(color: _border),
+      borderRadius: BorderRadius.circular(15),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 17,
+            color: _amber,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        child,
+      ],
+    ),
+  );
+}
+
+void _showError(BuildContext context, Object error) {
+  final message = error is FormatException
+      ? error.message
+      : error.toString().replaceFirst('Bad state: ', '');
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+}

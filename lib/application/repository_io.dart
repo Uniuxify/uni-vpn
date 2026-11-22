@@ -1,0 +1,78 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../domain/policy.dart';
+import '../domain/profile.dart';
+import 'repository.dart';
+
+class WindowsRepository implements AppRepository {
+  WindowsRepository({FlutterSecureStorage? secureStorage})
+    : secureStorage = secureStorage ?? const FlutterSecureStorage();
+
+  final FlutterSecureStorage secureStorage;
+
+  Future<File> get _policyFile async {
+    final directory = await getApplicationSupportDirectory();
+    await directory.create(recursive: true);
+    return File('${directory.path}${Platform.pathSeparator}policy.json');
+  }
+
+  @override
+  Future<RoutingPolicy> loadPolicy() async {
+    final file = await _policyFile;
+    if (!await file.exists()) return const RoutingPolicy();
+    final policy = RoutingPolicy.fromJson(
+      jsonDecode(await file.readAsString()) as Map<String, dynamic>,
+    );
+    validatePolicy(policy);
+    return policy;
+  }
+
+  @override
+  Future<void> savePolicy(RoutingPolicy policy) async {
+    validatePolicy(policy);
+    final file = await _policyFile;
+    final content = jsonEncode(policy.toJson());
+    if (content.length > 1000000) {
+      throw const FormatException('Routing policy is too large.');
+    }
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(content, flush: true);
+    await temporary.rename(file.path);
+  }
+
+  @override
+  Future<List<VlessProfile>> loadProfiles() async {
+    final value = await secureStorage.read(key: 'profiles');
+    if (value == null) return [];
+    return (jsonDecode(value) as List)
+        .map((item) => VlessProfile.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<void> saveProfiles(List<VlessProfile> profiles) async {
+    await secureStorage.write(
+      key: 'profiles',
+      value: jsonEncode(profiles.map((profile) => profile.toJson()).toList()),
+    );
+  }
+
+  @override
+  Future<String?> loadSubscriptionUrl() =>
+      secureStorage.read(key: 'subscription_url');
+
+  @override
+  Future<void> saveSubscriptionUrl(String? url) async {
+    if (url == null) {
+      await secureStorage.delete(key: 'subscription_url');
+    } else {
+      await secureStorage.write(key: 'subscription_url', value: url);
+    }
+  }
+}
+
+AppRepository createRepository() => WindowsRepository();

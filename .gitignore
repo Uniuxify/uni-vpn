@@ -30,6 +30,23 @@ Desktop.ini
 /build/
 /coverage/
 
+# Node and Electron
+/node_modules/
+/dist/
+/release/
+*.tsbuildinfo
+
+# Untracked Electron prototype retained locally after switching to Flutter
+/src/
+/package.json
+/package-lock.json
+/tsconfig.main.json
+/tsconfig.renderer.json
+/vite.config.ts
+/vitest.config.ts
+/scripts/smoke-electron.cjs
+/test/*.test.ts
+
 # Native and generated artifacts
 *.exe
 *.dll

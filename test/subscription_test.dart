@@ -1,0 +1,114 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:uni_vpn_client/application/app_controller.dart';
+import 'package:uni_vpn_client/application/backend.dart';
+import 'package:uni_vpn_client/application/repository.dart';
+import 'package:uni_vpn_client/application/subscription_client.dart';
+import 'package:uni_vpn_client/domain/subscription.dart';
+
+const link =
+    'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=www.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd&fp=chrome&type=tcp#Example';
+
+class _Backend implements VpnBackend {
+  @override
+  Future<void> connect(
+    Map<String, Object?> configuration, {
+    required bool usesZapret,
+  }) async {}
+  @override
+  Future<void> disconnect() async {}
+}
+
+void main() {
+  test('subscription accepts plain and base64 VLESS lists', () {
+    expect(
+      parseSubscription('$link\n# comment').single.endpoint,
+      'vpn.example.com:443',
+    );
+    expect(
+      parseSubscription(base64.encode(utf8.encode(link))).single.name,
+      'Example',
+    );
+  });
+
+  test('subscription URL requires HTTPS and no embedded credentials', () {
+    expect(
+      () => parseSubscriptionUrl('http://example.com/secret'),
+      throwsFormatException,
+    );
+    expect(
+      () => parseSubscriptionUrl('https://name:password@example.com/list'),
+      throwsFormatException,
+    );
+    expect(
+      parseSubscriptionUrl('https://example.com/list?token=abc').host,
+      'example.com',
+    );
+  });
+
+  test('controller saves URL only after successful fetch and preserves profile identity on refresh', () async {
+    var response = link;
+    final client = SubscriptionClient(
+      client: MockClient((request) async {
+        expect(request.url.scheme, 'https');
+        return http.Response(response, 200);
+      }),
+    );
+    final repository = MemoryRepository();
+    final controller = AppController(
+      repository: repository,
+      backend: _Backend(),
+      subscriptionClient: client,
+    );
+    await controller.initialize();
+    expect(
+      await controller.importSubscription(
+        'https://example.com/sub?token=private',
+      ),
+      1,
+    );
+    final id = controller.profiles.single.id;
+    response = link.replaceFirst('#Example', '#Renamed');
+    expect(await controller.refreshSubscription(), 1);
+    expect(controller.profiles.single.id, id);
+    expect(controller.profiles.single.name, 'Renamed');
+    response = 'invalid';
+    await expectLater(controller.refreshSubscription(), throwsFormatException);
+    expect(repository.subscriptionUrl, 'https://example.com/sub?token=private');
+    expect(controller.profiles.single.name, 'Renamed');
+    client.close();
+  });
+
+  test('subscription fetch rejects redirects without following them', () async {
+    final client = SubscriptionClient(
+      client: MockClient(
+        (request) async => http.Response(
+          '',
+          302,
+          headers: {'location': 'http://example.com/unsafe'},
+        ),
+      ),
+    );
+    await expectLater(
+      client.fetch('https://example.com/sub'),
+      throwsStateError,
+    );
+    client.close();
+  });
+
+  test('subscription network errors do not disclose a secret URL', () async {
+    final client = SubscriptionClient(
+      client: MockClient((request) async {
+        throw http.ClientException('token=private', request.url);
+      }),
+    );
+    await expectLater(
+      client.fetch('https://example.com/sub?token=private'),
+      throwsA(predicate((error) => !error.toString().contains('private'))),
+    );
+    client.close();
+  });
+}
