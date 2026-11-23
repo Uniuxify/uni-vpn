@@ -17,7 +17,7 @@ The app uses its verified Xray installation in the application support directory
 
 ## Verification
 
-Run `flutter analyze`, `flutter test`, and `flutter build windows --release`. The pinned Xray and Zapret package contract tests run if their verified local binaries are installed. The private subscription test is opt-in: put the user-supplied URL in ignored `secrets/subscription-url.txt`, then run `UNI_VPN_LIVE_TEST=1 flutter test test/live_subscription_test.dart` in a shell that supports that syntax. This test fetches the subscription and checks that Xray accepts a generated configuration. It does not connect to the VPS or change system routing.
+Run `flutter analyze`, `flutter test`, and `flutter build windows --release`. The pinned Xray and Zapret package contract tests run if their verified local binaries are installed. The private subscription checks are opt-in: put the user-supplied URL in ignored `secrets/subscription-url.txt`, set `UNI_VPN_LIVE_TEST=1`, and run `flutter test test/live_subscription_test.dart test/live_proxy_connectivity_test.dart`. The first test checks that Xray accepts a generated configuration. The second starts a local HTTP proxy, sends an HTTPS request through the imported VLESS profile, and stops the process. It does not change system routing. If another VPN is active, the VLESS connection may traverse that VPN; these tests do not validate TUN mode or traffic routing across the whole machine.
 
 Tests for new behavior use a temporary source mutation to verify that the relevant assertion fails, followed by restoration and a passing rerun. Test evidence and remaining release gates are tracked in [docs/TESTING.md](docs/TESTING.md).
 

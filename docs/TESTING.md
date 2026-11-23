@@ -51,12 +51,15 @@ On 2026-11-22, each of the following test cases was run after a temporary source
 | Unexpected Xray exit clears connected status and stops Zapret | Skip Zapret cleanup on the exit event; the cleanup count assertion failed. |
 | Health probe checks the selected default VLESS profile | Ignore the default VLESS tag and check the first outbound; the expected tag assertion failed. |
 | Settings installs verified Xray without a terminal | Force the controller to report installation as absent after the installer returns; the installed-state assertion failed. |
+| Private VLESS profile reaches HTTPS through the VPS | Replace the generated VLESS server address with loopback; the HTTPS handshake failed. Restoring the address made the test pass. |
 
-These ten mutations were checked on 2026-11-23. Each source change was restored before the focused tests were rerun.
+These eleven mutations were checked on 2026-11-23. Each source change was restored before the focused tests were rerun.
 
 ## Optional live gate
 
 Set `UNI_VPN_LIVE_TEST=1` and provide `secrets/subscription-url.txt` to fetch a real subscription and ask the pinned Xray executable to validate the resulting configuration. The URL and profile content must not appear in test output. This gate passed locally on 2026-11-22. Substituting an invalid TUN protocol made the live test fail; restoring it made the test pass again.
+
+`test/live_proxy_connectivity_test.dart` is another opt-in gate. It starts the pinned Xray core with a local HTTP proxy and the imported VLESS + REALITY profile, then completes an HTTPS request through that proxy. This passed on 2026-11-23. Replacing the VLESS server address with loopback made it fail with a handshake error; restoring it passed. A separate VPN was active on the host, so the test does not establish which underlay carried the VLESS connection. It does not start TUN or modify system routes.
 
 ## Gates still required for Version 1
 
