@@ -12,7 +12,7 @@ Version 1 targets Windows, but the user wants the same phone-first interface on 
 
 Use Flutter and Dart for the shared UI, routing policy, VLESS profile parsing, and Xray configuration generation. Keep OS-facing process, storage, and privilege operations behind narrow interfaces. The Windows implementation launches a pinned external Xray-core binary and manages Zapret separately. Android will supply a different VPN adapter when that phase begins.
 
-The UI stays phone-width on a wide desktop window, with the user's connection artwork on the main control. All policy data is independent of widget layout.
+The UI fills a narrow portrait Windows window, with the user's connection artwork on the main control. Horizontal resizing stays within phone-like bounds. All policy data is independent of widget layout.
 
 ## Alternatives
 

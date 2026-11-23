@@ -56,15 +56,9 @@ class WindowsXrayBackend implements VpnBackend {
   }
 
   @override
-  Future<void> connect(
-    Map<String, Object?> configuration, {
-    required bool usesZapret,
-  }) async {
+  Future<void> connect(Map<String, Object?> configuration) async {
     if (!Platform.isWindows) {
       throw StateError('This backend is available on Windows only.');
-    }
-    if (usesZapret) {
-      throw StateError('Zapret integration is not available yet.');
     }
     if (_process != null) throw StateError('Xray is already running.');
     final executable = await _findXray();

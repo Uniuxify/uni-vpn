@@ -24,3 +24,4 @@ flutter:
   assets:
     - assets/images/connect-off.png
     - assets/images/connect-on.png
+    - scripts/install-zapret.ps1

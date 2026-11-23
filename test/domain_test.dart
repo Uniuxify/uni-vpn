@@ -4,6 +4,29 @@ import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 
 void main() {
+  test('moving a path swaps only adjacent priorities and preserves IDs', () {
+    RoutePath path(String name, int priority) => createPath(
+      name: name,
+      conditions: [Condition(ConditionKind.domain, '$name.example.com')],
+      exit: ExitKind.direct,
+      priority: priority,
+    );
+    final first = path('first', 10);
+    final middle = path('middle', 20);
+    final last = path('last', 30);
+    final original = RoutingPolicy(paths: [last, first, middle]);
+    final moved = movePath(original, last.id, -1);
+    expect(moved.paths.firstWhere((item) => item.id == last.id).priority, 20);
+    expect(moved.paths.firstWhere((item) => item.id == middle.id).priority, 30);
+    expect(moved.paths.firstWhere((item) => item.id == first.id).priority, 10);
+    expect(
+      original.paths.firstWhere((item) => item.id == last.id).priority,
+      30,
+    );
+    validatePolicy(moved);
+    expect(identical(movePath(moved, first.id, -1), moved), isTrue);
+  });
+
   test('VLESS import keeps REALITY connection fields', () {
     final profile = parseVlessUri(
       'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&type=tcp&sni=www.example.com&pbk=public-key&sid=abcd&fp=chrome&flow=xtls-rprx-vision#Home',

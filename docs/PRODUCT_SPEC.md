@@ -38,14 +38,14 @@ Build an open-source Windows desktop client that makes traffic routing understan
 
 ### Interface and main connection control
 
-- Design the interface for a narrow portrait phone viewport first. On Windows, display the same compact application layout in a centered, phone-width content column rather than stretching controls, cards, and navigation across a wide desktop window. The surrounding desktop space may remain visually quiet. The layout must still handle window resizing, display scaling, and keyboard use.
+- Design the interface for a narrow portrait phone viewport first. On Windows, the application window itself opens at a phone-like portrait size; the interface fills it without wide empty side panels. Limit horizontal resizing so the window remains narrow, while allowing useful vertical resizing. The layout must still handle display scaling and keyboard use.
 - Use black or near-black as the main surface color, with yellow, amber, and orange for borders, highlights, and other accents. Keep text and state indicators readable. The generated concept images are exploratory references, not pixel-accurate design requirements; adapt the visual implementation to the chosen UI technology.
 - Put one large, clearly labeled Connect/Disconnect control at the visual center of the main screen. Show the current state next to it: disconnected, preparing, connecting, connected, disconnecting, or error. Do not indicate success until the required components are active and connectivity has been checked.
 - Place user-supplied artwork at the center of the main connection control. Use `assets/images/connect-off.png` for the disconnected state and `assets/images/connect-on.png` for the connected state. Do not make the control depend on artwork availability: keep an accessible label and a simple fallback icon. Show a separate in-progress state while connecting or disconnecting; swap to the connected image only after connection succeeds.
 - One press of Connect activates the saved policy as one operation: validate it, start the required Xray/TUN components and any selected Zapret strategy, install the effective routes, and report failures. A missing profile, Zapret installation, permission, or other required dependency leads to a guided setup or actionable error, never a false connected state.
 - One press of Disconnect stops the app-managed tunnel and Zapret processes, removes app-managed routing/DNS changes, and returns the machine to its prior network behavior. Graph rules remain saved but are not enforced while disconnected. The app must show when cleanup fails.
 - Keep graph editing, profiles, Zapret tests/updates, and diagnostics accessible through secondary navigation. These are not separate main power buttons. The graph must support pan/zoom or a focused path view on a narrow screen, with the equivalent list/editor available for accessibility.
-- Keep labels, status, errors, and onboarding in English as required by `AGENTS.md`. Avoid a decorative phone frame that consumes usable space; the centered content should remain a normal resizable desktop application.
+- Keep labels, status, errors, and onboarding in English as required by `AGENTS.md`. Avoid a decorative phone frame that consumes usable space; the portrait window itself contains the application interface.
 
 ## 4. Typed graph and routing policy
 
@@ -75,7 +75,7 @@ Selector and destination nodes may appear at different positions in the drawing,
 
 ## 5. Windows components
 
-- **UI:** shared phone-first design with a centered compact layout on Windows, one main connection control, a typed graph, equivalent path list/editor, profile management, Zapret management, and diagnostics.
+- **UI:** shared phone-first design in a narrow portrait Windows window, one main connection control, a typed graph, equivalent path list/editor, profile management, Zapret management, and diagnostics.
 - **Policy service:** validates graph shapes and selector logic, resolves precedence, computes effective paths, and generates backend configurations. It must be testable without a running UI.
 - **Rule-data manager:** pins and updates compatible `geosite` and `geoip` datasets, validates referenced categories, records dataset provenance/version, and supports rollback. Explain that category membership and IP geolocation are approximations that can change.
 - **Xray adapter:** manages the pinned Xray-core version, profile import, configuration validation, lifecycle, TUN/system-routing integration, and logs with secrets redacted.
@@ -88,7 +88,7 @@ The preferred starting stack is Flutter for the UI and Xray-core for the VLESS +
 ## 6. Acceptance criteria for Version 1
 
 - A user can import a valid VLESS + REALITY profile for their VPS, connect, disconnect, and receive accurate status and useful errors without using a terminal.
-- On a wide Windows window, the main interface remains centered at phone-like width. The primary connection control is visually central, keyboard accessible, and clearly reports every transition and failure. Narrow-window and display-scaling checks keep all essential controls usable.
+- The Windows window opens at a phone-like portrait size without empty side panels. The primary connection control is visually central, keyboard accessible, and clearly reports every transition and failure. Resizing and display-scaling checks keep all essential controls usable.
 - The connection control displays the appropriate user-provided disconnected or connected artwork when available, preserves an accessible label, and uses a fallback if an image is absent or fails to load. It never shows the connected artwork before successful activation.
 - The single Connect action activates all components required by the saved policy; Disconnect removes app-managed network changes and stops app-managed processes. Missing dependencies and partial startup or cleanup failures are visible and covered by integration and smoke tests.
 - A user can create, connect, reorder, edit, disable, and delete typed paths in either the graph or list. Both views remain consistent after restart. Invalid chains are rejected with actionable explanations.

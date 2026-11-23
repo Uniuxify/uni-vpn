@@ -1,27 +1,218 @@
+import 'dart:ui' show AppExitResponse;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/repository.dart';
+import 'package:uni_vpn_client/application/zapret_manager.dart';
+import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/ui/app.dart';
+import 'package:uni_vpn_client/domain/zapret_release.dart';
 
 class FakeBackend implements VpnBackend {
+  int disconnectCount = 0;
   @override
-  Future<void> connect(
-    Map<String, Object?> configuration, {
-    required bool usesZapret,
-  }) async {}
+  Future<void> connect(Map<String, Object?> configuration) async {}
   @override
-  Future<void> disconnect() async {}
+  Future<void> disconnect() async {
+    disconnectCount++;
+  }
 }
 
 void main() {
+  testWidgets('editing a disabled path keeps it disabled', (tester) async {
+    final path = createPath(
+      name: 'Paused site',
+      conditions: [const Condition(ConditionKind.domain, 'paused.example.com')],
+      exit: ExitKind.direct,
+      priority: 10,
+    ).copyWith(enabled: false);
+    final repository = MemoryRepository()
+      ..policy = RoutingPolicy(paths: [path]);
+    final controller = AppController(
+      repository: repository,
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Graph'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paused site'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save path'));
+    await tester.pumpAndSettle();
+    expect(repository.policy.paths.single.enabled, isFalse);
+    expect(repository.policy.paths.single.id, path.id);
+  });
+
+  testWidgets('path actions reorder and delete the persisted graph', (
+    tester,
+  ) async {
+    RoutePath path(String name, int priority) => createPath(
+      name: name,
+      conditions: [Condition(ConditionKind.domain, '$name.example.com')],
+      exit: ExitKind.direct,
+      priority: priority,
+    );
+    final first = path('First', 10);
+    final second = path('Second', 20);
+    final repository = MemoryRepository()
+      ..policy = RoutingPolicy(paths: [first, second]);
+    final controller = AppController(
+      repository: repository,
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Graph'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Actions for Second'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move up'));
+    await tester.pumpAndSettle();
+    expect(
+      repository.policy.paths
+          .firstWhere((item) => item.id == second.id)
+          .priority,
+      10,
+    );
+    expect(
+      repository.policy.paths
+          .firstWhere((item) => item.id == first.id)
+          .priority,
+      20,
+    );
+
+    await tester.tap(find.byTooltip('Actions for Second'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete path'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(repository.policy.paths.length, 2);
+    await tester.tap(find.byTooltip('Actions for Second'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete path'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(repository.policy.paths.map((item) => item.id), [first.id]);
+  });
+
+  testWidgets('route diagnostics show the selected policy path', (
+    tester,
+  ) async {
+    final path = createPath(
+      name: 'Example route',
+      conditions: [const Condition(ConditionKind.domain, 'example.com')],
+      exit: ExitKind.block,
+      priority: 10,
+    );
+    final repository = MemoryRepository()
+      ..policy = RoutingPolicy(paths: [path]);
+    final controller = AppController(
+      repository: repository,
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Settings'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1000));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Domain'),
+      'example.com',
+    );
+    await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Inspect route'));
+    await tester.pumpAndSettle();
+    expect(find.text('Example route → block · priority 10'), findsOneWidget);
+  });
+
+  testWidgets('window exit stops app-managed network processes', (
+    tester,
+  ) async {
+    final backend = FakeBackend();
+    final zapret = MemoryZapretManager();
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: backend,
+      zapretManager: zapret,
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    final response = await tester.binding.handleRequestAppExit();
+    expect(response, AppExitResponse.exit);
+    expect(backend.disconnectCount, 1);
+    expect(zapret.stopCount, 1);
+  });
+
+  testWidgets('settings checks and installs a verified Zapret release', (
+    tester,
+  ) async {
+    final zapret = MemoryZapretManager()
+      ..latest = const ZapretRelease(
+        version: '1.10.4',
+        sha256:
+            'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      )
+      ..availableStrategies = ['general.bat'];
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: FakeBackend(),
+      zapretManager: zapret,
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Settings'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Check for updates'));
+    await tester.pumpAndSettle();
+    expect(find.text('Latest official release: 1.10.4'), findsOneWidget);
+    await tester.tap(find.text('Install verified release'));
+    await tester.pumpAndSettle();
+    expect(find.text('Installed: 1.10.4 · 1 strategies'), findsOneWidget);
+  });
+
   testWidgets('main screen, graph editor, and saved path share one policy', (
     tester,
   ) async {
     final controller = AppController(
       repository: MemoryRepository(),
       backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
     );
     await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));

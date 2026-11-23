@@ -1,0 +1,61 @@
+import 'zapret_manager_io.dart'
+    if (dart.library.html) 'zapret_manager_web.dart'
+    as implementation;
+import '../domain/zapret_release.dart';
+import '../domain/zapret_plan.dart';
+
+abstract interface class ZapretManager {
+  Future<ZapretRelease> checkLatest();
+  Future<String?> installedVersion();
+  Future<void> install(ZapretRelease release);
+  Future<List<String>> strategies(String version);
+  Future<void> start(
+    ZapretPlan plan, {
+    required String version,
+    required String strategy,
+  });
+  Future<void> stop();
+}
+
+class MemoryZapretManager implements ZapretManager {
+  ZapretRelease? latest;
+  String? installed;
+  List<String> availableStrategies = [];
+  ZapretPlan? lastPlan;
+  int startCount = 0;
+  int stopCount = 0;
+
+  @override
+  Future<ZapretRelease> checkLatest() async =>
+      latest ??
+      const ZapretRelease(
+        version: '1.10.4',
+        sha256:
+            'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      );
+  @override
+  Future<String?> installedVersion() async => installed;
+  @override
+  Future<void> install(ZapretRelease release) async {
+    installed = release.version;
+  }
+
+  @override
+  Future<List<String>> strategies(String version) async => availableStrategies;
+  @override
+  Future<void> start(
+    ZapretPlan plan, {
+    required String version,
+    required String strategy,
+  }) async {
+    lastPlan = plan;
+    startCount++;
+  }
+
+  @override
+  Future<void> stop() async {
+    stopCount++;
+  }
+}
+
+ZapretManager createZapretManager() => implementation.createZapretManager();

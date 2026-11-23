@@ -1,13 +1,25 @@
+import 'dart:ui' show AppExitResponse;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../application/app_controller.dart';
 import '../domain/policy.dart';
+import '../domain/route_inspector.dart';
 
 const _background = Color(0xFF080807);
 const _surface = Color(0xFF1C1812);
 const _border = Color(0xFF654723);
 const _amber = Color(0xFFFFBF5D);
 const _muted = Color(0xFFB5A58F);
+
+String _conditionLabel(ConditionKind kind) => switch (kind) {
+  ConditionKind.domain => 'Exact domain',
+  ConditionKind.domainSuffix => 'Domain suffix',
+  ConditionKind.ip => 'IP address',
+  ConditionKind.cidr => 'CIDR range',
+  ConditionKind.geosite => 'Geosite',
+  ConditionKind.geoip => 'GeoIP',
+};
 
 class UniVpnApp extends StatelessWidget {
   const UniVpnApp({super.key, required this.controller});
@@ -52,65 +64,74 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int page = 0;
+  late final AppLifecycleListener lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    lifecycle = AppLifecycleListener(
+      onExitRequested: () async {
+        if (widget.controller.busy) return AppExitResponse.cancel;
+        await widget.controller.disconnect();
+        return widget.controller.status == ConnectionStatus.disconnected
+            ? AppExitResponse.exit
+            : AppExitResponse.cancel;
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    lifecycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.controller,
     builder: (context, _) => Scaffold(
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: DecoratedBox(
-            decoration: const BoxDecoration(
-              color: _background,
-              border: Border.symmetric(vertical: BorderSide(color: _border)),
-            ),
-            child: SafeArea(
-              child: Column(
+      body: SafeArea(
+        child: Column(
+          children: [
+            const _Header(),
+            Expanded(
+              child: IndexedStack(
+                index: page,
                 children: [
-                  const _Header(),
-                  Expanded(
-                    child: IndexedStack(
-                      index: page,
-                      children: [
-                        _HomeScreen(
-                          controller: widget.controller,
-                          onNavigate: (index) => setState(() => page = index),
-                        ),
-                        _GraphScreen(controller: widget.controller),
-                        _SettingsScreen(controller: widget.controller),
-                      ],
-                    ),
+                  _HomeScreen(
+                    controller: widget.controller,
+                    onNavigate: (index) => setState(() => page = index),
                   ),
-                  NavigationBar(
-                    height: 70,
-                    backgroundColor: const Color(0xFF15110C),
-                    indicatorColor: const Color(0xFF674011),
-                    selectedIndex: page,
-                    onDestinationSelected: (index) =>
-                        setState(() => page = index),
-                    destinations: const [
-                      NavigationDestination(
-                        icon: Icon(Icons.home_outlined),
-                        selectedIcon: Icon(Icons.home),
-                        label: 'Home',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.account_tree_outlined),
-                        selectedIcon: Icon(Icons.account_tree),
-                        label: 'Graph',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.settings_outlined),
-                        selectedIcon: Icon(Icons.settings),
-                        label: 'Settings',
-                      ),
-                    ],
-                  ),
+                  _GraphScreen(controller: widget.controller),
+                  _SettingsScreen(controller: widget.controller),
                 ],
               ),
             ),
-          ),
+            NavigationBar(
+              height: 70,
+              backgroundColor: const Color(0xFF15110C),
+              indicatorColor: const Color(0xFF674011),
+              selectedIndex: page,
+              onDestinationSelected: (index) => setState(() => page = index),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home),
+                  label: 'Home',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.account_tree_outlined),
+                  selectedIcon: Icon(Icons.account_tree),
+                  label: 'Graph',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.settings_outlined),
+                  selectedIcon: Icon(Icons.settings),
+                  label: 'Settings',
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     ),
@@ -136,7 +157,7 @@ class _Header extends StatelessWidget {
         ),
         Spacer(),
         Text(
-          'WINDOWS PREVIEW',
+          'WINDOWS',
           style: TextStyle(fontSize: 10, color: _muted, letterSpacing: 1),
         ),
       ],
@@ -289,10 +310,13 @@ class _HomeScreen extends StatelessWidget {
                   onTap: () => onNavigate(1),
                 ),
                 const SizedBox(height: 9),
-                const _InfoCard(
+                _InfoCard(
                   icon: Icons.bolt_outlined,
                   title: 'Zapret',
-                  detail: 'Integration in progress',
+                  detail: controller.zapretInstalled == null
+                      ? 'Not installed'
+                      : '${controller.zapretInstalled} · ${controller.selectedZapretStrategy ?? 'Select a strategy'}',
+                  onTap: () => onNavigate(2),
                 ),
               ],
             ),
@@ -368,8 +392,55 @@ class _GraphScreen extends StatelessWidget {
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: _surface,
+      constraints: const BoxConstraints(maxWidth: 480),
       builder: (context) => _PathEditor(controller: controller, existing: path),
     );
+  }
+
+  Future<void> _move(
+    BuildContext context,
+    RoutePath path,
+    int direction,
+  ) async {
+    try {
+      await controller.savePolicy(
+        movePath(controller.policy, path.id, direction),
+      );
+    } catch (error) {
+      if (context.mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> _delete(BuildContext context, RoutePath path) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete path?'),
+        content: Text('Remove "${path.name}" from the routing policy?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await controller.savePolicy(
+        controller.policy.copyWith(
+          paths: controller.policy.paths
+              .where((item) => item.id != path.id)
+              .toList(),
+        ),
+      );
+    } catch (error) {
+      if (context.mounted) _showError(context, error);
+    }
   }
 
   @override
@@ -516,24 +587,53 @@ class _GraphScreen extends StatelessWidget {
                 '${analyzePath(path).processor == null ? '' : 'Zapret → '}${analyzePath(path).exit.exit!.name} · priority ${path.priority}',
               ),
               onTap: () => _edit(context, path),
-              trailing: Switch(
-                value: path.enabled,
-                onChanged: (_) async {
-                  try {
-                    await controller.savePolicy(
-                      controller.policy.copyWith(
-                        paths: [
-                          for (final item in controller.policy.paths)
-                            item.id == path.id
-                                ? item.copyWith(enabled: !item.enabled)
-                                : item,
-                        ],
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Switch(
+                    value: path.enabled,
+                    onChanged: (_) async {
+                      try {
+                        await controller.savePolicy(
+                          controller.policy.copyWith(
+                            paths: [
+                              for (final item in controller.policy.paths)
+                                item.id == path.id
+                                    ? item.copyWith(enabled: !item.enabled)
+                                    : item,
+                            ],
+                          ),
+                        );
+                      } catch (error) {
+                        if (context.mounted) _showError(context, error);
+                      }
+                    },
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Actions for ${path.name}',
+                    onSelected: (action) {
+                      if (action == 'up') _move(context, path, -1);
+                      if (action == 'down') _move(context, path, 1);
+                      if (action == 'delete') _delete(context, path);
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'up',
+                        enabled: path.id != paths.first.id,
+                        child: const Text('Move up'),
                       ),
-                    );
-                  } catch (error) {
-                    if (context.mounted) _showError(context, error);
-                  }
-                },
+                      PopupMenuItem(
+                        value: 'down',
+                        enabled: path.id != paths.last.id,
+                        child: const Text('Move down'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Delete path'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -628,7 +728,7 @@ class _PathEditorState extends State<_PathEditor> {
                         .map((path) => path.priority)
                         .reduce((a, b) => a > b ? a : b) +
                     10);
-      final path = createPath(
+      var path = createPath(
         name: name.text.trim(),
         conditions: [
           for (var i = 0; i < values.length; i++)
@@ -640,6 +740,9 @@ class _PathEditorState extends State<_PathEditor> {
         zapret: zapret && exit == ExitKind.direct,
         existingId: widget.existing?.id,
       );
+      if (widget.existing != null) {
+        path = path.copyWith(enabled: widget.existing!.enabled);
+      }
       final paths = widget.existing == null
           ? [...policy.paths, path]
           : [
@@ -701,7 +804,7 @@ class _PathEditorState extends State<_PathEditor> {
                           DropdownMenuItem(
                             value: kind,
                             child: Text(
-                              kind.name,
+                              _conditionLabel(kind),
                               style: const TextStyle(fontSize: 11),
                             ),
                           ),
@@ -776,6 +879,11 @@ class _PathEditorState extends State<_PathEditor> {
               value: zapret,
               onChanged: (value) => setState(() => zapret = value),
             ),
+          if (zapret)
+            const Text(
+              'Zapret requires one domain suffix condition, such as discord.com.',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
           const SizedBox(height: 10),
           FilledButton(onPressed: save, child: const Text('Save path')),
         ],
@@ -794,11 +902,60 @@ class _SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<_SettingsScreen> {
   final link = TextEditingController();
   final subscription = TextEditingController();
+  final inspectDomain = TextEditingController();
+  final inspectIp = TextEditingController();
+  String? inspectedDomain;
+  String? inspectedIp;
   @override
   void dispose() {
     link.dispose();
     subscription.dispose();
+    inspectDomain.dispose();
+    inspectIp.dispose();
     super.dispose();
+  }
+
+  void inspect() {
+    try {
+      inspectRoute(
+        widget.controller.policy,
+        domain: inspectDomain.text,
+        ip: inspectIp.text,
+      );
+      setState(() {
+        inspectedDomain = inspectDomain.text;
+        inspectedIp = inspectIp.text;
+      });
+    } catch (error) {
+      _showError(context, error);
+    }
+  }
+
+  Widget inspectionResult() {
+    if (inspectedDomain == null) return const SizedBox.shrink();
+    final inspection = inspectRoute(
+      widget.controller.policy,
+      domain: inspectedDomain,
+      ip: inspectedIp,
+    );
+    final winner = inspection.winner;
+    final candidate = winner == null
+        ? 'Default → ${inspection.defaultExit.name}'
+        : '${winner.name} → ${analyzePath(winner).processor == null ? '' : 'Zapret → '}${analyzePath(winner).exit.exit!.name} · priority ${winner.priority}';
+    final warning = inspection.uncertain.isEmpty
+        ? ''
+        : 'Earlier rules need geodata or a resolved IP: ${inspection.uncertain.map((path) => path.name).join(', ')}. This candidate is not confirmed.';
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(candidate, style: const TextStyle(color: _amber)),
+          if (warning.isNotEmpty)
+            Text(warning, style: const TextStyle(color: _muted, fontSize: 12)),
+        ],
+      ),
+    );
   }
 
   Future<void> import() async {
@@ -838,6 +995,35 @@ class _SettingsScreenState extends State<_SettingsScreen> {
           SnackBar(content: Text('Updated $count subscription profiles.')),
         );
       }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> checkZapretUpdate() async {
+    try {
+      await widget.controller.checkZapretUpdate();
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> installZapret() async {
+    try {
+      await widget.controller.installZapret();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Verified Zapret release installed.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> selectZapretStrategy(String strategy) async {
+    try {
+      await widget.controller.selectZapretStrategy(strategy);
     } catch (error) {
       if (mounted) _showError(context, error);
     }
@@ -917,11 +1103,66 @@ class _SettingsScreenState extends State<_SettingsScreen> {
         ),
       ),
       const SizedBox(height: 13),
-      const _SettingsCard(
+      _SettingsCard(
         title: 'Zapret',
-        child: Text(
-          'Installation, strategy testing, and updates are being implemented.',
-          style: TextStyle(color: _muted, fontSize: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.controller.zapretInstalled == null
+                  ? 'Not installed'
+                  : 'Installed: ${widget.controller.zapretInstalled} · ${widget.controller.zapretStrategies.length} strategies',
+              style: const TextStyle(color: _muted, fontSize: 12),
+            ),
+            if (widget.controller.zapretLatest != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Latest official release: ${widget.controller.zapretLatest!.version}',
+                ),
+              ),
+            if (widget.controller.zapretStrategies.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: ValueKey(widget.controller.selectedZapretStrategy),
+                initialValue: widget.controller.selectedZapretStrategy,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Zapret strategy'),
+                items: [
+                  for (final strategy in widget.controller.zapretStrategies)
+                    DropdownMenuItem(
+                      value: strategy,
+                      child: Text(strategy, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: widget.controller.busy
+                    ? null
+                    : (value) {
+                        if (value != null) selectZapretStrategy(value);
+                      },
+              ),
+            ],
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: widget.controller.zapretBusy
+                  ? null
+                  : checkZapretUpdate,
+              child: const Text('Check for updates'),
+            ),
+            FilledButton(
+              onPressed: widget.controller.zapretBusy ? null : installZapret,
+              child: Text(
+                widget.controller.zapretInstalled == null
+                    ? 'Install verified release'
+                    : 'Update Zapret',
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Strategy testing is being implemented.',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
+          ],
         ),
       ),
       const SizedBox(height: 13),
@@ -933,11 +1174,37 @@ class _SettingsScreenState extends State<_SettingsScreen> {
         ),
       ),
       const SizedBox(height: 13),
-      const _SettingsCard(
+      _SettingsCard(
         title: 'Diagnostics',
-        child: Text(
-          'Connection and route inspection tools will appear here.',
-          style: TextStyle(color: _muted, fontSize: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Inspect the first matching path. Geosite and GeoIP results need live rule-data evaluation.',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: inspectDomain,
+              decoration: const InputDecoration(
+                labelText: 'Domain',
+                hintText: 'chatgpt.com',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: inspectIp,
+              decoration: const InputDecoration(
+                labelText: 'Resolved IP (optional)',
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: inspect,
+              child: const Text('Inspect route'),
+            ),
+            inspectionResult(),
+          ],
         ),
       ),
     ],

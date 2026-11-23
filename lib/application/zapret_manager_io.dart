@@ -1,0 +1,237 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+
+import '../domain/zapret_release.dart';
+import '../domain/zapret_plan.dart';
+import 'zapret_manager.dart';
+
+class WindowsZapretManager implements ZapretManager {
+  WindowsZapretManager({http.Client? client})
+    : _client = client ?? http.Client();
+  final http.Client _client;
+  Process? _process;
+  File? _hostlist;
+
+  Future<Directory> get _root async {
+    final support = await getApplicationSupportDirectory();
+    return Directory('${support.path}${Platform.pathSeparator}zapret');
+  }
+
+  @override
+  Future<ZapretRelease> checkLatest() async {
+    final request = http.Request(
+      'GET',
+      Uri.https(
+        'api.github.com',
+        '/repos/Flowseal/zapret-discord-youtube/releases/latest',
+      ),
+    )..followRedirects = false;
+    final http.StreamedResponse response;
+    try {
+      response = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 15));
+    } catch (_) {
+      throw StateError('Could not check Zapret releases.');
+    }
+    if (response.statusCode != 200) {
+      throw StateError(
+        'GitHub release check returned HTTP ${response.statusCode}.',
+      );
+    }
+    final bytes = <int>[];
+    await for (final chunk in response.stream.timeout(
+      const Duration(seconds: 15),
+    )) {
+      bytes.addAll(chunk);
+      if (bytes.length > 1024 * 1024) {
+        throw const FormatException('Zapret release metadata is too large.');
+      }
+    }
+    return ZapretRelease.fromGitHub(
+      jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<String?> installedVersion() async {
+    final root = await _root;
+    if (!await root.exists()) return null;
+    final names = <String>[];
+    await for (final entry in root.list()) {
+      if (entry is! Directory) continue;
+      final version = entry.uri.pathSegments
+          .where((segment) => segment.isNotEmpty)
+          .last;
+      if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) continue;
+      if (await File('${entry.path}${Platform.pathSeparator}.verified-release')
+          .exists()) {
+        names.add(version);
+      }
+    }
+    if (names.isEmpty) return null;
+    names.sort((a, b) {
+      final left = a.split('.').map(int.parse).toList();
+      final right = b.split('.').map(int.parse).toList();
+      for (var i = 0; i < 3; i++) {
+        if (left[i] != right[i]) return left[i].compareTo(right[i]);
+      }
+      return 0;
+    });
+    return names.last;
+  }
+
+  @override
+  Future<void> install(ZapretRelease release) async {
+    if (!Platform.isWindows) {
+      throw StateError('Zapret is available on Windows only.');
+    }
+    final root = await _root;
+    await root.create(recursive: true);
+    final support = await getApplicationSupportDirectory();
+    final script = File(
+      '${support.path}${Platform.pathSeparator}install-zapret.ps1',
+    );
+    await script.writeAsString(
+      await rootBundle.loadString('scripts/install-zapret.ps1'),
+      flush: true,
+    );
+    try {
+      final result = await Process.run('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        script.path,
+        '-Version',
+        release.version,
+        '-Sha256',
+        release.sha256,
+        '-DestinationRoot',
+        root.path,
+      ]).timeout(const Duration(minutes: 3));
+      if (result.exitCode != 0) {
+        throw StateError('Zapret download or checksum validation failed.');
+      }
+    } finally {
+      if (await script.exists()) await script.delete();
+    }
+  }
+
+  @override
+  Future<List<String>> strategies(String version) async {
+    if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) {
+      throw const FormatException('Invalid Zapret version.');
+    }
+    final root = await _root;
+    final package = Directory(
+      '${root.path}${Platform.pathSeparator}$version${Platform.pathSeparator}zapret-discord-youtube-$version',
+    );
+    final marker = File(
+      '${root.path}${Platform.pathSeparator}$version${Platform.pathSeparator}.verified-release',
+    );
+    if (!await marker.exists() ||
+        !RegExp('^${RegExp.escape(version)} [0-9a-f]{64}\$')
+            .hasMatch((await marker.readAsString()).trim())) {
+      return [];
+    }
+    if (!await package.exists()) return [];
+    final result = <String>[];
+    await for (final entry in package.list()) {
+      if (entry is File &&
+          RegExp(
+            r'^general.*\.bat$',
+            caseSensitive: false,
+          ).hasMatch(entry.uri.pathSegments.last)) {
+        result.add(entry.uri.pathSegments.last);
+      }
+    }
+    result.sort();
+    return result;
+  }
+
+  @override
+  Future<void> start(
+    ZapretPlan plan, {
+    required String version,
+    required String strategy,
+  }) async {
+    if (!Platform.isWindows) {
+      throw StateError('Zapret is available on Windows only.');
+    }
+    if (_process != null) throw StateError('Zapret is already running.');
+    if (!(await strategies(version)).contains(strategy)) {
+      throw StateError('Select an installed Zapret strategy.');
+    }
+    final root = await _root;
+    final package = Directory(
+      '${root.path}${Platform.pathSeparator}$version${Platform.pathSeparator}zapret-discord-youtube-$version',
+    );
+    final bin = Directory('${package.path}${Platform.pathSeparator}bin');
+    final executable = File('${bin.path}${Platform.pathSeparator}winws.exe');
+    if (!await executable.exists()) {
+      throw StateError(
+        'Zapret executable is missing. Reinstall the verified release.',
+      );
+    }
+    final strategyFile = File(
+      '${package.path}${Platform.pathSeparator}$strategy',
+    );
+    final hostlist = File(
+      '${root.path}${Platform.pathSeparator}selected-hosts.txt',
+    );
+    _hostlist = hostlist;
+    try {
+      await hostlist.writeAsString('${plan.domains.join('\n')}\n', flush: true);
+      final arguments = compileZapretStrategy(
+        await strategyFile.readAsString(),
+        plan,
+        binDirectory: bin.path,
+        hostlistPath: hostlist.path,
+      );
+      final process = await Process.start(
+        executable.path,
+        arguments,
+        workingDirectory: bin.path,
+      );
+      _process = process;
+      process.stdout.drain<void>();
+      process.stderr.drain<void>();
+      final exitedEarly = await Future.any<bool>([
+        process.exitCode.then((_) => true),
+        Future<bool>.delayed(const Duration(seconds: 2), () => false),
+      ]);
+      if (exitedEarly) {
+        throw StateError(
+          'Zapret stopped during startup. Administrator rights may be required.',
+        );
+      }
+    } catch (_) {
+      await stop();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    final process = _process;
+    _process = null;
+    if (process != null) {
+      process.kill();
+      await process.exitCode.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => -1,
+      );
+    }
+    final hostlist = _hostlist;
+    _hostlist = null;
+    if (hostlist != null && await hostlist.exists()) await hostlist.delete();
+  }
+}
+
+ZapretManager createZapretManager() => WindowsZapretManager();

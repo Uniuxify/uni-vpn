@@ -12,12 +12,15 @@ abstract interface class AppRepository {
   Future<void> saveProfiles(List<VlessProfile> profiles);
   Future<String?> loadSubscriptionUrl();
   Future<void> saveSubscriptionUrl(String? url);
+  Future<String?> loadZapretStrategy();
+  Future<void> saveZapretStrategy(String strategy);
 }
 
 class MemoryRepository implements AppRepository {
   RoutingPolicy policy = const RoutingPolicy();
   List<VlessProfile> profiles = [];
   String? subscriptionUrl;
+  String? zapretStrategy;
 
   @override
   Future<RoutingPolicy> loadPolicy() async => policy;
@@ -38,6 +41,13 @@ class MemoryRepository implements AppRepository {
   @override
   Future<void> saveSubscriptionUrl(String? value) async {
     subscriptionUrl = value;
+  }
+
+  @override
+  Future<String?> loadZapretStrategy() async => zapretStrategy;
+  @override
+  Future<void> saveZapretStrategy(String value) async {
+    zapretStrategy = value;
   }
 }
 

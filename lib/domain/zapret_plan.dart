@@ -1,0 +1,161 @@
+import 'policy.dart';
+
+class ZapretPlan {
+  const ZapretPlan(this.domains);
+  final List<String> domains;
+
+  static ZapretPlan? fromPolicy(RoutingPolicy policy) {
+    final domains = <String>{};
+    for (final path in policy.paths.where((path) => path.enabled)) {
+      final analysis = analyzePath(path);
+      if (analysis.processor == null) continue;
+      final conditions = analysis.selector.conditions;
+      if (conditions.length != 1 ||
+          conditions.single.kind != ConditionKind.domainSuffix) {
+        throw FormatException(
+          'Zapret path ${path.name} needs one domain suffix selector. Other selectors cannot be isolated by this WinDivert strategy.',
+        );
+      }
+      domains.add(conditions.single.value.toLowerCase());
+    }
+    if (domains.isEmpty) return null;
+    return ZapretPlan(domains.toList()..sort());
+  }
+}
+
+List<String> compileZapretStrategy(
+  String batch,
+  ZapretPlan plan, {
+  required String binDirectory,
+  required String hostlistPath,
+}) {
+  final lines = batch.split(RegExp(r'\r?\n'));
+  final start = lines.indexWhere(
+    (line) =>
+        line.toLowerCase().contains('start ') &&
+        line.toLowerCase().contains('winws.exe'),
+  );
+  if (start < 0) {
+    throw const FormatException('Zapret strategy does not launch winws.');
+  }
+  final command = StringBuffer();
+  for (var i = start; i < lines.length; i++) {
+    final line = lines[i].trimRight();
+    final continuation = line.endsWith('^');
+    command.write(line.replaceFirst(RegExp(r'\^$'), ''));
+    command.write(' ');
+    if (!continuation) break;
+  }
+  final match = RegExp(
+    r'winws\.exe"\s+(.*)$',
+    caseSensitive: false,
+  ).firstMatch(command.toString());
+  if (match == null) {
+    throw const FormatException('Zapret strategy command is invalid.');
+  }
+  final tokens = _splitCommandLine(match.group(1)!);
+  if (tokens.any((token) => !token.startsWith('--'))) {
+    throw const FormatException(
+      'Zapret strategy contains an unsupported command.',
+    );
+  }
+  final prefix = <String>[];
+  final groups = <List<String>>[];
+  var current = <String>[];
+  for (final token in tokens) {
+    if (token == '--new') {
+      if (current.isNotEmpty) groups.add(current);
+      current = [];
+    } else if (groups.isEmpty && current.isEmpty && token.startsWith('--wf-')) {
+      prefix.add(token);
+    } else if (current.isEmpty && token.startsWith('--wf-')) {
+      prefix.add(token);
+    } else {
+      current.add(token);
+    }
+  }
+  if (current.isNotEmpty) groups.add(current);
+  if (prefix.isEmpty || groups.isEmpty) {
+    throw const FormatException('Zapret strategy has no filters.');
+  }
+  final selected = <List<String>>[];
+  for (final group in groups) {
+    if (group.any(
+      (token) => token.startsWith('--ipset=') || token.contains('%GameFilter'),
+    )) {
+      continue;
+    }
+    final usesHostlist = group.any((token) => token.startsWith('--hostlist='));
+    final discordOnly = group.any(
+      (token) =>
+          token.startsWith('--filter-l7=discord') ||
+          token.startsWith('--hostlist-domains=discord.media'),
+    );
+    if (!usesHostlist &&
+        !(discordOnly &&
+            plan.domains.any(
+              (domain) =>
+                  domain == 'discord.com' || domain.endsWith('.discord.com'),
+            ))) {
+      continue;
+    }
+    final filtered = <String>[];
+    var addedHostlist = false;
+    for (final token in group) {
+      if (token.startsWith('--hostlist-exclude=') ||
+          token.startsWith('--ipset-exclude=')) {
+        continue;
+      }
+      if (token.startsWith('--hostlist=')) {
+        if (!addedHostlist) filtered.add('--hostlist=$hostlistPath');
+        addedHostlist = true;
+        continue;
+      }
+      filtered.add(token);
+    }
+    selected.add(filtered);
+  }
+  if (selected.isEmpty) {
+    throw const FormatException('Zapret strategy has no compatible filters.');
+  }
+  final result = <String>[
+    for (final token in prefix) _expand(token, binDirectory),
+    for (var i = 0; i < selected.length; i++) ...[
+      if (i > 0) '--new',
+      for (final token in selected[i]) _expand(token, binDirectory),
+    ],
+  ];
+  if (result.any((token) => token.contains('%') || token.contains('^'))) {
+    throw const FormatException('Zapret strategy uses unsupported variables.');
+  }
+  return result;
+}
+
+String _expand(String token, String binDirectory) => token
+    .replaceAll('^!', '!')
+    .replaceAll('%BIN%', '$binDirectory\\')
+    .replaceAll(RegExp(r',%GameFilter(?:TCP|UDP)%'), '')
+    .replaceAll(RegExp(r'%GameFilter(?:TCP|UDP)%'), '');
+
+List<String> _splitCommandLine(String input) {
+  final tokens = <String>[];
+  final current = StringBuffer();
+  var quoted = false;
+  for (final character in input.split('')) {
+    if (character == '"') {
+      quoted = !quoted;
+    } else if (RegExp(r'\s').hasMatch(character) && !quoted) {
+      if (current.isNotEmpty) {
+        tokens.add(current.toString());
+        current.clear();
+      }
+    } else {
+      current.write(character);
+    }
+  }
+  if (quoted) {
+    throw const FormatException('Zapret strategy has an unterminated quote.');
+  }
+  if (current.isNotEmpty) tokens.add(current.toString());
+  return tokens;
+}

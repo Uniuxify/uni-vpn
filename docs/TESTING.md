@@ -23,6 +23,29 @@ On 2026-11-22, each of the following test cases was run after a temporary source
 | Health probe is local and uses VLESS | Route the probe through direct instead of the proxy. |
 | Health probe rejects a policy without VLESS | Change the validation error type. |
 | Pinned Xray accepts the health probe configuration | Substitute an invalid HTTP inbound protocol. |
+| Official Zapret release metadata yields a pinned digest | Replace the parsed SHA-256 digest. |
+| Zapret release rejects missing checksum and unsafe version | Disable version validation. |
+| Settings checks and installs a verified Zapret release | Change the installed-version status label. |
+| Zapret manager reads only the official release API | Redirect the request to another host. |
+| Zapret manager does not follow a release redirect | Admit HTTP 302 as success. |
+| Zapret plan includes only enabled suffix routes | Include disabled graph paths. |
+| Zapret plan rejects selectors that cannot be isolated | Accept an exact-domain selector. |
+| Zapret strategy removes broad IP sets | Keep a group with a hostlist and IP set. The original fixture did not expose this defect; it was strengthened. |
+| Zapret strategy excludes Discord-only filters for YouTube | Keep unrelated filter groups. |
+| All pinned Zapret strategies compile to scoped arguments | Leave `%BIN%` unexpanded. |
+| Connection starts and stops selected Zapret domains | Skip Zapret plan creation. |
+| Failed Xray start stops Zapret | Omit the Zapret rollback call. |
+| Window exit stops app-managed processes | Omit the disconnect call. |
+| Unsupported Zapret selector does not replace saved policy | Omit Zapret validation before saving. |
+| Route inspector honors priority and suffix boundaries | Reverse rule priority ordering. |
+| Route inspector requires domain and IP | Invert CIDR membership. |
+| Route inspector marks geosite rules uncertain | Treat a geosite match as a definite miss. |
+| Route diagnostics show the selected policy path | Change the displayed priority label. |
+| Moving a path swaps adjacent priorities and preserves IDs | Keep the moved path's old priority; the expected priority assertion failed. |
+| Path actions reorder and delete the persisted graph | Keep only the deleted path; the saved path ID assertion failed. |
+| Editing a disabled path keeps it disabled | Force the edited path to enabled; the saved enabled-state assertion failed. |
+
+The last three mutations and restored focused runs were checked on 2026-11-23.
 
 ## Optional live gate
 
@@ -30,7 +53,7 @@ Set `UNI_VPN_LIVE_TEST=1` and provide `secrets/subscription-url.txt` to fetch a 
 
 ## Gates still required for Version 1
 
-- Build the native Windows runner with the Visual Studio C++ workload.
+- Build the native Windows runner with the Visual Studio C++ workload and ATL component. This passed on 2026-11-23 after ATL installation. The executable launched, displayed the home/settings/graph screens, fetched the official Zapret release version, and closed normally. After the window change, the native window measured 447 × 674 pixels, with the UI filling its width and the path editor contained within it.
 - Run the app on Windows and verify connection, disconnection, route and DNS restoration, and failure recovery with the user's VPS.
 - Verify Zapret strategy behavior, Discord voice/UDP, and YouTube access with and without Xray TUN active.
 - Exercise the installed application through its UI in a Windows smoke test.

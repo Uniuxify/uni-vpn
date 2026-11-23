@@ -150,6 +150,31 @@ class RoutingPolicy {
   );
 }
 
+RoutingPolicy movePath(RoutingPolicy policy, String pathId, int direction) {
+  if (direction != -1 && direction != 1) {
+    throw ArgumentError.value(direction, 'direction', 'Use -1 or 1.');
+  }
+  final ordered = [...policy.paths]
+    ..sort((a, b) => a.priority.compareTo(b.priority));
+  final index = ordered.indexWhere((path) => path.id == pathId);
+  if (index < 0) throw ArgumentError.value(pathId, 'pathId', 'Unknown path.');
+  final target = index + direction;
+  if (target < 0 || target >= ordered.length) return policy;
+  final first = ordered[index];
+  final second = ordered[target];
+  return policy.copyWith(
+    paths: [
+      for (final path in policy.paths)
+        if (path.id == first.id)
+          path.copyWith(priority: second.priority)
+        else if (path.id == second.id)
+          path.copyWith(priority: first.priority)
+        else
+          path,
+    ],
+  );
+}
+
 class RouteAnalysis {
   const RouteAnalysis(
     this.selector,

@@ -4,9 +4,12 @@ import '../domain/policy.dart';
 import '../domain/profile.dart';
 import '../domain/subscription.dart';
 import '../domain/xray_config.dart';
+import '../domain/zapret_release.dart';
+import '../domain/zapret_plan.dart';
 import 'backend.dart';
 import 'repository.dart';
 import 'subscription_client.dart';
+import 'zapret_manager.dart';
 
 enum ConnectionStatus {
   disconnected,
@@ -22,14 +25,22 @@ class AppController extends ChangeNotifier {
     required this.repository,
     required this.backend,
     SubscriptionClient? subscriptionClient,
-  }) : subscriptionClient = subscriptionClient ?? SubscriptionClient();
+    ZapretManager? zapretManager,
+  }) : subscriptionClient = subscriptionClient ?? SubscriptionClient(),
+       zapretManager = zapretManager ?? createZapretManager();
 
   final AppRepository repository;
   final VpnBackend backend;
   final SubscriptionClient subscriptionClient;
+  final ZapretManager zapretManager;
   RoutingPolicy policy = const RoutingPolicy();
   List<VlessProfile> profiles = [];
   String? subscriptionUrl;
+  ZapretRelease? zapretLatest;
+  String? zapretInstalled;
+  List<String> zapretStrategies = [];
+  String? selectedZapretStrategy;
+  bool zapretBusy = false;
   ConnectionStatus status = ConnectionStatus.disconnected;
   String error = '';
   bool busy = false;
@@ -38,6 +49,63 @@ class AppController extends ChangeNotifier {
     policy = await repository.loadPolicy();
     profiles = await repository.loadProfiles();
     subscriptionUrl = await repository.loadSubscriptionUrl();
+    zapretInstalled = await zapretManager.installedVersion();
+    if (zapretInstalled != null) {
+      zapretStrategies = await zapretManager.strategies(zapretInstalled!);
+    }
+    final savedStrategy = await repository.loadZapretStrategy();
+    selectedZapretStrategy = zapretStrategies.contains(savedStrategy)
+        ? savedStrategy
+        : (zapretStrategies.isEmpty ? null : zapretStrategies.first);
+    notifyListeners();
+  }
+
+  Future<void> checkZapretUpdate() async {
+    if (zapretBusy) return;
+    zapretBusy = true;
+    notifyListeners();
+    try {
+      zapretLatest = await zapretManager.checkLatest();
+    } finally {
+      zapretBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> installZapret() async {
+    if (zapretBusy || status == ConnectionStatus.connected) {
+      throw StateError('Disconnect before changing Zapret.');
+    }
+    zapretBusy = true;
+    notifyListeners();
+    try {
+      final release = zapretLatest ?? await zapretManager.checkLatest();
+      await zapretManager.install(release);
+      zapretInstalled = await zapretManager.installedVersion();
+      if (zapretInstalled == null) {
+        throw StateError('Zapret installation was not found after download.');
+      }
+      zapretStrategies = await zapretManager.strategies(zapretInstalled!);
+      if (!zapretStrategies.contains(selectedZapretStrategy)) {
+        selectedZapretStrategy = zapretStrategies.isEmpty
+            ? null
+            : zapretStrategies.first;
+      }
+    } finally {
+      zapretBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> selectZapretStrategy(String strategy) async {
+    if (status == ConnectionStatus.connected || busy) {
+      throw StateError('Disconnect before changing Zapret strategy.');
+    }
+    if (!zapretStrategies.contains(strategy)) {
+      throw const FormatException('Select an installed Zapret strategy.');
+    }
+    await repository.saveZapretStrategy(strategy);
+    selectedZapretStrategy = strategy;
     notifyListeners();
   }
 
@@ -119,6 +187,7 @@ class AppController extends ChangeNotifier {
       throw StateError('Disconnect before changing the active policy.');
     }
     validatePolicy(next);
+    ZapretPlan.fromPolicy(next);
     await repository.savePolicy(next);
     policy = next;
     notifyListeners();
@@ -132,12 +201,29 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     try {
       final configuration = compileXrayConfig(policy, profiles);
-      final usesZapret = policy.paths
-          .where((path) => path.enabled)
-          .any((path) => analyzePath(path).processor != null);
+      final zapretPlan = ZapretPlan.fromPolicy(policy);
       status = ConnectionStatus.connecting;
       notifyListeners();
-      await backend.connect(configuration, usesZapret: usesZapret);
+      if (zapretPlan != null) {
+        final version = zapretInstalled;
+        final strategy = selectedZapretStrategy;
+        if (version == null || strategy == null) {
+          throw StateError(
+            'Install Zapret and select a strategy before connecting.',
+          );
+        }
+        await zapretManager.start(
+          zapretPlan,
+          version: version,
+          strategy: strategy,
+        );
+      }
+      try {
+        await backend.connect(configuration);
+      } catch (_) {
+        if (zapretPlan != null) await zapretManager.stop();
+        rethrow;
+      }
       status = ConnectionStatus.connected;
     } catch (exception) {
       status = ConnectionStatus.error;
@@ -156,7 +242,11 @@ class AppController extends ChangeNotifier {
     status = ConnectionStatus.disconnecting;
     notifyListeners();
     try {
-      await backend.disconnect();
+      try {
+        await backend.disconnect();
+      } finally {
+        await zapretManager.stop();
+      }
       status = ConnectionStatus.disconnected;
       error = '';
     } catch (exception) {

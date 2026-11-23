@@ -2,10 +2,7 @@ import 'backend.dart';
 
 class PreviewBackend implements VpnBackend {
   @override
-  Future<void> connect(
-    Map<String, Object?> configuration, {
-    required bool usesZapret,
-  }) async {
+  Future<void> connect(Map<String, Object?> configuration) async {
     throw StateError(
       'VPN connection is available in the Windows application, not the web preview.',
     );

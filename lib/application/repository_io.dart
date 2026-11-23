@@ -20,6 +20,14 @@ class WindowsRepository implements AppRepository {
     return File('${directory.path}${Platform.pathSeparator}policy.json');
   }
 
+  Future<File> get _strategyFile async {
+    final directory = await getApplicationSupportDirectory();
+    await directory.create(recursive: true);
+    return File(
+      '${directory.path}${Platform.pathSeparator}zapret-strategy.txt',
+    );
+  }
+
   @override
   Future<RoutingPolicy> loadPolicy() async {
     final file = await _policyFile;
@@ -72,6 +80,26 @@ class WindowsRepository implements AppRepository {
     } else {
       await secureStorage.write(key: 'subscription_url', value: url);
     }
+  }
+
+  @override
+  Future<String?> loadZapretStrategy() async {
+    final file = await _strategyFile;
+    return await file.exists() ? (await file.readAsString()).trim() : null;
+  }
+
+  @override
+  Future<void> saveZapretStrategy(String strategy) async {
+    if (!RegExp(
+      r'^general(?: \([A-Z0-9 ]+\))?\.bat$',
+      caseSensitive: false,
+    ).hasMatch(strategy)) {
+      throw const FormatException('Invalid Zapret strategy name.');
+    }
+    final file = await _strategyFile;
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(strategy, flush: true);
+    await temporary.rename(file.path);
   }
 }
 

@@ -7,6 +7,7 @@ import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
+import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/domain/subscription.dart';
 
 const link =
@@ -14,10 +15,7 @@ const link =
 
 class _Backend implements VpnBackend {
   @override
-  Future<void> connect(
-    Map<String, Object?> configuration, {
-    required bool usesZapret,
-  }) async {}
+  Future<void> connect(Map<String, Object?> configuration) async {}
   @override
   Future<void> disconnect() async {}
 }
@@ -62,6 +60,7 @@ void main() {
       repository: repository,
       backend: _Backend(),
       subscriptionClient: client,
+      zapretManager: MemoryZapretManager(),
     );
     await controller.initialize();
     expect(
