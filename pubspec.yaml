@@ -25,3 +25,4 @@ flutter:
     - assets/images/connect-off.png
     - assets/images/connect-on.png
     - scripts/install-zapret.ps1
+    - scripts/install-xray.ps1

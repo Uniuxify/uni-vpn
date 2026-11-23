@@ -50,8 +50,9 @@ On 2026-11-22, each of the following test cases was run after a temporary source
 | Saving a missing default proxy preserves the working policy | Skip Xray configuration validation before saving; the expected failure did not occur. |
 | Unexpected Xray exit clears connected status and stops Zapret | Skip Zapret cleanup on the exit event; the cleanup count assertion failed. |
 | Health probe checks the selected default VLESS profile | Ignore the default VLESS tag and check the first outbound; the expected tag assertion failed. |
+| Settings installs verified Xray without a terminal | Force the controller to report installation as absent after the installer returns; the installed-state assertion failed. |
 
-These nine mutations were checked on 2026-11-23. Each source change was restored before the focused tests were rerun.
+These ten mutations were checked on 2026-11-23. Each source change was restored before the focused tests were rerun.
 
 ## Optional live gate
 
@@ -59,6 +60,7 @@ Set `UNI_VPN_LIVE_TEST=1` and provide `secrets/subscription-url.txt` to fetch a 
 
 ## Gates still required for Version 1
 
+- The refactored Xray installer downloaded the official pinned archive into an ignored, isolated folder, verified its SHA-256, installed the required executable and geodata, and returned successfully on a second run on 2026-11-23. The Settings button is covered by a widget test; an installed-app UI download still needs a smoke test.
 - Build the native Windows runner with the Visual Studio C++ workload and ATL component. This passed on 2026-11-23 after ATL installation. The executable launched, displayed the home/settings/graph screens, fetched the official Zapret release version, and closed normally. After the window change, the native window measured 447 × 674 pixels, with the UI filling its width and the path editor contained within it.
 - Run the app on Windows and verify connection, disconnection, route and DNS restoration, and failure recovery with the user's VPS.
 - Verify Zapret strategy behavior, Discord voice/UDP, and YouTube access with and without Xray TUN active.

@@ -8,6 +8,7 @@ import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
+import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/subscription.dart';
 
 const link =
@@ -64,6 +65,7 @@ void main() {
       backend: _Backend(),
       subscriptionClient: client,
       zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
     );
     await controller.initialize();
     expect(

@@ -6,6 +6,7 @@ import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
+import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/ui/app.dart';
@@ -24,6 +25,33 @@ class FakeBackend implements VpnBackend {
 }
 
 void main() {
+  testWidgets('settings installs verified Xray without a terminal', (
+    tester,
+  ) async {
+    final installer = MemoryXrayInstaller();
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: installer,
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Settings'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Install verified Xray core'));
+    await tester.pumpAndSettle();
+    expect(installer.installCount, 1);
+    expect(find.text('Verified Xray v26.10.31 installed'), findsOneWidget);
+  });
+
   testWidgets('default VLESS route saves the chosen profile', (tester) async {
     final first = parseVlessUri(
       'vless://123e4567-e89b-12d3-a456-426614174000@one.example.com:443?security=reality&sni=front.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd&fp=chrome&type=tcp#First',
@@ -36,6 +64,7 @@ void main() {
       repository: repository,
       backend: FakeBackend(),
       zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
     );
     await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));
@@ -68,6 +97,7 @@ void main() {
       repository: repository,
       backend: FakeBackend(),
       zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
     );
     await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));
@@ -103,6 +133,7 @@ void main() {
       repository: repository,
       backend: FakeBackend(),
       zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
     );
     await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));
@@ -140,6 +171,7 @@ void main() {
       repository: repository,
       backend: FakeBackend(),
       zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
     );
     await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));
@@ -200,6 +232,7 @@ void main() {
       repository: repository,
       backend: FakeBackend(),
       zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
     );
     await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));
@@ -232,6 +265,7 @@ void main() {
       repository: MemoryRepository(),
       backend: backend,
       zapretManager: zapret,
+      xrayInstaller: MemoryXrayInstaller(),
     );
     await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));
@@ -255,6 +289,7 @@ void main() {
       repository: MemoryRepository(),
       backend: FakeBackend(),
       zapretManager: zapret,
+      xrayInstaller: MemoryXrayInstaller(),
     );
     await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));
@@ -282,6 +317,7 @@ void main() {
       repository: MemoryRepository(),
       backend: FakeBackend(),
       zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
     );
     await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));

@@ -5,6 +5,7 @@ import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
+import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 
@@ -54,6 +55,7 @@ Future<(AppController, MemoryZapretManager)> _setup(_Backend backend) async {
     repository: repository,
     backend: backend,
     zapretManager: zapret,
+    xrayInstaller: MemoryXrayInstaller(),
   );
   await controller.initialize();
   return (controller, zapret);

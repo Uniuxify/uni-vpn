@@ -12,6 +12,7 @@ import 'backend.dart';
 import 'repository.dart';
 import 'subscription_client.dart';
 import 'zapret_manager.dart';
+import 'xray_installer.dart';
 
 enum ConnectionStatus {
   disconnected,
@@ -28,8 +29,10 @@ class AppController extends ChangeNotifier {
     required this.backend,
     SubscriptionClient? subscriptionClient,
     ZapretManager? zapretManager,
+    XrayInstaller? xrayInstaller,
   }) : subscriptionClient = subscriptionClient ?? SubscriptionClient(),
-       zapretManager = zapretManager ?? createZapretManager() {
+       zapretManager = zapretManager ?? createZapretManager(),
+       xrayInstaller = xrayInstaller ?? createXrayInstaller() {
     _backendSubscription = backend.unexpectedExits.listen(_onBackendExit);
   }
 
@@ -37,6 +40,7 @@ class AppController extends ChangeNotifier {
   final VpnBackend backend;
   final SubscriptionClient subscriptionClient;
   final ZapretManager zapretManager;
+  final XrayInstaller xrayInstaller;
   late final StreamSubscription<String> _backendSubscription;
   RoutingPolicy policy = const RoutingPolicy();
   List<VlessProfile> profiles = [];
@@ -46,6 +50,8 @@ class AppController extends ChangeNotifier {
   List<String> zapretStrategies = [];
   String? selectedZapretStrategy;
   bool zapretBusy = false;
+  bool xrayInstalled = false;
+  bool xrayBusy = false;
   ConnectionStatus status = ConnectionStatus.disconnected;
   String error = '';
   bool busy = false;
@@ -80,6 +86,7 @@ class AppController extends ChangeNotifier {
     policy = await repository.loadPolicy();
     profiles = await repository.loadProfiles();
     subscriptionUrl = await repository.loadSubscriptionUrl();
+    xrayInstalled = await xrayInstaller.isInstalled();
     zapretInstalled = await zapretManager.installedVersion();
     if (zapretInstalled != null) {
       zapretStrategies = await zapretManager.strategies(zapretInstalled!);
@@ -89,6 +96,24 @@ class AppController extends ChangeNotifier {
         ? savedStrategy
         : (zapretStrategies.isEmpty ? null : zapretStrategies.first);
     notifyListeners();
+  }
+
+  Future<void> installXray() async {
+    if (xrayBusy || busy || status == ConnectionStatus.connected) {
+      throw StateError('Disconnect before installing Xray.');
+    }
+    xrayBusy = true;
+    notifyListeners();
+    try {
+      await xrayInstaller.install();
+      xrayInstalled = await xrayInstaller.isInstalled();
+      if (!xrayInstalled) {
+        throw StateError('Xray installation was not found after download.');
+      }
+    } finally {
+      xrayBusy = false;
+      notifyListeners();
+    }
   }
 
   Future<void> checkZapretUpdate() async {

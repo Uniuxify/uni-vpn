@@ -11,10 +11,9 @@ The Flutter application can import a VLESS + REALITY link or an HTTPS subscripti
 1. Install Flutter 3.50.1 or a compatible Flutter release with Dart 3.14.
 2. Install Visual Studio Build Tools 2022 with **Desktop development with C++**, including MSVC, CMake tools, a Windows SDK, and **C++ ATL for latest v143 build tools**. The secure storage plugin needs ATL. The native release build passed with these components on 2026-11-23.
 3. Run `flutter pub get`.
-4. Run `powershell -ExecutionPolicy Bypass -File scripts/install-xray.ps1` to download the pinned Xray release and verify its SHA-256 before extraction. The executable and geodata remain in ignored `runtime/`.
-5. Run `flutter run -d windows` once `flutter doctor -v` reports the Windows toolchain ready.
+4. Run `flutter run -d windows` once `flutter doctor -v` reports the Windows toolchain ready. In Settings, use **Install verified Xray core** to download the pinned release and verify its SHA-256. Developers may instead run `powershell -ExecutionPolicy Bypass -File scripts/install-xray.ps1` into ignored `runtime/`.
 
-The app looks for Xray at `runtime/xray/v26.10.31/xray.exe` relative to the working directory, or at `UNI_VPN_XRAY_PATH` if set. The current TUN setup may require administrator rights. Native connection behavior has not yet passed a real Windows smoke test.
+The app uses its verified Xray installation in the application support directory. For development, it also accepts `UNI_VPN_XRAY_PATH` or `runtime/xray/v26.10.31/xray.exe` relative to the working directory. The current TUN setup may require administrator rights. Native connection behavior has not yet passed a real Windows smoke test.
 
 ## Verification
 

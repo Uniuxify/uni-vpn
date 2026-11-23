@@ -3,6 +3,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:material_ui/material_ui.dart';
 
 import '../application/app_controller.dart';
+import '../application/xray_installer.dart';
 import '../domain/policy.dart';
 import '../domain/route_inspector.dart';
 
@@ -1101,6 +1102,19 @@ class _SettingsScreenState extends State<_SettingsScreen> {
     }
   }
 
+  Future<void> installXray() async {
+    try {
+      await widget.controller.installXray();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Verified Xray core installed.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
   Future<void> selectZapretStrategy(String strategy) async {
     try {
       await widget.controller.selectZapretStrategy(strategy);
@@ -1179,6 +1193,32 @@ class _SettingsScreenState extends State<_SettingsScreen> {
                 onPressed: refreshSubscription,
                 child: const Text('Refresh saved subscription'),
               ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 13),
+      _SettingsCard(
+        title: 'Xray core',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.controller.xrayInstalled
+                  ? 'Verified Xray $xrayVersion installed'
+                  : 'Verified Xray core is not installed',
+              style: const TextStyle(color: _muted, fontSize: 12),
+            ),
+            if (!widget.controller.xrayInstalled) ...[
+              const SizedBox(height: 10),
+              FilledButton(
+                onPressed: widget.controller.xrayBusy ? null : installXray,
+                child: Text(
+                  widget.controller.xrayBusy
+                      ? 'Installing…'
+                      : 'Install verified Xray core',
+                ),
+              ),
+            ],
           ],
         ),
       ),

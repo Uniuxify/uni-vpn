@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../domain/health_probe.dart';
 import 'backend.dart';
+import 'xray_installer.dart';
 
 class WindowsXrayBackend implements VpnBackend {
   Process? _process;
@@ -50,13 +51,22 @@ class WindowsXrayBackend implements VpnBackend {
 
   Future<File> _findXray() async {
     final configured = Platform.environment['UNI_VPN_XRAY_PATH'];
+    if (configured != null) {
+      final executable = File(configured);
+      if (await executable.exists()) return executable;
+    }
+    if (await createXrayInstaller().isInstalled()) {
+      final support = await getApplicationSupportDirectory();
+      return File(
+        '${support.path}${Platform.pathSeparator}xray${Platform.pathSeparator}$xrayVersion${Platform.pathSeparator}xray.exe',
+      );
+    }
     final executable = File(
-      configured ??
-          '${Directory.current.path}${Platform.pathSeparator}runtime${Platform.pathSeparator}xray${Platform.pathSeparator}v26.10.31${Platform.pathSeparator}xray.exe',
+      '${Directory.current.path}${Platform.pathSeparator}runtime${Platform.pathSeparator}xray${Platform.pathSeparator}$xrayVersion${Platform.pathSeparator}xray.exe',
     );
     if (!await executable.exists()) {
       throw StateError(
-        'Xray is missing. Install the verified core before connecting.',
+        'Xray is missing. Install the verified core in Settings before connecting.',
       );
     }
     return executable;
