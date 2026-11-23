@@ -6,8 +6,22 @@ Map<String, Object?> addHealthProbe(
     throw const FormatException('Invalid health probe port.');
   }
   final outbounds = configuration['outbounds'] as List<Map<String, Object?>>;
+  final routing = Map<String, Object?>.of(
+    configuration['routing'] as Map<String, Object?>,
+  );
+  final rules = List<Map<String, Object?>>.of(
+    routing['rules'] as List<Map<String, Object?>>,
+  );
+  final defaultTag = rules.last['outboundTag'] as String?;
+  final preferredTag = defaultTag != null && defaultTag.startsWith('vless:')
+      ? defaultTag
+      : null;
   final proxy = outbounds
-      .where((outbound) => (outbound['tag'] as String).startsWith('vless:'))
+      .where(
+        (outbound) =>
+            (outbound['tag'] as String).startsWith('vless:') &&
+            (preferredTag == null || outbound['tag'] == preferredTag),
+      )
       .firstOrNull;
   if (proxy == null) {
     throw const FormatException('Add an active VLESS route before connecting.');
@@ -21,12 +35,6 @@ Map<String, Object?> addHealthProbe(
     'port': port,
     'protocol': 'http',
   });
-  final routing = Map<String, Object?>.of(
-    configuration['routing'] as Map<String, Object?>,
-  );
-  final rules = List<Map<String, Object?>>.of(
-    routing['rules'] as List<Map<String, Object?>>,
-  );
   rules.insert(0, {
     'type': 'field',
     'inboundTag': ['health-http'],
