@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,6 +16,12 @@ class WindowsZapretManager implements ZapretManager {
   final http.Client _client;
   Process? _process;
   File? _hostlist;
+  bool _ready = false;
+  int? _earlyExitCode;
+  final _unexpectedExits = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get unexpectedExits => _unexpectedExits.stream;
 
   Future<Directory> get _root async {
     final support = await getApplicationSupportDirectory();
@@ -165,6 +172,8 @@ class WindowsZapretManager implements ZapretManager {
       throw StateError('Zapret is available on Windows only.');
     }
     if (_process != null) throw StateError('Zapret is already running.');
+    _ready = false;
+    _earlyExitCode = null;
     if (!(await strategies(version)).contains(strategy)) {
       throw StateError('Select an installed Zapret strategy.');
     }
@@ -200,6 +209,16 @@ class WindowsZapretManager implements ZapretManager {
         workingDirectory: bin.path,
       );
       _process = process;
+      process.exitCode.then((code) {
+        if (!identical(_process, process)) return;
+        if (_ready) {
+          _unexpectedExits.add(
+            'Zapret stopped unexpectedly (exit code $code). Selected domains are no longer processed.',
+          );
+        } else {
+          _earlyExitCode = code;
+        }
+      });
       process.stdout.drain<void>();
       process.stderr.drain<void>();
       final exitedEarly = await Future.any<bool>([
@@ -211,6 +230,10 @@ class WindowsZapretManager implements ZapretManager {
           'Zapret stopped during startup. Administrator rights may be required.',
         );
       }
+      if (_earlyExitCode != null) {
+        throw StateError('Zapret stopped before startup completed.');
+      }
+      _ready = true;
     } catch (_) {
       await stop();
       rethrow;
@@ -219,6 +242,7 @@ class WindowsZapretManager implements ZapretManager {
 
   @override
   Future<void> stop() async {
+    _ready = false;
     final process = _process;
     _process = null;
     if (process != null) {

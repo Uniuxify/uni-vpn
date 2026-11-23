@@ -4,6 +4,9 @@ import 'zapret_manager.dart';
 
 class WebZapretManager implements ZapretManager {
   @override
+  Stream<String> get unexpectedExits => const Stream<String>.empty();
+
+  @override
   Future<ZapretRelease> checkLatest() async =>
       throw StateError('Zapret is available on Windows only.');
   @override

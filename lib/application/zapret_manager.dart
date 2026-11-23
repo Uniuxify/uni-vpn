@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'zapret_manager_io.dart'
     if (dart.library.html) 'zapret_manager_web.dart'
     as implementation;
@@ -5,6 +7,7 @@ import '../domain/zapret_release.dart';
 import '../domain/zapret_plan.dart';
 
 abstract interface class ZapretManager {
+  Stream<String> get unexpectedExits;
   Future<ZapretRelease> checkLatest();
   Future<String?> installedVersion();
   Future<void> install(ZapretRelease release);
@@ -18,6 +21,9 @@ abstract interface class ZapretManager {
 }
 
 class MemoryZapretManager implements ZapretManager {
+  final exitEvents = StreamController<String>.broadcast();
+  @override
+  Stream<String> get unexpectedExits => exitEvents.stream;
   ZapretRelease? latest;
   String? installed;
   List<String> availableStrategies = [];

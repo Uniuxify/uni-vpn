@@ -10,14 +10,16 @@ import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 
 class _Backend implements VpnBackend {
-  _Backend({this.fail = false});
+  _Backend({this.fail = false, this.connectGate});
   final bool fail;
+  final Completer<void>? connectGate;
   int disconnectCount = 0;
   final exitEvents = StreamController<String>.broadcast();
   @override
   Stream<String> get unexpectedExits => exitEvents.stream;
   @override
   Future<void> connect(Map<String, Object?> configuration) async {
+    if (connectGate != null) await connectGate!.future;
     if (fail) throw StateError('Xray failed');
   }
 
@@ -62,6 +64,49 @@ Future<(AppController, MemoryZapretManager)> _setup(_Backend backend) async {
 }
 
 void main() {
+  test(
+    'unexpected Zapret exit clears connected status and stops Xray',
+    () async {
+      final backend = _Backend();
+      final (controller, zapret) = await _setup(backend);
+      await controller.connect();
+      final cleaned = Completer<void>();
+      controller.addListener(() {
+        if (!controller.busy &&
+            controller.status == ConnectionStatus.error &&
+            !cleaned.isCompleted) {
+          cleaned.complete();
+        }
+      });
+      zapret.exitEvents.add('Zapret exited with code 3');
+      await cleaned.future.timeout(const Duration(seconds: 2));
+      expect(controller.error, contains('code 3'));
+      expect(backend.disconnectCount, 1);
+      expect(zapret.stopCount, 1);
+      controller.dispose();
+      await zapret.exitEvents.close();
+    },
+  );
+
+  test('Zapret exit during Xray startup rolls back both processes', () async {
+    final gate = Completer<void>();
+    final backend = _Backend(connectGate: gate);
+    final (controller, zapret) = await _setup(backend);
+    final connecting = controller.connect();
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.status, ConnectionStatus.connecting);
+    zapret.exitEvents.add('Zapret exited during startup');
+    await Future<void>.delayed(Duration.zero);
+    gate.complete();
+    await connecting;
+    expect(controller.status, ConnectionStatus.error);
+    expect(controller.error, contains('during startup'));
+    expect(backend.disconnectCount, 1);
+    expect(zapret.stopCount, 1);
+    controller.dispose();
+    await zapret.exitEvents.close();
+  });
+
   test(
     'unexpected Xray exit clears connected status and stops Zapret',
     () async {

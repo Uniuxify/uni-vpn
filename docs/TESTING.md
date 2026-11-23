@@ -52,8 +52,10 @@ On 2026-11-22, each of the following test cases was run after a temporary source
 | Health probe checks the selected default VLESS profile | Ignore the default VLESS tag and check the first outbound; the expected tag assertion failed. |
 | Settings installs verified Xray without a terminal | Force the controller to report installation as absent after the installer returns; the installed-state assertion failed. |
 | Private VLESS profile reaches HTTPS through the VPS | Replace the generated VLESS server address with loopback; the HTTPS handshake failed. Restoring the address made the test pass. |
+| Unexpected Zapret exit clears connected status and stops Xray | Ignore the exit event after connecting; the test timed out waiting for cleanup. |
+| Zapret exit during Xray startup rolls back both processes | Skip the pending component-failure check; the app incorrectly reported connected. |
 
-These eleven mutations were checked on 2026-11-23. Each source change was restored before the focused tests were rerun.
+These thirteen mutations were checked on 2026-11-23. Each source change was restored before the focused tests were rerun.
 
 ## Optional live gate
 

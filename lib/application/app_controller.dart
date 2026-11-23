@@ -34,6 +34,9 @@ class AppController extends ChangeNotifier {
        zapretManager = zapretManager ?? createZapretManager(),
        xrayInstaller = xrayInstaller ?? createXrayInstaller() {
     _backendSubscription = backend.unexpectedExits.listen(_onBackendExit);
+    _zapretSubscription = this.zapretManager.unexpectedExits.listen(
+      _onZapretExit,
+    );
   }
 
   final AppRepository repository;
@@ -42,6 +45,8 @@ class AppController extends ChangeNotifier {
   final ZapretManager zapretManager;
   final XrayInstaller xrayInstaller;
   late final StreamSubscription<String> _backendSubscription;
+  late final StreamSubscription<String> _zapretSubscription;
+  String? _componentFailure;
   RoutingPolicy policy = const RoutingPolicy();
   List<VlessProfile> profiles = [];
   String? subscriptionUrl;
@@ -76,9 +81,18 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  void _onZapretExit(String message) {
+    if (status == ConnectionStatus.connecting) {
+      _componentFailure = message;
+      return;
+    }
+    _onBackendExit(message);
+  }
+
   @override
   void dispose() {
     _backendSubscription.cancel();
+    _zapretSubscription.cancel();
     super.dispose();
   }
 
@@ -255,6 +269,7 @@ class AppController extends ChangeNotifier {
     busy = true;
     status = ConnectionStatus.preparing;
     error = '';
+    _componentFailure = null;
     notifyListeners();
     try {
       final configuration = compileXrayConfig(policy, profiles);
@@ -280,6 +295,14 @@ class AppController extends ChangeNotifier {
       } catch (_) {
         if (zapretPlan != null) await zapretManager.stop();
         rethrow;
+      }
+      if (_componentFailure != null) {
+        try {
+          await backend.disconnect();
+        } finally {
+          await zapretManager.stop();
+        }
+        throw StateError(_componentFailure!);
       }
       status = ConnectionStatus.connected;
     } catch (exception) {
