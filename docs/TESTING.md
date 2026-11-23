@@ -48,8 +48,9 @@ On 2026-11-22, each of the following test cases was run after a temporary source
 | Default exit changes through the graph editor | Force the saved exit to direct; the persisted exit assertion failed. |
 | Default VLESS route saves the chosen profile | Save the first profile after selecting the second; the persisted profile ID assertion failed. |
 | Saving a missing default proxy preserves the working policy | Skip Xray configuration validation before saving; the expected failure did not occur. |
+| Unexpected Xray exit clears connected status and stops Zapret | Skip Zapret cleanup on the exit event; the cleanup count assertion failed. |
 
-These seven mutations were checked on 2026-11-23. Each source change was restored before the focused tests were rerun.
+These eight mutations were checked on 2026-11-23. Each source change was restored before the focused tests were rerun.
 
 ## Optional live gate
 

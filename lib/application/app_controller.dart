@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../domain/policy.dart';
@@ -27,12 +29,15 @@ class AppController extends ChangeNotifier {
     SubscriptionClient? subscriptionClient,
     ZapretManager? zapretManager,
   }) : subscriptionClient = subscriptionClient ?? SubscriptionClient(),
-       zapretManager = zapretManager ?? createZapretManager();
+       zapretManager = zapretManager ?? createZapretManager() {
+    _backendSubscription = backend.unexpectedExits.listen(_onBackendExit);
+  }
 
   final AppRepository repository;
   final VpnBackend backend;
   final SubscriptionClient subscriptionClient;
   final ZapretManager zapretManager;
+  late final StreamSubscription<String> _backendSubscription;
   RoutingPolicy policy = const RoutingPolicy();
   List<VlessProfile> profiles = [];
   String? subscriptionUrl;
@@ -44,6 +49,32 @@ class AppController extends ChangeNotifier {
   ConnectionStatus status = ConnectionStatus.disconnected;
   String error = '';
   bool busy = false;
+
+  Future<void> _onBackendExit(String message) async {
+    if (status != ConnectionStatus.connected) return;
+    busy = true;
+    status = ConnectionStatus.error;
+    error = message;
+    notifyListeners();
+    try {
+      try {
+        await backend.disconnect();
+      } finally {
+        await zapretManager.stop();
+      }
+    } catch (cleanupError) {
+      error = '$message Cleanup failed: $cleanupError';
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _backendSubscription.cancel();
+    super.dispose();
+  }
 
   Future<void> initialize() async {
     policy = await repository.loadPolicy();

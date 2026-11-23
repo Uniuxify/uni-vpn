@@ -3,6 +3,7 @@ import 'backend_io.dart'
     as implementation;
 
 abstract interface class VpnBackend {
+  Stream<String> get unexpectedExits;
   Future<void> connect(Map<String, Object?> configuration);
   Future<void> disconnect();
 }

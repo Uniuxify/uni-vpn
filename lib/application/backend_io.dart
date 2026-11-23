@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,12 @@ import 'backend.dart';
 class WindowsXrayBackend implements VpnBackend {
   Process? _process;
   File? _configFile;
+  bool _ready = false;
+  int? _earlyExitCode;
+  final _unexpectedExits = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get unexpectedExits => _unexpectedExits.stream;
 
   Future<int> _reserveProbePort() async {
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -61,6 +68,8 @@ class WindowsXrayBackend implements VpnBackend {
       throw StateError('This backend is available on Windows only.');
     }
     if (_process != null) throw StateError('Xray is already running.');
+    _ready = false;
+    _earlyExitCode = null;
     final executable = await _findXray();
     final probePort = await _reserveProbePort();
     final effectiveConfiguration = addHealthProbe(
@@ -94,6 +103,16 @@ class WindowsXrayBackend implements VpnBackend {
         configFile.path,
       ], environment: environment);
       _process = process;
+      process.exitCode.then((code) {
+        if (!identical(_process, process)) return;
+        if (_ready) {
+          _unexpectedExits.add(
+            'Xray stopped unexpectedly (exit code $code). Routing is no longer active.',
+          );
+        } else {
+          _earlyExitCode = code;
+        }
+      });
       process.stdout.drain<void>();
       process.stderr.drain<void>();
       final exitedEarly = await Future.any<bool>([
@@ -106,6 +125,10 @@ class WindowsXrayBackend implements VpnBackend {
         );
       }
       await _checkProxy(probePort);
+      if (_earlyExitCode != null) {
+        throw StateError('Xray stopped before connection became ready.');
+      }
+      _ready = true;
     } catch (_) {
       await disconnect();
       rethrow;
@@ -114,6 +137,7 @@ class WindowsXrayBackend implements VpnBackend {
 
   @override
   Future<void> disconnect() async {
+    _ready = false;
     final process = _process;
     _process = null;
     if (process != null) {

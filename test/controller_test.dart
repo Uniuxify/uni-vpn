@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
@@ -10,6 +12,9 @@ class _Backend implements VpnBackend {
   _Backend({this.fail = false});
   final bool fail;
   int disconnectCount = 0;
+  final exitEvents = StreamController<String>.broadcast();
+  @override
+  Stream<String> get unexpectedExits => exitEvents.stream;
   @override
   Future<void> connect(Map<String, Object?> configuration) async {
     if (fail) throw StateError('Xray failed');
@@ -55,6 +60,31 @@ Future<(AppController, MemoryZapretManager)> _setup(_Backend backend) async {
 }
 
 void main() {
+  test(
+    'unexpected Xray exit clears connected status and stops Zapret',
+    () async {
+      final backend = _Backend();
+      final (controller, zapret) = await _setup(backend);
+      await controller.connect();
+      expect(controller.status, ConnectionStatus.connected);
+      final cleaned = Completer<void>();
+      controller.addListener(() {
+        if (!controller.busy &&
+            controller.status == ConnectionStatus.error &&
+            !cleaned.isCompleted) {
+          cleaned.complete();
+        }
+      });
+      backend.exitEvents.add('Xray exited with code 2');
+      await cleaned.future.timeout(const Duration(seconds: 2));
+      expect(controller.error, contains('code 2'));
+      expect(backend.disconnectCount, 1);
+      expect(zapret.stopCount, 1);
+      controller.dispose();
+      await backend.exitEvents.close();
+    },
+  );
+
   test('saving a missing default proxy preserves the working policy', () async {
     final (controller, _) = await _setup(_Backend());
     final original = controller.policy;
