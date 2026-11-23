@@ -34,6 +34,10 @@ Map<String, Object?> compileXrayConfig(
   if (policy.defaultExit == ExitKind.vless && profiles.isEmpty) {
     throw const FormatException('Default VLESS exit needs a profile.');
   }
+  if (policy.defaultExit == ExitKind.vless &&
+      !profileById.containsKey(policy.defaultProfileId)) {
+    throw const FormatException('Default VLESS profile is missing.');
+  }
   for (final id in requiredIds) {
     if (!profileById.containsKey(id)) {
       throw const FormatException(
@@ -48,7 +52,7 @@ Map<String, Object?> compileXrayConfig(
   for (final profile in profiles.where(
     (profile) =>
         requiredIds.contains(profile.id) ||
-        policy.defaultExit == ExitKind.vless,
+        profile.id == policy.defaultProfileId,
   )) {
     outbounds.add({
       'tag': 'vless:${profile.id}',
@@ -92,7 +96,7 @@ Map<String, Object?> compileXrayConfig(
     });
   }
   final defaultTag = policy.defaultExit == ExitKind.vless
-      ? 'vless:${profiles.first.id}'
+      ? 'vless:${policy.defaultProfileId}'
       : policy.defaultExit.name;
   rules.add({
     'type': 'field',

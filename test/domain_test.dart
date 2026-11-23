@@ -4,6 +4,41 @@ import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 
 void main() {
+  test('default VLESS exit uses the selected profile, not list order', () {
+    VlessProfile profile(String id) => VlessProfile(
+      id: id,
+      name: id,
+      address: '$id.example.com',
+      port: 443,
+      userId: '123e4567-e89b-12d3-a456-426614174000',
+      serverName: 'front.example.com',
+      publicKey: 'public-key',
+      shortId: 'abcd',
+      fingerprint: 'chrome',
+      flow: 'xtls-rprx-vision',
+      spiderX: '/',
+    );
+    final first = profile('first');
+    final chosen = profile('chosen');
+    final policy = const RoutingPolicy().withDefaultExit(
+      ExitKind.vless,
+      profileId: chosen.id,
+    );
+    final config = compileXrayConfig(policy, [first, chosen]);
+    final rules =
+        (config['routing'] as Map<String, Object?>)['rules']
+            as List<Map<String, Object?>>;
+    expect(rules.last['outboundTag'], 'vless:chosen');
+    expect(
+      (config['outbounds'] as List<Map<String, Object?>>)
+          .where((outbound) => (outbound['tag'] as String).startsWith('vless:'))
+          .map((outbound) => outbound['tag']),
+      ['vless:chosen'],
+    );
+    expect(RoutingPolicy.fromJson(policy.toJson()).defaultProfileId, chosen.id);
+    expect(() => compileXrayConfig(policy, [first]), throwsFormatException);
+  });
+
   test('moving a path swaps only adjacent priorities and preserves IDs', () {
     RoutePath path(String name, int priority) => createPath(
       name: name,

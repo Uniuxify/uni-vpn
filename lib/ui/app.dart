@@ -443,6 +443,86 @@ class _GraphScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _editDefault(BuildContext context) async {
+    var exit = controller.policy.defaultExit;
+    String? profileId = controller.policy.defaultProfileId;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Default route'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Traffic that matches no enabled path uses this exit.',
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<ExitKind>(
+                initialValue: exit,
+                decoration: const InputDecoration(labelText: 'Exit'),
+                items: const [
+                  DropdownMenuItem(
+                    value: ExitKind.direct,
+                    child: Text('Direct'),
+                  ),
+                  DropdownMenuItem(value: ExitKind.block, child: Text('Block')),
+                  DropdownMenuItem(
+                    value: ExitKind.vless,
+                    child: Text('VLESS proxy'),
+                  ),
+                ],
+                onChanged: (value) => setDialogState(() => exit = value!),
+              ),
+              if (exit == ExitKind.vless) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue:
+                      controller.profiles.any(
+                        (profile) => profile.id == profileId,
+                      )
+                      ? profileId
+                      : null,
+                  decoration: const InputDecoration(labelText: 'Proxy profile'),
+                  items: [
+                    for (final profile in controller.profiles)
+                      DropdownMenuItem(
+                        value: profile.id,
+                        child: Text(profile.name),
+                      ),
+                  ],
+                  onChanged: (value) => setDialogState(() => profileId = value),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  await controller.savePolicy(
+                    controller.policy.withDefaultExit(
+                      exit,
+                      profileId: profileId,
+                    ),
+                  );
+                  if (dialogContext.mounted) Navigator.pop(dialogContext);
+                } catch (error) {
+                  if (dialogContext.mounted) _showError(dialogContext, error);
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final paths = [...controller.policy.paths]
@@ -567,9 +647,9 @@ class _GraphScreen extends StatelessWidget {
               label: const Text('Add path'),
             ),
             const Spacer(),
-            Text(
-              'Default: ${controller.policy.defaultExit.name}',
-              style: const TextStyle(color: _muted, fontSize: 12),
+            TextButton(
+              onPressed: () => _editDefault(context),
+              child: Text('Default: ${controller.policy.defaultExit.name}'),
             ),
           ],
         ),

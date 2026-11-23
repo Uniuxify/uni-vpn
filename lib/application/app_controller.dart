@@ -188,6 +188,7 @@ class AppController extends ChangeNotifier {
     }
     validatePolicy(next);
     ZapretPlan.fromPolicy(next);
+    compileXrayConfig(next, profiles);
     await repository.savePolicy(next);
     policy = next;
     notifyListeners();

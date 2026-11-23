@@ -44,8 +44,12 @@ On 2026-11-22, each of the following test cases was run after a temporary source
 | Moving a path swaps adjacent priorities and preserves IDs | Keep the moved path's old priority; the expected priority assertion failed. |
 | Path actions reorder and delete the persisted graph | Keep only the deleted path; the saved path ID assertion failed. |
 | Editing a disabled path keeps it disabled | Force the edited path to enabled; the saved enabled-state assertion failed. |
+| Default VLESS exit uses the selected profile | Route the default through the first profile instead; the outbound tag assertion failed. |
+| Default exit changes through the graph editor | Force the saved exit to direct; the persisted exit assertion failed. |
+| Default VLESS route saves the chosen profile | Save the first profile after selecting the second; the persisted profile ID assertion failed. |
+| Saving a missing default proxy preserves the working policy | Skip Xray configuration validation before saving; the expected failure did not occur. |
 
-The last three mutations and restored focused runs were checked on 2026-11-23.
+These seven mutations were checked on 2026-11-23. Each source change was restored before the focused tests were rerun.
 
 ## Optional live gate
 

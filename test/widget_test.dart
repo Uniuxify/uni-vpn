@@ -7,6 +7,7 @@ import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
+import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/ui/app.dart';
 import 'package:uni_vpn_client/domain/zapret_release.dart';
 
@@ -21,6 +22,72 @@ class FakeBackend implements VpnBackend {
 }
 
 void main() {
+  testWidgets('default VLESS route saves the chosen profile', (tester) async {
+    final first = parseVlessUri(
+      'vless://123e4567-e89b-12d3-a456-426614174000@one.example.com:443?security=reality&sni=front.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd&fp=chrome&type=tcp#First',
+    );
+    final second = parseVlessUri(
+      'vless://123e4567-e89b-12d3-a456-426614174001@two.example.com:443?security=reality&sni=front.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd&fp=chrome&type=tcp#Second',
+    );
+    final repository = MemoryRepository()..profiles = [first, second];
+    final controller = AppController(
+      repository: repository,
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Graph'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Default: direct'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Direct').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('VLESS proxy').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Proxy profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Second').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(repository.policy.defaultExit, ExitKind.vless);
+    expect(repository.policy.defaultProfileId, second.id);
+  });
+
+  testWidgets('default exit changes through the graph editor', (tester) async {
+    final repository = MemoryRepository();
+    final controller = AppController(
+      repository: repository,
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Graph'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Default: direct'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Direct').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Block').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(repository.policy.defaultExit, ExitKind.block);
+    expect(find.text('Default: block'), findsOneWidget);
+  });
+
   testWidgets('editing a disabled path keeps it disabled', (tester) async {
     final path = createPath(
       name: 'Paused site',

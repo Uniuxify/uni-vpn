@@ -55,6 +55,22 @@ Future<(AppController, MemoryZapretManager)> _setup(_Backend backend) async {
 }
 
 void main() {
+  test('saving a missing default proxy preserves the working policy', () async {
+    final (controller, _) = await _setup(_Backend());
+    final original = controller.policy;
+    await expectLater(
+      controller.savePolicy(
+        original.withDefaultExit(ExitKind.vless, profileId: 'missing'),
+      ),
+      throwsFormatException,
+    );
+    expect(controller.policy.defaultExit, ExitKind.direct);
+    expect(
+      (await controller.repository.loadPolicy()).defaultExit,
+      ExitKind.direct,
+    );
+  });
+
   test(
     'saving an unsupported Zapret selector preserves the working policy',
     () async {

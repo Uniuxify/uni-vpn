@@ -122,28 +122,40 @@ class RoutingPolicy {
   const RoutingPolicy({
     this.version = 1,
     this.defaultExit = ExitKind.direct,
+    this.defaultProfileId,
     this.paths = const [],
   });
   final int version;
   final ExitKind defaultExit;
+  final String? defaultProfileId;
   final List<RoutePath> paths;
 
-  RoutingPolicy copyWith({List<RoutePath>? paths, ExitKind? defaultExit}) =>
+  RoutingPolicy copyWith({List<RoutePath>? paths}) => RoutingPolicy(
+    version: version,
+    defaultExit: defaultExit,
+    defaultProfileId: defaultProfileId,
+    paths: paths ?? this.paths,
+  );
+
+  RoutingPolicy withDefaultExit(ExitKind exit, {String? profileId}) =>
       RoutingPolicy(
         version: version,
-        defaultExit: defaultExit ?? this.defaultExit,
-        paths: paths ?? this.paths,
+        defaultExit: exit,
+        defaultProfileId: exit == ExitKind.vless ? profileId : null,
+        paths: paths,
       );
 
   Map<String, Object?> toJson() => {
     'version': version,
     'defaultExit': defaultExit.name,
+    'defaultProfileId': defaultProfileId,
     'paths': paths.map((path) => path.toJson()).toList(),
   };
 
   factory RoutingPolicy.fromJson(Map<String, dynamic> json) => RoutingPolicy(
     version: json['version'] as int,
     defaultExit: ExitKind.values.byName(json['defaultExit'] as String),
+    defaultProfileId: json['defaultProfileId'] as String?,
     paths: (json['paths'] as List)
         .map((item) => RoutePath.fromJson(item as Map<String, dynamic>))
         .toList(),
@@ -347,6 +359,10 @@ RouteAnalysis analyzePath(RoutePath path) {
 void validatePolicy(RoutingPolicy policy) {
   if (policy.version != 1) {
     throw const FormatException('Unsupported policy version.');
+  }
+  if (policy.defaultExit == ExitKind.vless &&
+      (policy.defaultProfileId == null || policy.defaultProfileId!.isEmpty)) {
+    throw const FormatException('Default VLESS exit needs a selected profile.');
   }
   final ids = <String>{};
   final priorities = <int>{};
