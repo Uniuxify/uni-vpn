@@ -18,6 +18,8 @@ class FakeBackend implements VpnBackend {
   @override
   Stream<String> get unexpectedExits => const Stream<String>.empty();
   @override
+  Future<void> prepare() async {}
+  @override
   Future<void> connect(Map<String, Object?> configuration) async {}
   @override
   Future<void> disconnect() async {

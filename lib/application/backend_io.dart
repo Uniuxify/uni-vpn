@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import '../domain/health_probe.dart';
+import 'active_config_file.dart';
 import 'backend.dart';
 import 'xray_installer.dart';
 
@@ -17,6 +18,19 @@ class WindowsXrayBackend implements VpnBackend {
 
   @override
   Stream<String> get unexpectedExits => _unexpectedExits.stream;
+
+  Future<ActiveConfigFile> _activeConfig() async {
+    final support = await getApplicationSupportDirectory();
+    await support.create(recursive: true);
+    return ActiveConfigFile(
+      File('${support.path}${Platform.pathSeparator}active-config.json'),
+    );
+  }
+
+  @override
+  Future<void> prepare() async {
+    await (await _activeConfig()).removeStale();
+  }
 
   Future<int> _reserveProbePort() async {
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -78,6 +92,7 @@ class WindowsXrayBackend implements VpnBackend {
       throw StateError('This backend is available on Windows only.');
     }
     if (_process != null) throw StateError('Xray is already running.');
+    await prepare();
     _ready = false;
     _earlyExitCode = null;
     final executable = await _findXray();
@@ -86,59 +101,54 @@ class WindowsXrayBackend implements VpnBackend {
       configuration,
       port: probePort,
     );
-    final support = await getApplicationSupportDirectory();
-    await support.create(recursive: true);
-    final configFile = File(
-      '${support.path}${Platform.pathSeparator}active-config.json',
-    );
-    _configFile = configFile;
-    await configFile.writeAsString(
-      jsonEncode(effectiveConfiguration),
-      flush: true,
-    );
+    final activeConfig = await _activeConfig();
+    _configFile = activeConfig.file;
     final environment = {'XRAY_LOCATION_ASSET': executable.parent.path};
     try {
-      final validation = await Process.run(executable.path, [
-        'run',
-        '-test',
-        '-c',
-        configFile.path,
-      ], environment: environment);
-      if (validation.exitCode != 0) {
-        throw StateError('Xray rejected the generated configuration.');
-      }
-      final process = await Process.start(executable.path, [
-        'run',
-        '-c',
-        configFile.path,
-      ], environment: environment);
-      _process = process;
-      process.exitCode.then((code) {
-        if (!identical(_process, process)) return;
-        if (_ready) {
-          _unexpectedExits.add(
-            'Xray stopped unexpectedly (exit code $code). Routing is no longer active.',
-          );
-        } else {
-          _earlyExitCode = code;
+      await activeConfig.use(jsonEncode(effectiveConfiguration), (path) async {
+        final validation = await Process.run(executable.path, [
+          'run',
+          '-test',
+          '-c',
+          path,
+        ], environment: environment);
+        if (validation.exitCode != 0) {
+          throw StateError('Xray rejected the generated configuration.');
         }
+        final process = await Process.start(executable.path, [
+          'run',
+          '-c',
+          path,
+        ], environment: environment);
+        _process = process;
+        process.exitCode.then((code) {
+          if (!identical(_process, process)) return;
+          if (_ready) {
+            _unexpectedExits.add(
+              'Xray stopped unexpectedly (exit code $code). Routing is no longer active.',
+            );
+          } else {
+            _earlyExitCode = code;
+          }
+        });
+        process.stdout.drain<void>();
+        process.stderr.drain<void>();
+        final exitedEarly = await Future.any<bool>([
+          process.exitCode.then((_) => true),
+          Future<bool>.delayed(const Duration(seconds: 2), () => false),
+        ]);
+        if (exitedEarly) {
+          throw StateError(
+            'Xray stopped during startup. Check administrator rights and TUN availability.',
+          );
+        }
+        await _checkProxy(probePort);
+        if (_earlyExitCode != null) {
+          throw StateError('Xray stopped before connection became ready.');
+        }
+        _ready = true;
       });
-      process.stdout.drain<void>();
-      process.stderr.drain<void>();
-      final exitedEarly = await Future.any<bool>([
-        process.exitCode.then((_) => true),
-        Future<bool>.delayed(const Duration(seconds: 2), () => false),
-      ]);
-      if (exitedEarly) {
-        throw StateError(
-          'Xray stopped during startup. Check administrator rights and TUN availability.',
-        );
-      }
-      await _checkProxy(probePort);
-      if (_earlyExitCode != null) {
-        throw StateError('Xray stopped before connection became ready.');
-      }
-      _ready = true;
+      _configFile = null;
     } catch (_) {
       await disconnect();
       rethrow;

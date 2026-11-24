@@ -62,8 +62,12 @@ On 2026-11-22, each of the following test cases was run after a temporary source
 | Settings tests strategies and shows the chosen result | Disable the test button; the result did not appear in the UI. |
 | Cancelled strategy run never applies a partial recommendation | Ignore the cancellation flag while saving; the applied-state assertion failed. |
 | Partial improvement is reported without automatic selection | Allow a strategy that reaches only one service to be recommended; the test incorrectly selected it. |
+| Temporary Xray configuration is removed after successful startup | Skip the final file deletion; the file-existence assertion failed. |
+| Temporary configuration is removed on startup failure | Skip the final file deletion; the file-existence assertion failed. |
+| Stale configuration is removed when the app opens again | Disable stale-file removal; the file-existence assertion failed. |
+| Application initialization prepares backend cleanup | Omit the backend preparation call; the invocation count assertion failed. |
 
-These twenty-one mutations were checked on 2026-11-23 and 2026-11-24. Each source change was restored before the focused tests were rerun.
+These twenty-five mutations were checked on 2026-11-23 and 2026-11-24. Each source change was restored before the focused tests were rerun.
 
 ## Optional live gate
 

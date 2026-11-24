@@ -15,9 +15,15 @@ class _Backend implements VpnBackend {
   final bool fail;
   final Completer<void>? connectGate;
   int disconnectCount = 0;
+  int prepareCount = 0;
   final exitEvents = StreamController<String>.broadcast();
   @override
   Stream<String> get unexpectedExits => exitEvents.stream;
+  @override
+  Future<void> prepare() async {
+    prepareCount++;
+  }
+
   @override
   Future<void> connect(Map<String, Object?> configuration) async {
     if (connectGate != null) await connectGate!.future;
@@ -102,6 +108,13 @@ Future<(AppController, MemoryZapretManager)> _setup(
 }
 
 void main() {
+  test('application initialization prepares backend cleanup', () async {
+    final backend = _Backend();
+    final (controller, _) = await _setup(backend);
+    expect(backend.prepareCount, 1);
+    controller.dispose();
+  });
+
   test(
     'cancelled strategy run never applies a partial recommendation',
     () async {

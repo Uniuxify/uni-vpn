@@ -5,6 +5,9 @@ class PreviewBackend implements VpnBackend {
   Stream<String> get unexpectedExits => const Stream<String>.empty();
 
   @override
+  Future<void> prepare() async {}
+
+  @override
   Future<void> connect(Map<String, Object?> configuration) async {
     throw StateError(
       'VPN connection is available in the Windows application, not the web preview.',

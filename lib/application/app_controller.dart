@@ -110,6 +110,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
+    await backend.prepare();
     policy = await repository.loadPolicy();
     profiles = await repository.loadProfiles();
     subscriptionUrl = await repository.loadSubscriptionUrl();
