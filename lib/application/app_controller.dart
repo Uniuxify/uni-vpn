@@ -292,7 +292,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> importProfile(String uri) async {
-    if (status == ConnectionStatus.connected) {
+    if (status == ConnectionStatus.connected || busy) {
       throw StateError('Disconnect before changing profiles.');
     }
     final profile = parseVlessUri(uri);
@@ -311,6 +311,75 @@ class AppController extends ChangeNotifier {
     }
     await repository.saveProfiles(copy);
     profiles = copy;
+    notifyListeners();
+  }
+
+  Future<void> saveManualProfile({
+    String? id,
+    required String name,
+    required String address,
+    required int port,
+    required String userId,
+    required String serverName,
+    required String publicKey,
+    required String shortId,
+    required String fingerprint,
+    required String flow,
+    required String spiderX,
+  }) async {
+    if (status == ConnectionStatus.connected || busy) {
+      throw StateError('Disconnect before changing profiles.');
+    }
+    final existing = id == null
+        ? -1
+        : profiles.indexWhere((profile) => profile.id == id);
+    if (id != null && existing < 0) {
+      throw const FormatException('Profile was not found.');
+    }
+    final validated = createManualVlessProfile(
+      id: id,
+      name: name,
+      address: address,
+      port: port,
+      userId: userId,
+      serverName: serverName,
+      publicKey: publicKey,
+      shortId: shortId,
+      fingerprint: fingerprint,
+      flow: flow,
+      spiderX: spiderX,
+    );
+    final next = [...profiles];
+    if (existing < 0) {
+      next.add(validated);
+    } else {
+      next[existing] = validated;
+    }
+    await repository.saveProfiles(next);
+    profiles = next;
+    notifyListeners();
+  }
+
+  Future<void> deleteProfile(String id) async {
+    if (status == ConnectionStatus.connected || busy) {
+      throw StateError('Disconnect before changing profiles.');
+    }
+    if (policy.defaultExit == ExitKind.vless && policy.defaultProfileId == id ||
+        policy.paths.any(
+          (path) =>
+              analyzePath(path).exit.exit == ExitKind.vless &&
+              analyzePath(path).exit.profileId == id,
+        )) {
+      throw StateError(
+        'This profile is used by a routing path. Change the path before deleting it.',
+      );
+    }
+    if (!profiles.any((profile) => profile.id == id)) {
+      throw const FormatException('Profile was not found.');
+    }
+    final next = profiles.where((profile) => profile.id != id).toList();
+    await repository.saveProfiles(next);
+    profiles = next;
     notifyListeners();
   }
 

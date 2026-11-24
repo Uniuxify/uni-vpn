@@ -62,6 +62,90 @@ class _StrategyTesterStub extends ZapretStrategyTester {
 }
 
 void main() {
+  testWidgets('settings edit and delete a saved profile', (tester) async {
+    final profile = parseVlessUri(
+      'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=front.example.com&pbk=public-key&sid=abcd&fp=chrome&type=tcp#Old',
+    );
+    final repository = MemoryRepository()..profiles = [profile];
+    final controller = AppController(
+      repository: repository,
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Settings'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit Old'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Profile name'),
+      'Edited',
+    );
+    await tester.ensureVisible(find.text('Save profile'));
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    expect(repository.profiles.single.id, profile.id);
+    expect(repository.profiles.single.name, 'Edited');
+    await tester.tap(find.byTooltip('Delete Edited'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(repository.profiles, isEmpty);
+  });
+
+  testWidgets('settings create a manual VLESS profile without a link', (
+    tester,
+  ) async {
+    final repository = MemoryRepository();
+    final controller = AppController(
+      repository: repository,
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Settings'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enter profile manually'));
+    await tester.pumpAndSettle();
+    Future<void> fill(String label, String value) async {
+      final input = find.widgetWithText(TextField, label);
+      await tester.ensureVisible(input);
+      await tester.enterText(input, value);
+      await tester.pumpAndSettle();
+    }
+
+    await fill('Profile name', 'Manual VPS');
+    await fill('Server address', 'vpn.example.com');
+    await fill('Port', '443');
+    await fill('VLESS user ID (UUID)', '123e4567-e89b-12d3-a456-426614174000');
+    await fill('REALITY server name (SNI)', 'front.example.com');
+    await fill('REALITY public key', 'public-key');
+    await fill('REALITY short ID', 'abcd');
+    await tester.ensureVisible(find.text('Save profile'));
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    expect(repository.profiles.single.name, 'Manual VPS');
+    expect(repository.profiles.single.endpoint, 'vpn.example.com:443');
+    expect(
+      repository.profiles.single.userId,
+      '123e4567-e89b-12d3-a456-426614174000',
+    );
+  });
+
   testWidgets('graph editor saves a named service group path', (tester) async {
     final repository = MemoryRepository();
     final controller = AppController(

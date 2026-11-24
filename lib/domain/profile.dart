@@ -109,7 +109,7 @@ VlessProfile parseVlessUri(String input, {String? id}) {
     throw const FormatException('Unsupported VLESS flow.');
   }
   final name = uri.fragment.isNotEmpty
-      ? uri.fragment
+      ? Uri.decodeComponent(uri.fragment)
       : '${uri.host}:${uri.port}';
   return VlessProfile(
     id: id ?? '${DateTime.now().microsecondsSinceEpoch}-${_nextProfileId++}',
@@ -124,4 +124,43 @@ VlessProfile parseVlessUri(String input, {String? id}) {
     flow: flow,
     spiderX: query['spx'] ?? '/',
   );
+}
+
+VlessProfile createManualVlessProfile({
+  required String name,
+  required String address,
+  required int port,
+  required String userId,
+  required String serverName,
+  required String publicKey,
+  required String shortId,
+  required String fingerprint,
+  required String flow,
+  required String spiderX,
+  String? id,
+}) {
+  if (name.trim().isEmpty) {
+    throw const FormatException('Profile name is required.');
+  }
+  if (port < 1 || port > 65535) {
+    throw const FormatException('VLESS port must be between 1 and 65535.');
+  }
+  final uri = Uri(
+    scheme: 'vless',
+    userInfo: userId.trim(),
+    host: address.trim(),
+    port: port,
+    queryParameters: {
+      'security': 'reality',
+      'type': 'tcp',
+      'sni': serverName.trim(),
+      'pbk': publicKey.trim(),
+      'sid': shortId.trim(),
+      'fp': fingerprint.trim(),
+      'flow': flow.trim(),
+      'spx': spiderX.trim(),
+    },
+    fragment: name.trim(),
+  );
+  return parseVlessUri(uri.toString(), id: id);
 }

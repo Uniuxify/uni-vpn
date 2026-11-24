@@ -73,6 +73,8 @@ On 2026-11-24, the service-group tests were also checked with temporary defects.
 
 The geodata validation tests use the pinned Xray executable without starting TUN. Known `geosite:category-ru` and `geoip:ru` passed; an unknown geosite category was rejected. Temporarily accepting Xray's nonzero exit code made the unknown-category test fail. Temporarily skipping validation before `savePolicy` made the saved-policy protection test fail. Both changes were restored.
 
+Manual profile tests on 2026-11-24 cover field validation, repository persistence through the controller, editing without changing a profile ID, rejecting deletion while a default or explicit route uses that ID, and creation/edit/deletion through Settings. Temporarily omitting URI-fragment decoding made the manual-field test fail on `Home VPS`; the UI test had also exposed this encoding defect before it was fixed. Disabling the route-reference guard made the controller test fail, passing a wrong name from the form made the UI creation test fail, and disabling the Delete button made the UI deletion test fail. All temporary defects were restored.
+
 ## Optional live gate
 
 Set `UNI_VPN_LIVE_TEST=1` and provide `secrets/subscription-url.txt` to fetch a real subscription and ask the pinned Xray executable to validate the resulting configuration. The URL and profile content must not appear in test output. This gate passed locally on 2026-11-22. Substituting an invalid TUN protocol made the live test fail; restoring it made the test pass again.

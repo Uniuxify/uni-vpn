@@ -119,6 +119,61 @@ Future<(AppController, MemoryZapretManager)> _setup(
 }
 
 void main() {
+  test(
+    'manual profile edit preserves its ID and delete protects routes',
+    () async {
+      final repository = MemoryRepository();
+      final controller = AppController(
+        repository: repository,
+        backend: _Backend(),
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      await controller.initialize();
+      Future<void> save({String? id, String name = 'Home'}) =>
+          controller.saveManualProfile(
+            id: id,
+            name: name,
+            address: 'vpn.example.com',
+            port: 443,
+            userId: '123e4567-e89b-12d3-a456-426614174000',
+            serverName: 'front.example.com',
+            publicKey: 'public-key',
+            shortId: 'abcd',
+            fingerprint: 'chrome',
+            flow: 'xtls-rprx-vision',
+            spiderX: '/',
+          );
+      await save();
+      final id = repository.profiles.single.id;
+      await save(id: id, name: 'Edited');
+      expect(repository.profiles.single.id, id);
+      expect(repository.profiles.single.name, 'Edited');
+      final used = controller.policy.withDefaultExit(
+        ExitKind.vless,
+        profileId: id,
+      );
+      await controller.savePolicy(used);
+      await expectLater(controller.deleteProfile(id), throwsStateError);
+      expect(repository.profiles.single.id, id);
+      await controller.savePolicy(used.withDefaultExit(ExitKind.direct));
+      final path = createPath(
+        name: 'Proxy path',
+        conditions: const [Condition(ConditionKind.domain, 'example.com')],
+        exit: ExitKind.vless,
+        profileId: id,
+        priority: 10,
+      );
+      await controller.savePolicy(RoutingPolicy(paths: [path]));
+      await expectLater(controller.deleteProfile(id), throwsStateError);
+      expect(repository.profiles.single.id, id);
+      await controller.savePolicy(const RoutingPolicy());
+      await controller.deleteProfile(id);
+      expect(repository.profiles, isEmpty);
+      controller.dispose();
+    },
+  );
+
   test('invalid geodata cannot replace a saved policy', () async {
     final repository = MemoryRepository();
     final validator = _RejectingRuleDataValidator();

@@ -4,6 +4,32 @@ import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 
 void main() {
+  test('manual VLESS fields use the same REALITY validation as links', () {
+    VlessProfile build({
+      String userId = '123e4567-e89b-12d3-a456-426614174000',
+      String? id,
+    }) => createManualVlessProfile(
+      id: id,
+      name: 'Home VPS',
+      address: 'vpn.example.com',
+      port: 443,
+      userId: userId,
+      serverName: 'front.example.com',
+      publicKey: 'public-key',
+      shortId: 'abcd',
+      fingerprint: 'chrome',
+      flow: 'xtls-rprx-vision',
+      spiderX: '/',
+    );
+    final profile = build(id: 'same-id');
+    expect(profile.id, 'same-id');
+    expect(profile.name, 'Home VPS');
+    expect(profile.endpoint, 'vpn.example.com:443');
+    expect(profile.serverName, 'front.example.com');
+    expect(profile.userId, '123e4567-e89b-12d3-a456-426614174000');
+    expect(() => build(userId: 'invalid'), throwsFormatException);
+  });
+
   test('service groups compile as bounded OR domains and preserve IP AND', () {
     final path = createPath(
       name: 'YouTube on one network',

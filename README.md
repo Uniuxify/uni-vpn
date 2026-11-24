@@ -17,6 +17,8 @@ The app uses its verified Xray installation in the application support directory
 
 Saving a `geosite` or `geoip` path checks its category against the selected Xray executable and its installed data files. Install the verified core before adding these rules. This check does not change system routing or establish that a category contains a particular destination.
 
+Settings can add or edit VLESS + REALITY fields without a link and delete profiles that no route uses. Profiles remain in Windows secure storage. Refreshing a subscription can overwrite manual edits to a profile with the same endpoint and user ID; review such profiles after refreshing.
+
 ## Verification
 
 Run `flutter analyze`, `flutter test`, and `flutter build windows --release`. The pinned Xray and Zapret package contract tests run if their verified local binaries are installed. The private subscription checks are opt-in: put the user-supplied URL in ignored `secrets/subscription-url.txt`, set `UNI_VPN_LIVE_TEST=1`, and run `flutter test test/live_subscription_test.dart test/live_proxy_connectivity_test.dart`. The first test checks that Xray accepts a generated configuration. The second starts a local HTTP proxy, sends an HTTPS request through the imported VLESS profile, and stops the process. It does not change system routing. If another VPN is active, the VLESS connection may traverse that VPN; these tests do not validate TUN mode or traffic routing across the whole machine.

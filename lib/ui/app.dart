@@ -6,6 +6,7 @@ import '../application/app_controller.dart';
 import '../application/xray_installer.dart';
 import '../application/zapret_strategy_test.dart';
 import '../domain/policy.dart';
+import '../domain/profile.dart';
 import '../domain/route_inspector.dart';
 import '../domain/service_groups.dart';
 
@@ -993,11 +994,158 @@ class _PathEditorState extends State<_PathEditor> {
             ),
           if (zapret)
             const Text(
-              'Zapret requires one domain suffix condition, such as discord.com.',
+              'Zapret requires one domain suffix or service group condition.',
               style: TextStyle(color: _muted, fontSize: 12),
             ),
           const SizedBox(height: 10),
           FilledButton(onPressed: save, child: const Text('Save path')),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ManualProfileEditor extends StatefulWidget {
+  const _ManualProfileEditor({required this.controller, this.existing});
+  final AppController controller;
+  final VlessProfile? existing;
+
+  @override
+  State<_ManualProfileEditor> createState() => _ManualProfileEditorState();
+}
+
+class _ManualProfileEditorState extends State<_ManualProfileEditor> {
+  late final TextEditingController name;
+  late final TextEditingController address;
+  late final TextEditingController port;
+  late final TextEditingController userId;
+  late final TextEditingController serverName;
+  late final TextEditingController publicKey;
+  late final TextEditingController shortId;
+  late final TextEditingController fingerprint;
+  late final TextEditingController flow;
+  late final TextEditingController spiderX;
+  bool showUserId = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final profile = widget.existing;
+    name = TextEditingController(text: profile?.name ?? '');
+    address = TextEditingController(text: profile?.address ?? '');
+    port = TextEditingController(text: profile?.port.toString() ?? '443');
+    userId = TextEditingController(text: profile?.userId ?? '');
+    serverName = TextEditingController(text: profile?.serverName ?? '');
+    publicKey = TextEditingController(text: profile?.publicKey ?? '');
+    shortId = TextEditingController(text: profile?.shortId ?? '');
+    fingerprint = TextEditingController(text: profile?.fingerprint ?? 'chrome');
+    flow = TextEditingController(text: profile?.flow ?? 'xtls-rprx-vision');
+    spiderX = TextEditingController(text: profile?.spiderX ?? '/');
+  }
+
+  @override
+  void dispose() {
+    for (final field in [
+      name,
+      address,
+      port,
+      userId,
+      serverName,
+      publicKey,
+      shortId,
+      fingerprint,
+      flow,
+      spiderX,
+    ]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    try {
+      final parsedPort = int.tryParse(port.text.trim());
+      if (parsedPort == null) {
+        throw const FormatException('Enter a numeric VLESS port.');
+      }
+      await widget.controller.saveManualProfile(
+        id: widget.existing?.id,
+        name: name.text,
+        address: address.text,
+        port: parsedPort,
+        userId: userId.text,
+        serverName: serverName.text,
+        publicKey: publicKey.text,
+        shortId: shortId.text,
+        fingerprint: fingerprint.text,
+        flow: flow.text,
+        spiderX: spiderX.text,
+      );
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Widget field(
+    String label,
+    TextEditingController controller, {
+    TextInputType? keyboardType,
+    bool obscureText = false,
+    Widget? suffixIcon,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 11),
+    child: TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      obscureText: obscureText,
+      autocorrect: false,
+      enableSuggestions: false,
+      decoration: InputDecoration(labelText: label, suffixIcon: suffixIcon),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      20,
+      5,
+      20,
+      MediaQuery.viewInsetsOf(context).bottom + 25,
+    ),
+    child: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.existing == null
+                ? 'Add VLESS profile'
+                : 'Edit VLESS profile',
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 14),
+          field('Profile name', name),
+          field('Server address', address),
+          field('Port', port, keyboardType: TextInputType.number),
+          field(
+            'VLESS user ID (UUID)',
+            userId,
+            obscureText: !showUserId,
+            suffixIcon: IconButton(
+              tooltip: showUserId ? 'Hide user ID' : 'Show user ID',
+              onPressed: () => setState(() => showUserId = !showUserId),
+              icon: Icon(showUserId ? Icons.visibility_off : Icons.visibility),
+            ),
+          ),
+          field('REALITY server name (SNI)', serverName),
+          field('REALITY public key', publicKey),
+          field('REALITY short ID', shortId),
+          field('Fingerprint', fingerprint),
+          field('Flow', flow),
+          field('SpiderX', spiderX),
+          const SizedBox(height: 4),
+          FilledButton(onPressed: save, child: const Text('Save profile')),
         ],
       ),
     ),
@@ -1078,6 +1226,46 @@ class _SettingsScreenState extends State<_SettingsScreen> {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Profile imported.')));
       }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> editProfile([VlessProfile? profile]) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: _surface,
+      constraints: const BoxConstraints(maxWidth: 480),
+      builder: (context) => _ManualProfileEditor(
+        controller: widget.controller,
+        existing: profile,
+      ),
+    );
+  }
+
+  Future<void> deleteProfile(VlessProfile profile) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete profile?'),
+        content: Text('Remove ${profile.name} from this device?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.controller.deleteProfile(profile.id);
     } catch (error) {
       if (mounted) _showError(context, error);
     }
@@ -1195,7 +1383,27 @@ class _SettingsScreenState extends State<_SettingsScreen> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(profile.name),
                 subtitle: Text(profile.endpoint),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Edit ${profile.name}',
+                      onPressed: () => editProfile(profile),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete ${profile.name}',
+                      onPressed: () => deleteProfile(profile),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
+                ),
               ),
+            TextButton.icon(
+              onPressed: () => editProfile(),
+              icon: const Icon(Icons.add),
+              label: const Text('Enter profile manually'),
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: link,
