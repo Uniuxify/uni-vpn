@@ -5,6 +5,7 @@ import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
+import 'package:uni_vpn_client/application/zapret_strategy_test.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
@@ -29,7 +30,41 @@ class _Backend implements VpnBackend {
   }
 }
 
-Future<(AppController, MemoryZapretManager)> _setup(_Backend backend) async {
+class _StrategyProbe implements ZapretProbe {
+  _StrategyProbe(this.manager);
+  final MemoryZapretManager manager;
+
+  @override
+  Future<Duration?> check(ZapretTarget target) async {
+    if (manager.activeStrategy == 'general (B).bat') {
+      return const Duration(milliseconds: 20);
+    }
+    return target == ZapretTarget.youtube
+        ? const Duration(milliseconds: 40)
+        : null;
+  }
+}
+
+class _CancelOnFirstProbe implements ZapretProbe {
+  _CancelOnFirstProbe(this.manager);
+  final MemoryZapretManager manager;
+  late void Function() cancel;
+
+  @override
+  Future<Duration?> check(ZapretTarget target) async {
+    if (manager.activeStrategy != null && target == ZapretTarget.youtube) {
+      cancel();
+    }
+    return manager.activeStrategy == null
+        ? null
+        : const Duration(milliseconds: 10);
+  }
+}
+
+Future<(AppController, MemoryZapretManager)> _setup(
+  _Backend backend, {
+  bool withStrategyTester = false,
+}) async {
   final profile = parseVlessUri(
     'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=www.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd&fp=chrome&type=tcp#Home',
   );
@@ -57,6 +92,9 @@ Future<(AppController, MemoryZapretManager)> _setup(_Backend backend) async {
     repository: repository,
     backend: backend,
     zapretManager: zapret,
+    zapretStrategyTester: withStrategyTester
+        ? ZapretStrategyTester(manager: zapret, probe: _StrategyProbe(zapret))
+        : null,
     xrayInstaller: MemoryXrayInstaller(),
   );
   await controller.initialize();
@@ -64,6 +102,53 @@ Future<(AppController, MemoryZapretManager)> _setup(_Backend backend) async {
 }
 
 void main() {
+  test(
+    'cancelled strategy run never applies a partial recommendation',
+    () async {
+      final manager = MemoryZapretManager()
+        ..installed = '1.10.4'
+        ..availableStrategies = ['general (A).bat', 'general (B).bat'];
+      final repository = MemoryRepository();
+      final probe = _CancelOnFirstProbe(manager);
+      final controller = AppController(
+        repository: repository,
+        backend: _Backend(),
+        zapretManager: manager,
+        zapretStrategyTester: ZapretStrategyTester(
+          manager: manager,
+          probe: probe,
+        ),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      probe.cancel = controller.stopZapretTests;
+      await controller.initialize();
+      await controller.testZapretStrategies();
+      expect(controller.zapretTestReport!.results.length, 1);
+      expect(
+        controller.zapretTestReport!.recommendedStrategy,
+        'general (A).bat',
+      );
+      expect(controller.zapretTestApplied, isFalse);
+      expect(repository.zapretStrategy, isNull);
+    },
+  );
+
+  test('strategy test selects an observed improvement and saves it', () async {
+    final (controller, zapret) = await _setup(
+      _Backend(),
+      withStrategyTester: true,
+    );
+    controller.zapretStrategies = ['general (A).bat', 'general (B).bat'];
+    await controller.testZapretStrategies();
+    expect(controller.zapretTestReport!.recommendedStrategy, 'general (B).bat');
+    expect(controller.selectedZapretStrategy, 'general (B).bat');
+    expect(await controller.repository.loadZapretStrategy(), 'general (B).bat');
+    expect(controller.zapretTestApplied, isTrue);
+    expect(zapret.startCount, 2);
+    expect(zapret.stopCount, 2);
+    expect(controller.zapretBusy, isFalse);
+  });
+
   test(
     'unexpected Zapret exit clears connected status and stops Xray',
     () async {

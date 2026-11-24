@@ -54,8 +54,16 @@ On 2026-11-22, each of the following test cases was run after a temporary source
 | Private VLESS profile reaches HTTPS through the VPS | Replace the generated VLESS server address with loopback; the HTTPS handshake failed. Restoring the address made the test pass. |
 | Unexpected Zapret exit clears connected status and stops Xray | Ignore the exit event after connecting; the test timed out waiting for cleanup. |
 | Zapret exit during Xray startup rolls back both processes | Skip the pending component-failure check; the app incorrectly reported connected. |
+| Cancel stops after the current strategy | Ignore the stop request; the second strategy ran and the result count assertion failed. |
+| Failing strategy is stopped before the next one | Omit per-strategy cleanup; the stop count assertion failed. |
+| All strategies are isolated and the best improvement is recommended | Return no recommendation despite a successful second strategy; the selected name assertion failed. |
+| No strategy is selected when baseline already reaches both services | Treat the direct baseline as having zero successes; the test incorrectly recommended a strategy. |
+| Strategy test selects an observed improvement and saves it | Omit persistence of the recommendation; the stored strategy assertion failed. |
+| Settings tests strategies and shows the chosen result | Disable the test button; the result did not appear in the UI. |
+| Cancelled strategy run never applies a partial recommendation | Ignore the cancellation flag while saving; the applied-state assertion failed. |
+| Partial improvement is reported without automatic selection | Allow a strategy that reaches only one service to be recommended; the test incorrectly selected it. |
 
-These thirteen mutations were checked on 2026-11-23. Each source change was restored before the focused tests were rerun.
+These twenty-one mutations were checked on 2026-11-23 and 2026-11-24. Each source change was restored before the focused tests were rerun.
 
 ## Optional live gate
 

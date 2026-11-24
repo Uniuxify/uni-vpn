@@ -28,6 +28,7 @@ class MemoryZapretManager implements ZapretManager {
   String? installed;
   List<String> availableStrategies = [];
   ZapretPlan? lastPlan;
+  String? activeStrategy;
   int startCount = 0;
   int stopCount = 0;
 
@@ -55,11 +56,13 @@ class MemoryZapretManager implements ZapretManager {
     required String strategy,
   }) async {
     lastPlan = plan;
+    activeStrategy = strategy;
     startCount++;
   }
 
   @override
   Future<void> stop() async {
+    activeStrategy = null;
     stopCount++;
   }
 }

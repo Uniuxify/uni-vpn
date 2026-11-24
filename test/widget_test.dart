@@ -6,6 +6,7 @@ import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
+import 'package:uni_vpn_client/application/zapret_strategy_test.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
@@ -24,7 +25,76 @@ class FakeBackend implements VpnBackend {
   }
 }
 
+class _NoopZapretProbe implements ZapretProbe {
+  @override
+  Future<Duration?> check(ZapretTarget target) async => null;
+}
+
+class _StrategyTesterStub extends ZapretStrategyTester {
+  _StrategyTesterStub(MemoryZapretManager manager)
+    : super(manager: manager, probe: _NoopZapretProbe());
+
+  int calls = 0;
+
+  @override
+  Future<ZapretTestReport> testAll({
+    required String version,
+    required List<String> strategies,
+    void Function(String)? onProgress,
+    bool Function()? shouldStop,
+  }) async {
+    calls++;
+    return const ZapretTestReport(
+      baseline: {ZapretTarget.discord: null, ZapretTarget.youtube: null},
+      results: [
+        ZapretStrategyResult(
+          strategy: 'general.bat',
+          checks: {
+            ZapretTarget.discord: Duration(milliseconds: 10),
+            ZapretTarget.youtube: Duration(milliseconds: 10),
+          },
+        ),
+      ],
+    );
+  }
+}
+
 void main() {
+  testWidgets('settings tests strategies and shows the chosen result', (
+    tester,
+  ) async {
+    final zapret = MemoryZapretManager()
+      ..installed = '1.10.4'
+      ..availableStrategies = ['general.bat'];
+    final strategyTester = _StrategyTesterStub(zapret);
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: FakeBackend(),
+      zapretManager: zapret,
+      zapretStrategyTester: strategyTester,
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Settings'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -800));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Test all strategies'));
+    await tester.tap(find.text('Test all strategies'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Selected best observed strategy: general.bat'),
+      findsOneWidget,
+    );
+    expect(strategyTester.calls, 1);
+  });
+
   testWidgets('settings installs verified Xray without a terminal', (
     tester,
   ) async {

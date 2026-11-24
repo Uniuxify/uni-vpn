@@ -12,6 +12,7 @@ import 'backend.dart';
 import 'repository.dart';
 import 'subscription_client.dart';
 import 'zapret_manager.dart';
+import 'zapret_strategy_test.dart';
 import 'xray_installer.dart';
 
 enum ConnectionStatus {
@@ -30,6 +31,7 @@ class AppController extends ChangeNotifier {
     SubscriptionClient? subscriptionClient,
     ZapretManager? zapretManager,
     XrayInstaller? xrayInstaller,
+    ZapretStrategyTester? zapretStrategyTester,
   }) : subscriptionClient = subscriptionClient ?? SubscriptionClient(),
        zapretManager = zapretManager ?? createZapretManager(),
        xrayInstaller = xrayInstaller ?? createXrayInstaller() {
@@ -37,6 +39,12 @@ class AppController extends ChangeNotifier {
     _zapretSubscription = this.zapretManager.unexpectedExits.listen(
       _onZapretExit,
     );
+    this.zapretStrategyTester =
+        zapretStrategyTester ??
+        ZapretStrategyTester(
+          manager: this.zapretManager,
+          probe: createZapretProbe(),
+        );
   }
 
   final AppRepository repository;
@@ -44,6 +52,7 @@ class AppController extends ChangeNotifier {
   final SubscriptionClient subscriptionClient;
   final ZapretManager zapretManager;
   final XrayInstaller xrayInstaller;
+  late final ZapretStrategyTester zapretStrategyTester;
   late final StreamSubscription<String> _backendSubscription;
   late final StreamSubscription<String> _zapretSubscription;
   String? _componentFailure;
@@ -55,6 +64,10 @@ class AppController extends ChangeNotifier {
   List<String> zapretStrategies = [];
   String? selectedZapretStrategy;
   bool zapretBusy = false;
+  bool _stopZapretTest = false;
+  ZapretTestReport? zapretTestReport;
+  bool zapretTestApplied = false;
+  String? zapretTestProgress;
   bool xrayInstalled = false;
   bool xrayBusy = false;
   ConnectionStatus status = ConnectionStatus.disconnected;
@@ -176,6 +189,50 @@ class AppController extends ChangeNotifier {
     }
     await repository.saveZapretStrategy(strategy);
     selectedZapretStrategy = strategy;
+    notifyListeners();
+  }
+
+  Future<void> testZapretStrategies() async {
+    if (status != ConnectionStatus.disconnected || busy || zapretBusy) {
+      throw StateError('Disconnect before testing Zapret strategies.');
+    }
+    final version = zapretInstalled;
+    if (version == null || zapretStrategies.isEmpty) {
+      throw StateError('Install Zapret before testing its strategies.');
+    }
+    busy = true;
+    zapretBusy = true;
+    _stopZapretTest = false;
+    zapretTestReport = null;
+    zapretTestApplied = false;
+    notifyListeners();
+    try {
+      final report = await zapretStrategyTester.testAll(
+        version: version,
+        strategies: zapretStrategies,
+        shouldStop: () => _stopZapretTest,
+        onProgress: (message) {
+          zapretTestProgress = message;
+          notifyListeners();
+        },
+      );
+      zapretTestReport = report;
+      final recommended = report.recommendedStrategy;
+      if (recommended != null && !_stopZapretTest) {
+        await repository.saveZapretStrategy(recommended);
+        selectedZapretStrategy = recommended;
+        zapretTestApplied = true;
+      }
+    } finally {
+      zapretTestProgress = null;
+      zapretBusy = false;
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  void stopZapretTests() {
+    _stopZapretTest = true;
     notifyListeners();
   }
 

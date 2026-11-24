@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/app_controller.dart';
 import '../application/xray_installer.dart';
+import '../application/zapret_strategy_test.dart';
 import '../domain/policy.dart';
 import '../domain/route_inspector.dart';
 
@@ -1123,6 +1124,14 @@ class _SettingsScreenState extends State<_SettingsScreen> {
     }
   }
 
+  Future<void> testZapretStrategies() async {
+    try {
+      await widget.controller.testZapretStrategies();
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(18),
@@ -1277,9 +1286,44 @@ class _SettingsScreenState extends State<_SettingsScreen> {
                     : 'Update Zapret',
               ),
             ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed:
+                  widget.controller.zapretBusy ||
+                      widget.controller.zapretInstalled == null
+                  ? null
+                  : testZapretStrategies,
+              child: const Text('Test all strategies'),
+            ),
+            if (widget.controller.zapretBusy) ...[
+              Text(widget.controller.zapretTestProgress ?? 'Preparing tests'),
+              TextButton(
+                onPressed: widget.controller.stopZapretTests,
+                child: const Text('Stop after current strategy'),
+              ),
+            ],
+            if (widget.controller.zapretTestReport case final report?) ...[
+              Text(
+                'Direct baseline: Discord ${report.baseline[ZapretTarget.discord] == null ? 'failed' : 'passed'}, YouTube ${report.baseline[ZapretTarget.youtube] == null ? 'failed' : 'passed'}',
+                style: const TextStyle(color: _muted, fontSize: 12),
+              ),
+              if (report.recommendedStrategy case final recommended?)
+                Text(
+                  widget.controller.zapretTestApplied
+                      ? 'Selected best observed strategy: $recommended'
+                      : 'Best observed strategy (not selected): $recommended',
+                ),
+              if (report.recommendedStrategy == null)
+                const Text('No strategy improved on direct access.'),
+              for (final result in report.results)
+                Text(
+                  '${result.strategy}: Discord ${result.checks[ZapretTarget.discord] == null ? 'failed' : 'passed'}, YouTube ${result.checks[ZapretTarget.youtube] == null ? 'failed' : 'passed'}${result.error == null ? '' : ' · ${result.error}'}',
+                  style: const TextStyle(color: _muted, fontSize: 12),
+                ),
+            ],
             const SizedBox(height: 6),
             const Text(
-              'Strategy testing is being implemented.',
+              'HTTPS probes use the current network route. Another VPN can affect the results. Discord voice and YouTube playback need separate checks.',
               style: TextStyle(color: _muted, fontSize: 12),
             ),
           ],
