@@ -1,5 +1,6 @@
 import 'policy.dart';
 import 'profile.dart';
+import 'service_groups.dart';
 
 Map<String, Object?> _fieldForCondition(Condition condition) =>
     switch (condition.kind) {
@@ -8,6 +9,14 @@ Map<String, Object?> _fieldForCondition(Condition condition) =>
       },
       ConditionKind.domainSuffix => {
         'domain': ['domain:${condition.value.toLowerCase()}'],
+      },
+      ConditionKind.serviceGroup => {
+        'domain': [
+          for (final suffix in serviceGroupById(
+            condition.value,
+          )!.domainSuffixes)
+            'domain:$suffix',
+        ],
       },
       ConditionKind.geosite => {
         'domain': ['geosite:${condition.value.toLowerCase()}'],

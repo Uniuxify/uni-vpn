@@ -62,6 +62,45 @@ class _StrategyTesterStub extends ZapretStrategyTester {
 }
 
 void main() {
+  testWidgets('graph editor saves a named service group path', (tester) async {
+    final repository = MemoryRepository();
+    final controller = AppController(
+      repository: repository,
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Graph'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add path').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Path name'),
+      'Videos',
+    );
+    await tester.tap(find.text('Exact domain').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Service group').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discord').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('YouTube').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save path'));
+    await tester.pumpAndSettle();
+    final selector = analyzePath(repository.policy.paths.single).selector;
+    expect(selector.conditions.single.kind, ConditionKind.serviceGroup);
+    expect(selector.conditions.single.value, 'youtube');
+    expect(find.text('service:YouTube'), findsOneWidget);
+  });
+
   testWidgets('settings tests strategies and shows the chosen result', (
     tester,
   ) async {

@@ -3,6 +3,26 @@ import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/route_inspector.dart';
 
 void main() {
+  test(
+    'service group inspector matches member domains with suffix boundaries',
+    () {
+      final path = createPath(
+        name: 'Discord',
+        conditions: const [Condition(ConditionKind.serviceGroup, 'discord')],
+        exit: ExitKind.block,
+        priority: 10,
+      );
+      final policy = RoutingPolicy(paths: [path]);
+      expect(
+        inspectRoute(policy, domain: 'cdn.discord.com').winner?.id,
+        path.id,
+      );
+      expect(inspectRoute(policy, domain: 'discord.gg').winner?.id, path.id);
+      expect(inspectRoute(policy, domain: 'notdiscord.com').winner, isNull);
+      expect(inspectRoute(policy, ip: '192.0.2.1').conclusive, isFalse);
+    },
+  );
+
   test('route inspector honors priority and domain suffix boundaries', () {
     final broad = createPath(
       name: 'Example',

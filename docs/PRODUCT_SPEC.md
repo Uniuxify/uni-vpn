@@ -106,6 +106,6 @@ The preferred starting stack is Flutter for the UI and Xray-core for the VLESS +
 - Define the exact trusted release source and integrity verification method for Zapret assets.
 - Choose the rule-data source and update cadence for `geosite` and `geoip`; verify that required categories are present in the pinned version.
 - Prove the policy compiler preserves AND-list semantics, path priority, and the inspected effective path across Xray versions.
-- Decide which service groups ship by default and how their domain/IP lists are maintained.
+- Version 1 starts with bounded Discord and YouTube domain groups taken from the pinned Flowseal 1.10.4 host lists. Keep the expansion shared across the editor, compiler, inspector, and Zapret hostlist. Revisit list updates and endpoint coverage before release; service groups must not imply complete application coverage.
 - Establish measurable connectivity tests for Discord, YouTube, and a general HTTPS site without claiming that one successful HTTP request proves full service functionality.
 - Determine the Windows-to-Android LAN transport, authentication, discovery, and UDP support in a later phase.

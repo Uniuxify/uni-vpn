@@ -1,4 +1,14 @@
-enum ConditionKind { domain, domainSuffix, ip, cidr, geosite, geoip }
+import 'service_groups.dart';
+
+enum ConditionKind {
+  domain,
+  domainSuffix,
+  ip,
+  cidr,
+  geosite,
+  geoip,
+  serviceGroup,
+}
 
 enum ExitKind { direct, block, vless }
 
@@ -245,6 +255,8 @@ bool _validCondition(Condition condition) {
         r'^[a-z0-9][a-z0-9-]{0,79}$',
         caseSensitive: false,
       ).hasMatch(value);
+    case ConditionKind.serviceGroup:
+      return serviceGroupById(value) != null;
   }
 }
 
@@ -287,6 +299,7 @@ RouteAnalysis analyzePath(RoutePath path) {
           ConditionKind.domain,
           ConditionKind.domainSuffix,
           ConditionKind.geosite,
+          ConditionKind.serviceGroup,
         ].contains(condition.kind),
       )
       .length;

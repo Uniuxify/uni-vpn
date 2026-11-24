@@ -4,6 +4,54 @@ import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 
 void main() {
+  test('service groups compile as bounded OR domains and preserve IP AND', () {
+    final path = createPath(
+      name: 'YouTube on one network',
+      conditions: const [
+        Condition(ConditionKind.serviceGroup, 'youtube'),
+        Condition(ConditionKind.cidr, '192.0.2.0/24'),
+      ],
+      exit: ExitKind.direct,
+      priority: 10,
+    );
+    final policy = RoutingPolicy(paths: [path]);
+    final restored = RoutingPolicy.fromJson(policy.toJson());
+    expect(
+      analyzePath(restored.paths.single).selector.conditions.first.value,
+      'youtube',
+    );
+    final rules =
+        (compileXrayConfig(restored, [])['routing']
+                as Map<String, Object?>)['rules']
+            as List<Map<String, Object?>>;
+    expect(rules.first['domain'], [
+      'domain:youtube.com',
+      'domain:youtu.be',
+      'domain:youtube-nocookie.com',
+      'domain:googlevideo.com',
+      'domain:ytimg.com',
+    ]);
+    expect(rules.first['ip'], ['192.0.2.0/24']);
+    expect(rules.first['outboundTag'], 'direct');
+    expect(
+      () => validatePolicy(
+        RoutingPolicy(
+          paths: [
+            createPath(
+              name: 'Unknown group',
+              conditions: const [
+                Condition(ConditionKind.serviceGroup, 'unknown'),
+              ],
+              exit: ExitKind.direct,
+              priority: 20,
+            ),
+          ],
+        ),
+      ),
+      throwsFormatException,
+    );
+  });
+
   test('default VLESS exit uses the selected profile, not list order', () {
     VlessProfile profile(String id) => VlessProfile(
       id: id,

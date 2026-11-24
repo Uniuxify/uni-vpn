@@ -7,6 +7,7 @@ import '../application/xray_installer.dart';
 import '../application/zapret_strategy_test.dart';
 import '../domain/policy.dart';
 import '../domain/route_inspector.dart';
+import '../domain/service_groups.dart';
 
 const _background = Color(0xFF080807);
 const _surface = Color(0xFF1C1812);
@@ -21,6 +22,7 @@ String _conditionLabel(ConditionKind kind) => switch (kind) {
   ConditionKind.cidr => 'CIDR range',
   ConditionKind.geosite => 'Geosite',
   ConditionKind.geoip => 'GeoIP',
+  ConditionKind.serviceGroup => 'Service group',
 };
 
 class UniVpnApp extends StatelessWidget {
@@ -605,6 +607,9 @@ class _GraphScreen extends StatelessWidget {
                                                 condition.kind ==
                                                     ConditionKind.domain
                                                 ? condition.value
+                                                : condition.kind ==
+                                                      ConditionKind.serviceGroup
+                                                ? 'service:${serviceGroupById(condition.value)?.name ?? condition.value}'
                                                 : '${condition.kind.name}:${condition.value}',
                                           )
                                           .join(' + ')
@@ -876,6 +881,7 @@ class _PathEditorState extends State<_PathEditor> {
                   SizedBox(
                     width: 130,
                     child: DropdownButtonFormField<ConditionKind>(
+                      key: ValueKey('condition-kind-$i-${kinds[i].name}'),
                       initialValue: kinds[i],
                       isExpanded: true,
                       decoration: const InputDecoration(
@@ -891,15 +897,39 @@ class _PathEditorState extends State<_PathEditor> {
                             ),
                           ),
                       ],
-                      onChanged: (kind) => setState(() => kinds[i] = kind!),
+                      onChanged: (kind) => setState(() {
+                        kinds[i] = kind!;
+                        values[i].text = kind == ConditionKind.serviceGroup
+                            ? serviceGroups.first.id
+                            : '';
+                      }),
                     ),
                   ),
                   const SizedBox(width: 7),
                   Expanded(
-                    child: TextField(
-                      controller: values[i],
-                      decoration: const InputDecoration(labelText: 'Value'),
-                    ),
+                    child: kinds[i] == ConditionKind.serviceGroup
+                        ? DropdownButtonFormField<String>(
+                            key: ValueKey('service-group-$i'),
+                            initialValue: values[i].text,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Service',
+                            ),
+                            items: [
+                              for (final group in serviceGroups)
+                                DropdownMenuItem(
+                                  value: group.id,
+                                  child: Text(group.name),
+                                ),
+                            ],
+                            onChanged: (id) => values[i].text = id!,
+                          )
+                        : TextField(
+                            controller: values[i],
+                            decoration: const InputDecoration(
+                              labelText: 'Value',
+                            ),
+                          ),
                   ),
                   if (values.length > 1)
                     IconButton(

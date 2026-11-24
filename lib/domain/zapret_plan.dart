@@ -1,4 +1,5 @@
 import 'policy.dart';
+import 'service_groups.dart';
 
 class ZapretPlan {
   const ZapretPlan(this.domains);
@@ -11,12 +12,18 @@ class ZapretPlan {
       if (analysis.processor == null) continue;
       final conditions = analysis.selector.conditions;
       if (conditions.length != 1 ||
-          conditions.single.kind != ConditionKind.domainSuffix) {
+          (conditions.single.kind != ConditionKind.domainSuffix &&
+              conditions.single.kind != ConditionKind.serviceGroup)) {
         throw FormatException(
-          'Zapret path ${path.name} needs one domain suffix selector. Other selectors cannot be isolated by this WinDivert strategy.',
+          'Zapret path ${path.name} needs one domain suffix or service group selector. Other selectors cannot be isolated by this WinDivert strategy.',
         );
       }
-      domains.add(conditions.single.value.toLowerCase());
+      final selector = conditions.single;
+      if (selector.kind == ConditionKind.serviceGroup) {
+        domains.addAll(serviceGroupById(selector.value)!.domainSuffixes);
+      } else {
+        domains.add(selector.value.toLowerCase());
+      }
     }
     if (domains.isEmpty) return null;
     return ZapretPlan(domains.toList()..sort());

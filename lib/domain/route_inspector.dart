@@ -1,4 +1,5 @@
 import 'policy.dart';
+import 'service_groups.dart';
 
 enum RouteMatch { yes, no, unknown }
 
@@ -74,6 +75,12 @@ RouteMatch _matches(Condition condition, String? domain, String? ip) {
           : (domain == value || domain.endsWith('.$value')
                 ? RouteMatch.yes
                 : RouteMatch.no);
+    case ConditionKind.serviceGroup:
+      if (domain == null) return RouteMatch.unknown;
+      return serviceGroupById(value)!.domainSuffixes
+              .any((suffix) => domain == suffix || domain.endsWith('.$suffix'))
+          ? RouteMatch.yes
+          : RouteMatch.no;
     case ConditionKind.ip:
       return ip == null
           ? RouteMatch.unknown

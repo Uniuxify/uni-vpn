@@ -12,6 +12,22 @@ start "zapret: general" /min "%BIN%winws.exe" --wf-tcp=80,443,%GameFilterTCP% --
 ''';
 
 void main() {
+  test('Zapret expands a service group into its graph hostlist', () {
+    final path = createPath(
+      name: 'Discord',
+      conditions: const [Condition(ConditionKind.serviceGroup, 'discord')],
+      exit: ExitKind.direct,
+      priority: 10,
+      zapret: true,
+    );
+    final plan = ZapretPlan.fromPolicy(RoutingPolicy(paths: [path]));
+    expect(
+      plan!.domains,
+      containsAll(['discord.com', 'discord.gg', 'discordcdn.com']),
+    );
+    expect(plan.domains, isNot(contains('youtube.com')));
+  });
+
   test('Zapret plan includes only enabled domain suffix routes', () {
     final discord = createPath(
       name: 'Discord',
