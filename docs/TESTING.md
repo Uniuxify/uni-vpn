@@ -71,6 +71,8 @@ These twenty-five mutations were checked on 2026-11-23 and 2026-11-24. Each sour
 
 On 2026-11-24, the service-group tests were also checked with temporary defects. Replacing `youtube.com` in the catalog made the Xray rule assertion fail. Replacing `discord.com` made both the route-inspector membership assertion and Zapret hostlist assertion fail. Ignoring the selected group in the graph editor made the widget test persist Discord instead of YouTube. All defects were restored before the final suite.
 
+The geodata validation tests use the pinned Xray executable without starting TUN. Known `geosite:category-ru` and `geoip:ru` passed; an unknown geosite category was rejected. Temporarily accepting Xray's nonzero exit code made the unknown-category test fail. Temporarily skipping validation before `savePolicy` made the saved-policy protection test fail. Both changes were restored.
+
 ## Optional live gate
 
 Set `UNI_VPN_LIVE_TEST=1` and provide `secrets/subscription-url.txt` to fetch a real subscription and ask the pinned Xray executable to validate the resulting configuration. The URL and profile content must not appear in test output. This gate passed locally on 2026-11-22. Substituting an invalid TUN protocol made the live test fail; restoring it made the test pass again.

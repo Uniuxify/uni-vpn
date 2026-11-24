@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../domain/health_probe.dart';
 import 'active_config_file.dart';
 import 'backend.dart';
-import 'xray_installer.dart';
+import 'xray_executable_io.dart';
 
 class WindowsXrayBackend implements VpnBackend {
   Process? _process;
@@ -63,29 +63,6 @@ class WindowsXrayBackend implements VpnBackend {
     }
   }
 
-  Future<File> _findXray() async {
-    final configured = Platform.environment['UNI_VPN_XRAY_PATH'];
-    if (configured != null) {
-      final executable = File(configured);
-      if (await executable.exists()) return executable;
-    }
-    if (await createXrayInstaller().isInstalled()) {
-      final support = await getApplicationSupportDirectory();
-      return File(
-        '${support.path}${Platform.pathSeparator}xray${Platform.pathSeparator}$xrayVersion${Platform.pathSeparator}xray.exe',
-      );
-    }
-    final executable = File(
-      '${Directory.current.path}${Platform.pathSeparator}runtime${Platform.pathSeparator}xray${Platform.pathSeparator}$xrayVersion${Platform.pathSeparator}xray.exe',
-    );
-    if (!await executable.exists()) {
-      throw StateError(
-        'Xray is missing. Install the verified core in Settings before connecting.',
-      );
-    }
-    return executable;
-  }
-
   @override
   Future<void> connect(Map<String, Object?> configuration) async {
     if (!Platform.isWindows) {
@@ -95,7 +72,7 @@ class WindowsXrayBackend implements VpnBackend {
     await prepare();
     _ready = false;
     _earlyExitCode = null;
-    final executable = await _findXray();
+    final executable = await findXrayExecutable();
     final probePort = await _reserveProbePort();
     final effectiveConfiguration = addHealthProbe(
       configuration,

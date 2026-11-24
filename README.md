@@ -15,6 +15,8 @@ The Flutter application can import a VLESS + REALITY link or an HTTPS subscripti
 
 The app uses its verified Xray installation in the application support directory. For development, it also accepts `UNI_VPN_XRAY_PATH` or `runtime/xray/v26.10.31/xray.exe` relative to the working directory. The current TUN setup may require administrator rights. Native connection behavior has not yet passed a real Windows smoke test.
 
+Saving a `geosite` or `geoip` path checks its category against the selected Xray executable and its installed data files. Install the verified core before adding these rules. This check does not change system routing or establish that a category contains a particular destination.
+
 ## Verification
 
 Run `flutter analyze`, `flutter test`, and `flutter build windows --release`. The pinned Xray and Zapret package contract tests run if their verified local binaries are installed. The private subscription checks are opt-in: put the user-supplied URL in ignored `secrets/subscription-url.txt`, set `UNI_VPN_LIVE_TEST=1`, and run `flutter test test/live_subscription_test.dart test/live_proxy_connectivity_test.dart`. The first test checks that Xray accepts a generated configuration. The second starts a local HTTP proxy, sends an HTTPS request through the imported VLESS profile, and stops the process. It does not change system routing. If another VPN is active, the VLESS connection may traverse that VPN; these tests do not validate TUN mode or traffic routing across the whole machine.

@@ -104,7 +104,7 @@ The preferred starting stack is Flutter for the UI and Xray-core for the VLESS +
 - Confirm minimum supported Windows version and installer/update format.
 - Prototype Xray system-wide capture, DNS handling, IPv6, and coexistence with WinDivert before locking the architecture.
 - Define the exact trusted release source and integrity verification method for Zapret assets.
-- Choose the rule-data source and update cadence for `geosite` and `geoip`; verify that required categories are present in the pinned version.
+- Version 1 initially uses the geodata bundled with pinned Xray v26.10.31 and validates referenced categories with that executable before saving a policy. Decide the later update cadence and rollback UX; category membership remains approximate and may change.
 - Prove the policy compiler preserves AND-list semantics, path priority, and the inspected effective path across Xray versions.
 - Version 1 starts with bounded Discord and YouTube domain groups taken from the pinned Flowseal 1.10.4 host lists. Keep the expansion shared across the editor, compiler, inspector, and Zapret hostlist. Revisit list updates and endpoint coverage before release; service groups must not imply complete application coverage.
 - Establish measurable connectivity tests for Discord, YouTube, and a general HTTPS site without claiming that one successful HTTP request proves full service functionality.

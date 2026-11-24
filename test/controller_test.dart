@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/repository.dart';
+import 'package:uni_vpn_client/application/rule_data_validator.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/application/zapret_strategy_test.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
@@ -33,6 +34,16 @@ class _Backend implements VpnBackend {
   @override
   Future<void> disconnect() async {
     disconnectCount++;
+  }
+}
+
+class _RejectingRuleDataValidator implements RuleDataValidator {
+  int calls = 0;
+
+  @override
+  Future<void> validate(RoutingPolicy policy) async {
+    calls++;
+    throw const FormatException('Unknown geosite category.');
   }
 }
 
@@ -108,6 +119,35 @@ Future<(AppController, MemoryZapretManager)> _setup(
 }
 
 void main() {
+  test('invalid geodata cannot replace a saved policy', () async {
+    final repository = MemoryRepository();
+    final validator = _RejectingRuleDataValidator();
+    final controller = AppController(
+      repository: repository,
+      backend: _Backend(),
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+      ruleDataValidator: validator,
+    );
+    await controller.initialize();
+    final prior = controller.policy;
+    final invalid = prior.copyWith(
+      paths: [
+        createPath(
+          name: 'Bad category',
+          conditions: const [Condition(ConditionKind.geosite, 'missing')],
+          exit: ExitKind.block,
+          priority: 10,
+        ),
+      ],
+    );
+    await expectLater(controller.savePolicy(invalid), throwsFormatException);
+    expect(validator.calls, 1);
+    expect(identical(controller.policy, prior), isTrue);
+    expect(identical(repository.policy, prior), isTrue);
+    controller.dispose();
+  });
+
   test('application initialization prepares backend cleanup', () async {
     final backend = _Backend();
     final (controller, _) = await _setup(backend);

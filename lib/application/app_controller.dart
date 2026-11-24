@@ -10,6 +10,7 @@ import '../domain/zapret_release.dart';
 import '../domain/zapret_plan.dart';
 import 'backend.dart';
 import 'repository.dart';
+import 'rule_data_validator.dart';
 import 'subscription_client.dart';
 import 'zapret_manager.dart';
 import 'zapret_strategy_test.dart';
@@ -32,9 +33,11 @@ class AppController extends ChangeNotifier {
     ZapretManager? zapretManager,
     XrayInstaller? xrayInstaller,
     ZapretStrategyTester? zapretStrategyTester,
+    RuleDataValidator? ruleDataValidator,
   }) : subscriptionClient = subscriptionClient ?? SubscriptionClient(),
        zapretManager = zapretManager ?? createZapretManager(),
        xrayInstaller = xrayInstaller ?? createXrayInstaller() {
+    this.ruleDataValidator = ruleDataValidator ?? createRuleDataValidator();
     _backendSubscription = backend.unexpectedExits.listen(_onBackendExit);
     _zapretSubscription = this.zapretManager.unexpectedExits.listen(
       _onZapretExit,
@@ -52,6 +55,7 @@ class AppController extends ChangeNotifier {
   final SubscriptionClient subscriptionClient;
   final ZapretManager zapretManager;
   final XrayInstaller xrayInstaller;
+  late final RuleDataValidator ruleDataValidator;
   late final ZapretStrategyTester zapretStrategyTester;
   late final StreamSubscription<String> _backendSubscription;
   late final StreamSubscription<String> _zapretSubscription;
@@ -317,6 +321,7 @@ class AppController extends ChangeNotifier {
     validatePolicy(next);
     ZapretPlan.fromPolicy(next);
     compileXrayConfig(next, profiles);
+    await ruleDataValidator.validate(next);
     await repository.savePolicy(next);
     policy = next;
     notifyListeners();
