@@ -47,6 +47,7 @@ RoutingProfiles withStandardRouting({
 
 RoutingPolicy standardRoutingPolicy({String? proxyId}) {
   final paths = <RoutePath>[];
+  const processor = ZapretNode(id: 'standard-zapret', name: 'Zapret');
   void add(
     String id,
     String name,
@@ -62,7 +63,7 @@ RoutingPolicy standardRoutingPolicy({String? proxyId}) {
         conditions: [Condition(kind, value)],
         exit: exit,
         priority: (paths.length + 1) * 10,
-        zapret: zapret,
+        zapretNode: zapret ? processor : null,
       ),
     );
   }
@@ -102,5 +103,6 @@ RoutingPolicy standardRoutingPolicy({String? proxyId}) {
     defaultExit: ExitKind.vless,
     defaultProfileId: proxyId,
     paths: paths,
+    zapretNodes: const [processor],
   );
 }

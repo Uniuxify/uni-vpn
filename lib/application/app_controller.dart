@@ -525,6 +525,7 @@ class AppController extends ChangeNotifier {
       if (routingProfiles.any((profile) {
         final rules = profile.policy;
         return rules.defaultProfileId == id ||
+            rules.zapretNodes.any((node) => node.profileId == id) ||
             rules.paths.any((path) => analyzePath(path).exit.profileId == id);
       })) {
         throw StateError(
@@ -613,7 +614,7 @@ class AppController extends ChangeNotifier {
       throw StateError('Disconnect before changing the active policy.');
     }
     validatePolicy(next);
-    ZapretPlan.fromPolicy(next);
+    ZapretPlan.fromPolicy(next, profiles: profiles);
     // An unassigned Other exit can be edited, but Connect still requires a proxy.
     final isDraft =
         next.defaultExit == ExitKind.vless && next.defaultProfileId == null;
@@ -659,7 +660,89 @@ class AppController extends ChangeNotifier {
       await savePolicy(policy.withDefaultExit(exit, profileId: profileId));
       return;
     }
+    if (pathId.startsWith('processor:')) {
+      final id = pathId.substring('processor:'.length);
+      final node = _zapretNode(id);
+      await saveZapretNode(
+        name: node.name,
+        exit: exit,
+        profileId: profileId,
+        id: id,
+      );
+      return;
+    }
+    final path = policy.paths.firstWhere(
+      (item) => item.id == pathId,
+      orElse: () => throw const FormatException('Unknown routing path.'),
+    );
+    if (analyzePath(path).processor != null) {
+      await savePolicy(
+        policy.copyWith(
+          paths: [
+            for (final item in policy.paths)
+              if (item.id == pathId)
+                routeToExit(item, exit, profileId)
+              else
+                item,
+          ],
+        ),
+      );
+      return;
+    }
     await savePolicy(reconnectPath(policy, pathId, exit, profileId: profileId));
+  }
+
+  ZapretNode _zapretNode(String id) => policy.availableZapretNodes.firstWhere(
+    (node) => node.id == id,
+    orElse: () => throw const FormatException('Unknown Zapret node.'),
+  );
+
+  void _requireZapretInstalled() {
+    if (zapretInstalled == null) {
+      throw StateError(
+        'Install Zapret in Settings before editing Zapret nodes.',
+      );
+    }
+  }
+
+  Future<void> saveZapretNode({
+    String? id,
+    required String name,
+    required ExitKind exit,
+    String? profileId,
+  }) async {
+    _requireZapretInstalled();
+    if (exit == ExitKind.vless &&
+        !profiles.any((profile) => profile.id == profileId)) {
+      throw const FormatException(
+        'Choose a proxy profile for the Zapret node.',
+      );
+    }
+    final node = ZapretNode(
+      id: id ?? 'zapret-${DateTime.now().microsecondsSinceEpoch}',
+      name: name.trim(),
+      exit: exit,
+      profileId: exit == ExitKind.vless ? profileId : null,
+    );
+    await savePolicy(setZapretNode(policy, node));
+  }
+
+  Future<void> connectCanvasPathToZapret(String pathId, String zapretId) async {
+    _requireZapretInstalled();
+    if (!policy.paths.any((path) => path.id == pathId)) {
+      throw const FormatException(
+        'Connect a destination path to the Zapret node.',
+      );
+    }
+    final node = _zapretNode(zapretId);
+    await savePolicy(
+      policy.copyWith(
+        paths: [
+          for (final path in policy.paths)
+            if (path.id == pathId) routeThroughZapret(path, node) else path,
+        ],
+      ),
+    );
   }
 
   Future<void> connect() async {
@@ -672,7 +755,7 @@ class AppController extends ChangeNotifier {
     try {
       _requireLoadedRouting();
       final configuration = compileXrayConfig(policy, profiles);
-      final zapretPlan = ZapretPlan.fromPolicy(policy);
+      final zapretPlan = ZapretPlan.fromPolicy(policy, profiles: profiles);
       await verifyNetworkPrivileges?.call();
       _checkConnectCancelled();
       status = ConnectionStatus.connecting;

@@ -54,6 +54,8 @@ Set `UNI_VPN_LIVE_ZAPRET_APP_CONNECT=1` with `UNI_VPN_LIVE_ZAPRET_TEST=1` to exe
 
 Add `UNI_VPN_LIVE_CANCEL_CONNECT_TEST=1` to press the power button again after the app starts Xray and before it reports Connected. The test waits for Disconnected, verifies process exits and restoration of the physical route, then runs the normal Connect and Disconnect scenario. Clear the variable afterward.
 
+Add `UNI_VPN_LIVE_ZAPRET_PROXY_EXIT_TEST=1` to route the explicit HTTPS probe through a Zapret node and the fixture's VLESS proxy. The test checks the actual Winws host list for the outer REALITY hostname and verifies proxy egress and network restoration. It logs the outcome without printing the hostname. Clear the variable afterward.
+
 Add `UNI_VPN_LIVE_ZAPRET_SETTINGS_TEST=1` to drive **Test all strategies** with the selected strategy as its only candidate. The test confirms that Settings renders the baseline and both HTTPS outcomes, stops Zapret, and preserves the physical route before continuing to Connect. The one-candidate run exercises the UI and adapter without waiting for every strategy in the installed package. Clear the variable to skip this step.
 
 To check rollback with two real releases, keep the default 1.10.4 fixture and install the [official 1.10.3 release](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/1.10.3) under a separate fixture root:

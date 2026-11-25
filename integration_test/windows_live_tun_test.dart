@@ -401,6 +401,9 @@ void main() {
   final testCancelConnect =
       appOrder &&
       Platform.environment['UNI_VPN_LIVE_CANCEL_CONNECT_TEST'] == '1';
+  final testZapretProxyExit =
+      appOrder &&
+      Platform.environment['UNI_VPN_LIVE_ZAPRET_PROXY_EXIT_TEST'] == '1';
   final physicalCapture =
       Platform.environment['UNI_VPN_LIVE_ZAPRET_PHYSICAL_INTERFACE'] == '1';
   final strategy =
@@ -515,6 +518,14 @@ void main() {
             conditions: const [Condition(ConditionKind.domain, _proxyHost)],
             exit: ExitKind.vless,
             profileId: profile.id,
+            zapretNode: testZapretProxyExit
+                ? ZapretNode(
+                    id: 'live-zapret-proxy',
+                    name: 'Outer REALITY',
+                    exit: ExitKind.vless,
+                    profileId: profile.id,
+                  )
+                : null,
             priority: 20,
           ),
           if (withZapret)
@@ -859,11 +870,28 @@ void main() {
               '${temp.path}/zapret/selected-hosts.txt',
             ).readAsLines();
             expect(
-              captureHosts,
-              containsAll([_directHost, 'youtube.com', 'googlevideo.com']),
+              [
+                _directHost,
+                'youtube.com',
+                'googlevideo.com',
+              ].every(captureHosts.contains),
+              isTrue,
             );
-            expect(captureHosts, isNot(contains(_plainDirectHost)));
-            expect(captureHosts, isNot(contains('youtu.be')));
+            expect(captureHosts.contains(_plainDirectHost), isFalse);
+            expect(captureHosts.contains('youtu.be'), isFalse);
+            if (testZapretProxyExit) {
+              expect(
+                captureHosts.contains(
+                  '^${controller.profiles.first.serverName.trim().toLowerCase()}',
+                ),
+                isTrue,
+                reason: 'The active hostlist must include the exact outer REALITY hostname.',
+              );
+              expect(captureHosts.contains(_proxyHost), isFalse);
+              debugPrint(
+                'Zapret selected the outer REALITY hostname for the shared proxy exit.',
+              );
+            }
             debugPrint(
               'Zapret capture excluded the shadowed path and group suffix.',
             );

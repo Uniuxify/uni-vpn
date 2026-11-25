@@ -13,6 +13,8 @@ class RoutingCanvas extends StatefulWidget {
     required this.onEdit,
     required this.onReconnect,
     this.onEditOther,
+    this.onEditZapret,
+    this.onConnectZapret,
     this.showZapret = true,
     this.onExpand,
     this.canvasHeight = 190,
@@ -23,6 +25,8 @@ class RoutingCanvas extends StatefulWidget {
   final void Function(RoutePath) onEdit;
   final Future<void> Function(String, ExitKind, String?) onReconnect;
   final VoidCallback? onEditOther;
+  final void Function(ZapretNode)? onEditZapret;
+  final Future<void> Function(String, String)? onConnectZapret;
   final bool showZapret;
   final VoidCallback? onExpand;
   final double canvasHeight;
@@ -38,8 +42,27 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
   String? _connectingPath;
   final _viewport = GlobalKey();
 
+  bool _canConnect(String source, String target) {
+    final fromProcessor = source.startsWith('processor:');
+    if (target == 'exit:block') return !fromProcessor;
+    if (target.startsWith('processor:')) {
+      return !fromProcessor &&
+          source != otherRoutingNodeId &&
+          widget.onConnectZapret != null;
+    }
+    return true;
+  }
+
   Future<void> _connect(String pathId, String endpoint) async {
     try {
+      if (endpoint.startsWith('processor:')) {
+        await widget.onConnectZapret?.call(
+          pathId,
+          endpoint.substring('processor:'.length),
+        );
+        if (mounted) setState(() => _connectingPath = null);
+        return;
+      }
       final exit = endpoint == 'exit:direct'
           ? ExitKind.direct
           : endpoint == 'exit:block'
@@ -84,6 +107,7 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
 
   @override
   Widget build(BuildContext context) {
+    final processors = <String, ZapretNode>{};
     final nodes =
         <String, ({String label, Offset position, RoutePath? path})>{};
     final links = <(String, String)>[];
@@ -110,6 +134,24 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
     }
     final paths = [...widget.policy.paths]
       ..sort((a, b) => a.priority.compareTo(b.priority));
+    String exitNode(ExitKind exit, String? profileId) =>
+        exit == ExitKind.vless ? 'exit:vless:$profileId' : 'exit:${exit.name}';
+    final zapretNodes = widget.showZapret
+        ? widget.policy.availableZapretNodes
+        : <ZapretNode>[];
+    for (var i = 0; i < zapretNodes.length; i++) {
+      final node = zapretNodes[i];
+      final key = 'processor:${node.id}';
+      processors[key] = node;
+      final saved = widget.policy.nodePositions[node.id];
+      add(
+        key,
+        node.name,
+        saved == null ? Offset(440, 30 + i * 90) : Offset(saved.x, saved.y),
+      );
+      final target = exitNode(node.exit, node.profileId);
+      if (nodes.containsKey(target)) links.add((key, target));
+    }
     add(otherRoutingNodeId, 'Other', Offset(230, 30 + paths.length * 150));
     links.add(('pc', otherRoutingNodeId));
     String fallback = 'exit:${widget.policy.defaultExit.name}';
@@ -136,18 +178,14 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
         path,
       );
       links.add(('pc', selector.id));
-      var previous = selector.id;
       if (analysis.processor case final processor?) {
-        if (!widget.showZapret) continue;
-        add(processor.id, 'Zapret', Offset(440, 100 + i * 150), path);
-        links.add((previous, processor.id));
-        previous = processor.id;
+        final key = 'processor:${processor.id}';
+        if (processors.containsKey(key)) links.add((selector.id, key));
+      } else {
+        final exit = analysis.exit;
+        final target = exitNode(exit.exit!, exit.profileId);
+        if (nodes.containsKey(target)) links.add((selector.id, target));
       }
-      final exit = analysis.exit;
-      final target = exit.exit == ExitKind.vless
-          ? 'exit:vless:${exit.profileId}'
-          : 'exit:${exit.exit!.name}';
-      if (nodes.containsKey(target)) links.add((previous, target));
     }
     var width = 900.0;
     var height = 500.0;
@@ -253,7 +291,7 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                             if (position == null) return;
                             try {
                               await widget.onMove(
-                                entry.key,
+                                processors[entry.key]?.id ?? entry.key,
                                 NodePosition(position.dx, position.dy),
                               );
                             } catch (error) {
@@ -276,7 +314,11 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                                   0xFFFFBF5D,
                                 ),
                               ),
-                              onPressed: entry.key == otherRoutingNodeId
+                              onPressed: processors.containsKey(entry.key)
+                                  ? () => widget.onEditZapret?.call(
+                                      processors[entry.key]!,
+                                    )
+                                  : entry.key == otherRoutingNodeId
                                   ? widget.onEditOther
                                   : entry.value.path == null
                                   ? null
@@ -302,17 +344,25 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                         ),
                       ),
                     for (final entry in nodes.entries)
-                      if (entry.key.startsWith('exit:'))
+                      if (entry.key.startsWith('exit:') ||
+                          processors.containsKey(entry.key))
                         Positioned(
                           left: entry.value.position.dx - 18,
                           top: entry.value.position.dy + 14,
                           child: DragTarget<String>(
+                            onWillAcceptWithDetails: (details) =>
+                                _canConnect(details.data, entry.key),
                             onAcceptWithDetails: (details) =>
                                 _connect(details.data, entry.key),
                             builder: (context, candidates, rejected) =>
                                 IconButton(
                                   tooltip: 'Connect to ${entry.value.label}',
-                                  onPressed: _connectingPath == null
+                                  onPressed:
+                                      _connectingPath == null ||
+                                          !_canConnect(
+                                            _connectingPath!,
+                                            entry.key,
+                                          )
                                       ? null
                                       : () => _connect(
                                           _connectingPath!,
@@ -328,26 +378,23 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                                   ),
                                 ),
                           ),
-                        )
-                      else if (entry.key == otherRoutingNodeId ||
-                          (entry.value.path != null &&
-                              (analyzePath(entry.value.path!).processor?.id ??
-                                      analyzePath(entry.value.path!)
-                                          .selector
-                                          .id) ==
-                                  entry.key))
+                        ),
+                    for (final entry in nodes.entries)
+                      if (entry.key == otherRoutingNodeId ||
+                          processors.containsKey(entry.key) ||
+                          entry.value.path != null)
                         Positioned(
                           left: entry.value.position.dx + 150,
                           top: entry.value.position.dy + 14,
                           child: Draggable<String>(
-                            data: entry.value.path?.id ?? otherRoutingNodeId,
+                            data: entry.value.path?.id ?? entry.key,
                             feedback: const Material(child: Icon(Icons.link)),
                             child: IconButton(
                               tooltip:
-                                  'Reconnect ${entry.value.path?.name ?? 'Other'}',
+                                  'Reconnect ${entry.value.path?.name ?? entry.value.label}',
                               onPressed: () => setState(
                                 () => _connectingPath =
-                                    entry.value.path?.id ?? otherRoutingNodeId,
+                                    entry.value.path?.id ?? entry.key,
                               ),
                               icon: const Icon(Icons.link),
                             ),

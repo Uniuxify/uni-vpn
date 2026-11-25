@@ -149,25 +149,59 @@ class RoutePath {
 
 const otherRoutingNodeId = 'fallback:other';
 
+class ZapretNode {
+  const ZapretNode({
+    required this.id,
+    required this.name,
+    this.exit = ExitKind.direct,
+    this.profileId,
+  });
+
+  final String id;
+  final String name;
+  final ExitKind exit;
+  final String? profileId;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'exit': exit.name,
+    'profileId': profileId,
+  };
+
+  factory ZapretNode.fromJson(Map<String, dynamic> json) => ZapretNode(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    exit: ExitKind.values.byName(json['exit'] as String),
+    profileId: json['profileId'] as String?,
+  );
+}
+
 class RoutingPolicy {
   const RoutingPolicy({
     this.version = 1,
     this.defaultExit = ExitKind.direct,
     this.defaultProfileId,
     this.paths = const [],
+    this.zapretNodes = const [],
     this.nodePositions = const {},
   });
   final int version;
   final ExitKind defaultExit;
   final String? defaultProfileId;
   final List<RoutePath> paths;
+  final List<ZapretNode> zapretNodes;
   final Map<String, NodePosition> nodePositions;
 
-  RoutingPolicy copyWith({List<RoutePath>? paths}) => RoutingPolicy(
+  RoutingPolicy copyWith({
+    List<RoutePath>? paths,
+    List<ZapretNode>? zapretNodes,
+  }) => RoutingPolicy(
     version: version,
     defaultExit: defaultExit,
     defaultProfileId: defaultProfileId,
     paths: paths ?? this.paths,
+    zapretNodes: zapretNodes ?? this.zapretNodes,
     nodePositions: nodePositions,
   );
 
@@ -177,6 +211,7 @@ class RoutingPolicy {
         defaultExit: exit,
         defaultProfileId: exit == ExitKind.vless ? profileId : null,
         paths: paths,
+        zapretNodes: zapretNodes,
         nodePositions: nodePositions,
       );
 
@@ -185,6 +220,8 @@ class RoutingPolicy {
     'defaultExit': defaultExit.name,
     'defaultProfileId': defaultProfileId,
     'paths': paths.map((path) => path.toJson()).toList(),
+    if (zapretNodes.isNotEmpty)
+      'zapretNodes': zapretNodes.map((node) => node.toJson()).toList(),
     'nodePositions': nodePositions.map(
       (id, point) => MapEntry(id, point.toJson()),
     ),
@@ -196,6 +233,9 @@ class RoutingPolicy {
     defaultProfileId: json['defaultProfileId'] as String?,
     paths: (json['paths'] as List)
         .map((item) => RoutePath.fromJson(item as Map<String, dynamic>))
+        .toList(),
+    zapretNodes: ((json['zapretNodes'] as List?) ?? [])
+        .map((item) => ZapretNode.fromJson(item as Map<String, dynamic>))
         .toList(),
     nodePositions: ((json['nodePositions'] as Map<String, dynamic>?) ?? {}).map(
       (id, point) =>
@@ -218,10 +258,65 @@ class RoutingPolicy {
       defaultExit: defaultExit,
       defaultProfileId: defaultProfileId,
       paths: paths,
+      zapretNodes: zapretNodes,
       nodePositions: {...nodePositions, id: position},
     );
   }
+
+  List<ZapretNode> get availableZapretNodes {
+    final nodes = {for (final node in zapretNodes) node.id: node};
+    for (final path in paths) {
+      final analysis = analyzePath(path);
+      if (analysis.processor case final processor?) {
+        nodes.putIfAbsent(
+          processor.id,
+          () => ZapretNode(
+            id: processor.id,
+            name: processor.label,
+            exit: analysis.exit.exit!,
+            profileId: analysis.exit.profileId,
+          ),
+        );
+      }
+    }
+    return nodes.values.toList();
+  }
 }
+
+RoutePath routeThroughZapret(RoutePath path, ZapretNode node) => createPath(
+  name: path.name,
+  conditions: analyzePath(path).selector.conditions,
+  exit: node.exit,
+  profileId: node.profileId,
+  zapretNode: node,
+  priority: path.priority,
+  existingId: path.id,
+).copyWith(enabled: path.enabled);
+
+RoutePath routeToExit(RoutePath path, ExitKind exit, String? profileId) =>
+    createPath(
+      name: path.name,
+      conditions: analyzePath(path).selector.conditions,
+      exit: exit,
+      profileId: profileId,
+      priority: path.priority,
+      existingId: path.id,
+    ).copyWith(enabled: path.enabled);
+
+RoutingPolicy setZapretNode(RoutingPolicy policy, ZapretNode node) =>
+    policy.copyWith(
+      zapretNodes: [
+        ...policy.zapretNodes.where((item) => item.id != node.id),
+        node,
+      ],
+      paths: [
+        for (final path in policy.paths)
+          if (analyzePath(path).processor?.id == node.id)
+            routeThroughZapret(path, node)
+          else
+            path,
+      ],
+    );
 
 class NodePosition {
   const NodePosition(this.x, this.y);
@@ -282,6 +377,19 @@ RoutingPolicy reconnectPath(
     orElse: () => throw const FormatException('Unknown routing path.'),
   );
   final analysis = analyzePath(path);
+  if (analysis.processor case final processor?) {
+    final next = setZapretNode(
+      policy,
+      ZapretNode(
+        id: processor.id,
+        name: processor.label,
+        exit: exit,
+        profileId: profileId,
+      ),
+    );
+    validatePolicy(next);
+    return next;
+  }
   final previous = analysis.exit;
   final replacement = GraphNode(
     id: previous.id,
@@ -411,8 +519,11 @@ RouteAnalysis analyzePath(RoutePath path) {
     );
   }
   if (processor != null &&
-      (processor.processor != 'zapret' || exit.exit != ExitKind.direct)) {
-    throw FormatException('Path ${path.name}: Zapret requires a direct exit.');
+      (processor.processor != 'zapret' ||
+          (exit.exit != ExitKind.direct && exit.exit != ExitKind.vless))) {
+    throw FormatException(
+      'Path ${path.name}: Zapret requires Direct or VLESS proxy.',
+    );
   }
   if (exit.exit == ExitKind.vless &&
       (exit.profileId == null || exit.profileId!.isEmpty)) {
@@ -479,11 +590,33 @@ void validatePolicy(RoutingPolicy policy) {
   }
   final ids = <String>{};
   final priorities = <int>{};
+  final nodes = <String, ZapretNode>{};
+  for (final node in policy.zapretNodes) {
+    if (node.id.isEmpty ||
+        nodes.containsKey(node.id) ||
+        node.name.trim().isEmpty ||
+        node.exit == ExitKind.block ||
+        (node.exit == ExitKind.vless) != (node.profileId?.isNotEmpty == true)) {
+      throw const FormatException(
+        'Zapret nodes need a unique ID, name, and a Direct or VLESS proxy exit.',
+      );
+    }
+    nodes[node.id] = node;
+  }
   for (final path in policy.paths) {
     if (!ids.add(path.id) || !priorities.add(path.priority)) {
       throw const FormatException('Path IDs and priorities must be unique.');
     }
-    analyzePath(path);
+    final analysis = analyzePath(path);
+    final node = nodes[analysis.processor?.id];
+    if (node != null &&
+        (node.exit != analysis.exit.exit ||
+            node.profileId != analysis.exit.profileId ||
+            node.name != analysis.processor?.label)) {
+      throw const FormatException(
+        'A route disagrees with its Zapret node settings.',
+      );
+    }
   }
 }
 
@@ -494,6 +627,7 @@ RoutePath createPath({
   required int priority,
   String? profileId,
   bool zapret = false,
+  ZapretNode? zapretNode,
   String? existingId,
 }) {
   final id =
@@ -517,12 +651,12 @@ RoutePath createPath({
       ].contains(conditions.single.kind);
   final nodes = <GraphNode>[source];
   if (!destinationLast) nodes.add(selector);
-  if (zapret) {
+  if (zapret || zapretNode != null) {
     nodes.add(
       GraphNode(
-        id: '$id:zapret',
+        id: zapretNode?.id ?? '$id:zapret',
         kind: NodeKind.processor,
-        label: 'Zapret',
+        label: zapretNode?.name ?? 'Zapret',
         processor: 'zapret',
       ),
     );

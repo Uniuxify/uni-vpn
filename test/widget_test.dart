@@ -92,6 +92,92 @@ class _StrategyTesterStub extends ZapretStrategyTester {
 }
 
 void main() {
+  testWidgets('Two sites share an editable Zapret node and its proxy exit', (
+    tester,
+  ) async {
+    final proxy = parseVlessUri(
+      'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=front.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA#Test proxy',
+    );
+    final repository = MemoryRepository()
+      ..profiles = [proxy]
+      ..policy = RoutingPolicy(
+        paths: [
+          for (final (index, site) in ['Video', 'Chat'].indexed)
+            createPath(
+              name: site,
+              conditions: [
+                Condition(ConditionKind.domainSuffix, 'site$index.example'),
+              ],
+              exit: ExitKind.direct,
+              priority: index,
+            ),
+        ],
+      );
+    final controller = AppController(
+      repository: repository,
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager()
+        ..installed = '1.10.4'
+        ..availableStrategies = ['general.bat'],
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Routing'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final addNode = find.text('Add Zapret node');
+    await tester.ensureVisible(addNode);
+    await tester.tap(addNode);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Zapret node name'),
+      'Shared Zapret',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save Zapret node'));
+    await tester.pumpAndSettle();
+    expect(repository.policy.zapretNodes.single.name, 'Shared Zapret');
+    final expand = find.byTooltip('Expand graph');
+    await Scrollable.ensureVisible(tester.element(expand), alignment: .35);
+    await tester.pumpAndSettle();
+    await tester.tap(expand);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Fit graph'));
+    await tester.pumpAndSettle();
+    for (final site in ['Video', 'Chat']) {
+      await tester.tap(find.byTooltip('Reconnect $site'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Connect to Shared Zapret'));
+      await tester.pumpAndSettle();
+    }
+    final shared = repository.policy.zapretNodes.single;
+    expect(
+      repository.policy.paths.map((path) => analyzePath(path).processor?.id),
+      [shared.id, shared.id],
+    );
+    expect(find.text('Shared Zapret'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Reconnect Shared Zapret'));
+    await tester.pumpAndSettle();
+    final block = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'Connect to Block',
+    );
+    expect(tester.widget<IconButton>(block).onPressed, isNull);
+    await tester.tap(find.byTooltip('Connect to Proxy: Test proxy'));
+    await tester.pumpAndSettle();
+    expect(
+      repository.policy.paths.map((path) => analyzePath(path).exit.profileId),
+      [proxy.id, proxy.id],
+    );
+    expect(repository.policy.zapretNodes.single.exit, ExitKind.vless);
+  });
+
   testWidgets('essential controls fit a short scaled Windows viewport', (
     tester,
   ) async {

@@ -149,7 +149,7 @@ void main() {
     expect(profile.flow, 'xtls-rprx-vision');
   });
 
-  test('graph rejects Zapret chained into VLESS', () {
+  test('graph allows Zapret before VLESS and rejects Block after Zapret', () {
     final path = createPath(
       name: 'Discord',
       conditions: [const Condition(ConditionKind.domain, 'discord.com')],
@@ -158,7 +158,21 @@ void main() {
       profileId: 'p1',
       zapret: true,
     );
-    expect(() => analyzePath(path), throwsA(isA<FormatException>()));
+    final analysis = analyzePath(path);
+    expect(analysis.processor?.processor, 'zapret');
+    expect(analysis.exit.exit, ExitKind.vless);
+    expect(
+      () => analyzePath(
+        createPath(
+          name: 'Blocked Discord',
+          conditions: const [Condition(ConditionKind.domain, 'discord.com')],
+          exit: ExitKind.block,
+          priority: 10,
+          zapret: true,
+        ),
+      ),
+      throwsFormatException,
+    );
   });
 
   test('graph rejects a processor after the exit', () {

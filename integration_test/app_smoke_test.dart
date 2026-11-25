@@ -124,7 +124,7 @@ void main() {
         ..availableStrategies = ['general.bat'];
       await controller.initialize();
       await tester.pumpAndSettle();
-      expect(find.text('Zapret'), findsNWidgets(2));
+      expect(find.text('Zapret'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

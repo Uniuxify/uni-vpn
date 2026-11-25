@@ -1,4 +1,5 @@
 import 'policy.dart';
+import 'profile.dart';
 import 'route_inspector.dart';
 import 'service_groups.dart';
 
@@ -6,7 +7,10 @@ class ZapretPlan {
   const ZapretPlan(this.domains);
   final List<String> domains;
 
-  static ZapretPlan? fromPolicy(RoutingPolicy policy) {
+  static ZapretPlan? fromPolicy(
+    RoutingPolicy policy, {
+    List<VlessProfile> profiles = const [],
+  }) {
     validatePolicy(policy);
     final ordered = policy.paths.where((path) => path.enabled).toList()
       ..sort((a, b) => a.priority.compareTo(b.priority));
@@ -16,6 +20,24 @@ class ZapretPlan {
       final analysis = analyzePath(path);
       final conditions = analysis.selector.conditions;
       if (analysis.processor == null) {
+        earlier.add(conditions);
+        continue;
+      }
+      if (analysis.exit.exit == ExitKind.vless) {
+        if (!earlier.any((selector) => selectorCovers(selector, conditions))) {
+          final profile = profiles
+              .where((item) => item.id == analysis.exit.profileId)
+              .firstOrNull;
+          final host = profile?.serverName.trim().toLowerCase();
+          if (host == null ||
+              !isValidCondition(Condition(ConditionKind.domain, host)) ||
+              isValidCondition(Condition(ConditionKind.ip, host))) {
+            throw FormatException(
+              'Zapret path ${path.name} needs a proxy with a DNS name in its REALITY SNI field.',
+            );
+          }
+          domains.add('^$host');
+        }
         earlier.add(conditions);
         continue;
       }

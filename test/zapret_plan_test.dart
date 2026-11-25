@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
+import 'package:uni_vpn_client/domain/profile.dart';
+import 'package:uni_vpn_client/domain/xray_config.dart';
 import 'package:uni_vpn_client/domain/zapret_plan.dart';
 
 const strategy = '''
@@ -12,6 +14,55 @@ start "zapret: general" /min "%BIN%winws.exe" --wf-tcp=80,443,%GameFilterTCP% --
 ''';
 
 void main() {
+  test(
+    'Shared proxy exit survives reload and scopes Zapret to the outer SNI',
+    () {
+      final profile = parseVlessUri(
+        'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=front.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA#Proxy',
+      );
+      final node = ZapretNode(id: 'shared', name: 'Shared');
+      final policy = RoutingPolicy(
+        zapretNodes: [node],
+        paths: [
+          for (final value in ['site.example', 'chat.example'])
+            createPath(
+              name: value,
+              conditions: [Condition(ConditionKind.domainSuffix, value)],
+              exit: node.exit,
+              zapretNode: node,
+              priority: value == 'site.example' ? 10 : 20,
+            ),
+        ],
+      );
+      final changed = setZapretNode(
+        policy,
+        ZapretNode(
+          id: node.id,
+          name: node.name,
+          exit: ExitKind.vless,
+          profileId: profile.id,
+        ),
+      );
+      final reloaded = RoutingPolicy.fromJson(changed.toJson());
+      final config = compileXrayConfig(reloaded, [profile]);
+      final rules =
+          (config['routing'] as Map<String, Object?>)['rules']
+              as List<Map<String, Object?>>;
+      expect(rules.take(2).map((rule) => rule['outboundTag']), [
+        'vless:${profile.id}',
+        'vless:${profile.id}',
+      ]);
+      expect(reloaded.availableZapretNodes.single.id, node.id);
+      expect(ZapretPlan.fromPolicy(reloaded, profiles: [profile])?.domains, [
+        '^front.example.com',
+      ]);
+      expect(ZapretPlan.fromPolicy(policy)?.domains, [
+        'chat.example',
+        'site.example',
+      ]);
+      expect(() => ZapretPlan.fromPolicy(reloaded), throwsFormatException);
+    },
+  );
   test(
     'Zapret keeps the Google TCP profile within its original host scope',
     () {

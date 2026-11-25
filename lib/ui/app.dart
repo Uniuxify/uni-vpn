@@ -431,6 +431,8 @@ class _GraphScreen extends StatelessWidget {
                     onReconnect: controller.reconnectCanvasPath,
                     onEdit: (path) => _edit(context, path),
                     onEditOther: () => _editOther(context),
+                    onEditZapret: (node) => _editZapret(context, node),
+                    onConnectZapret: controller.connectCanvasPathToZapret,
                     showZapret: controller.zapretInstalled != null,
                   ),
                 ),
@@ -450,6 +452,12 @@ class _GraphScreen extends StatelessWidget {
       builder: (context) => _PathEditor(controller: controller, existing: path),
     );
   }
+
+  Future<void> _editZapret(BuildContext context, [ZapretNode? node]) =>
+      showDialog<void>(
+        context: context,
+        builder: (_) => _ZapretNodeEditor(controller: controller, node: node),
+      );
 
   Future<void> _selectProfile(BuildContext context, String id) async {
     try {
@@ -662,6 +670,8 @@ class _GraphScreen extends StatelessWidget {
           onReconnect: controller.reconnectCanvasPath,
           onEdit: (path) => _edit(context, path),
           onEditOther: () => _editOther(context),
+          onEditZapret: (node) => _editZapret(context, node),
+          onConnectZapret: controller.connectCanvasPathToZapret,
           showZapret: controller.zapretInstalled != null,
           onExpand: () => _expand(context),
         ),
@@ -680,6 +690,12 @@ class _GraphScreen extends StatelessWidget {
               onPressed: () => _editOther(context),
               child: const Text('Edit Other exit'),
             ),
+            if (controller.zapretInstalled != null)
+              TextButton.icon(
+                onPressed: canSwitch ? () => _editZapret(context) : null,
+                icon: const Icon(Icons.add),
+                label: const Text('Add Zapret node'),
+              ),
           ],
         ),
         if (controller.activeRoutingProfileId == standardRoutingId)
@@ -841,6 +857,135 @@ class _RoutingProfileEditorState extends State<_RoutingProfileEditor> {
   );
 }
 
+class _ZapretNodeEditor extends StatefulWidget {
+  const _ZapretNodeEditor({required this.controller, this.node});
+  final AppController controller;
+  final ZapretNode? node;
+
+  @override
+  State<_ZapretNodeEditor> createState() => _ZapretNodeEditorState();
+}
+
+class _ZapretNodeEditorState extends State<_ZapretNodeEditor> {
+  late final name = TextEditingController(text: widget.node?.name);
+  late ExitKind exit = widget.node?.exit ?? ExitKind.direct;
+  late String? profileId = widget.node?.profileId;
+  String? error;
+  bool saving = false;
+
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    if (saving) return;
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      await widget.controller.saveZapretNode(
+        id: widget.node?.id,
+        name: name.text,
+        exit: exit,
+        profileId: profileId,
+      );
+      if (mounted) Navigator.pop(context);
+    } catch (failure) {
+      if (mounted) {
+        setState(
+          () =>
+              error = failure is FormatException ? failure.message : '$failure',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.node == null ? 'Add Zapret node' : 'Edit Zapret node'),
+    scrollable: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: name,
+          enabled: !saving,
+          maxLength: 60,
+          decoration: const InputDecoration(labelText: 'Zapret node name'),
+          onChanged: (_) => setState(() => error = null),
+        ),
+        DropdownButtonFormField<ExitKind>(
+          initialValue: exit,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Exit'),
+          items: const [
+            DropdownMenuItem(value: ExitKind.direct, child: Text('Direct')),
+            DropdownMenuItem(value: ExitKind.vless, child: Text('VLESS proxy')),
+          ],
+          onChanged: saving
+              ? null
+              : (value) => setState(() {
+                  exit = value!;
+                  if (exit == ExitKind.vless) {
+                    profileId ??= widget.controller.profiles.lastOrNull?.id;
+                  }
+                  error = null;
+                }),
+        ),
+        if (exit == ExitKind.vless) ...[
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: profileId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Proxy profile'),
+            items: [
+              for (final profile in widget.controller.profiles)
+                DropdownMenuItem(
+                  value: profile.id,
+                  child: Text(profile.name, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: saving
+                ? null
+                : (value) => setState(() => profileId = value),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Zapret targets the proxy’s outer REALITY hostname. Other connections using that hostname may also be affected.',
+            style: TextStyle(color: _muted),
+          ),
+        ],
+        if (error case final message?)
+          Text(
+            message,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: saving ? null : () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed:
+            saving ||
+                name.text.trim().isEmpty ||
+                (exit == ExitKind.vless && profileId == null)
+            ? null
+            : save,
+        child: const Text('Save Zapret node'),
+      ),
+    ],
+  );
+}
+
 class _PathEditor extends StatefulWidget {
   const _PathEditor({required this.controller, this.existing});
   final AppController controller;
@@ -854,11 +999,14 @@ class _PathEditorState extends State<_PathEditor> {
   late final List<TextEditingController> values;
   late List<ConditionKind> kinds;
   late ExitKind exit;
-  late bool zapret;
+  String? zapretId;
   String? profileId;
   bool saving = false;
   String? saveError;
   final conditionErrors = <TextEditingController, String>{};
+  ZapretNode? get zapretNode => widget.controller.policy.availableZapretNodes
+      .where((node) => node.id == zapretId)
+      .firstOrNull;
 
   String? _valueError(int index, String value) {
     if (value.trim().isEmpty) return 'Enter a value.';
@@ -882,7 +1030,7 @@ class _PathEditorState extends State<_PathEditor> {
         values.length,
         (i) => _valueError(i, values[i].text),
       ).every((error) => error == null) &&
-      (exit != ExitKind.vless || profileId != null);
+      (zapretNode != null || exit != ExitKind.vless || profileId != null);
 
   void _fieldChanged([TextEditingController? field]) => setState(() {
     conditionErrors.remove(field);
@@ -904,7 +1052,7 @@ class _PathEditorState extends State<_PathEditor> {
         .toList();
     kinds = conditions.map((condition) => condition.kind).toList();
     exit = analysis?.exit.exit ?? ExitKind.direct;
-    zapret = analysis?.processor != null;
+    zapretId = analysis?.processor?.id;
     profileId = analysis?.exit.profileId;
   }
 
@@ -925,6 +1073,7 @@ class _PathEditorState extends State<_PathEditor> {
     });
     try {
       final policy = widget.controller.policy;
+      final node = zapretNode;
       final priority =
           widget.existing?.priority ??
           (policy.paths.isEmpty
@@ -939,10 +1088,12 @@ class _PathEditorState extends State<_PathEditor> {
           for (var i = 0; i < values.length; i++)
             Condition(kinds[i], values[i].text.trim()),
         ],
-        exit: exit,
+        exit: node?.exit ?? exit,
         priority: priority,
-        profileId: exit == ExitKind.vless ? profileId : null,
-        zapret: zapret && exit == ExitKind.direct,
+        profileId: node == null
+            ? (exit == ExitKind.vless ? profileId : null)
+            : node.profileId,
+        zapretNode: node,
         existingId: widget.existing?.id,
       );
       if (widget.existing != null) {
@@ -1099,28 +1250,52 @@ class _PathEditorState extends State<_PathEditor> {
               label: const Text('Add condition'),
             ),
           const SizedBox(height: 8),
-          DropdownButtonFormField<ExitKind>(
-            initialValue: exit,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Exit'),
-            items: const [
-              DropdownMenuItem(value: ExitKind.direct, child: Text('Direct')),
-              DropdownMenuItem(value: ExitKind.block, child: Text('Block')),
-              DropdownMenuItem(
-                value: ExitKind.vless,
-                child: Text('VLESS proxy'),
-              ),
-            ],
-            onChanged: (value) => setState(() {
-              exit = value!;
-              saveError = null;
-              if (exit == ExitKind.vless) {
-                profileId = widget.controller.profiles.lastOrNull?.id;
-              }
-              if (exit != ExitKind.direct) zapret = false;
-            }),
-          ),
-          if (exit == ExitKind.vless)
+          if (widget.controller.zapretInstalled != null &&
+              widget.controller.policy.availableZapretNodes.isNotEmpty) ...[
+            DropdownButtonFormField<String>(
+              initialValue: zapretId ?? '',
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Zapret node'),
+              items: [
+                const DropdownMenuItem(
+                  value: '',
+                  child: Text('No Zapret node'),
+                ),
+                for (final node
+                    in widget.controller.policy.availableZapretNodes)
+                  DropdownMenuItem(value: node.id, child: Text(node.name)),
+              ],
+              onChanged: (value) => setState(() {
+                zapretId = value == '' ? null : value;
+                saveError = null;
+              }),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (zapretNode case final node?)
+            Text('Exit follows ${node.name}.')
+          else
+            DropdownButtonFormField<ExitKind>(
+              initialValue: exit,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Exit'),
+              items: const [
+                DropdownMenuItem(value: ExitKind.direct, child: Text('Direct')),
+                DropdownMenuItem(value: ExitKind.block, child: Text('Block')),
+                DropdownMenuItem(
+                  value: ExitKind.vless,
+                  child: Text('VLESS proxy'),
+                ),
+              ],
+              onChanged: (value) => setState(() {
+                exit = value!;
+                saveError = null;
+                if (exit == ExitKind.vless) {
+                  profileId = widget.controller.profiles.lastOrNull?.id;
+                }
+              }),
+            ),
+          if (zapretNode == null && exit == ExitKind.vless)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: DropdownButtonFormField<String>(
@@ -1144,18 +1319,6 @@ class _PathEditorState extends State<_PathEditor> {
                       : null,
                 ),
               ),
-            ),
-          if (exit == ExitKind.direct)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Process through Zapret'),
-              value: zapret,
-              onChanged: (value) => setState(() => zapret = value),
-            ),
-          if (zapret)
-            const Text(
-              'Zapret requires one domain suffix or service group condition.',
-              style: TextStyle(color: _muted, fontSize: 12),
             ),
           const SizedBox(height: 10),
           if (saveError case final message?)

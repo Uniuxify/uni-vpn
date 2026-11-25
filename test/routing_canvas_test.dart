@@ -45,7 +45,9 @@ void main() {
         );
         await tester.tap(find.byTooltip('Fit graph'));
         await tester.pumpAndSettle();
-        final start = tester.getCenter(find.byTooltip('Reconnect Example'));
+        final start = tester.getCenter(
+          find.byTooltip(zapret ? 'Reconnect Zapret' : 'Reconnect Example'),
+        );
         final end = tester.getCenter(find.byTooltip('Connect to Block'));
         final gesture = await tester.startGesture(start);
         await gesture.moveTo(start + const Offset(25, 0));
@@ -54,17 +56,11 @@ void main() {
         await tester.pump();
         await gesture.up();
         await tester.pumpAndSettle();
-        expect(attempts, 1);
+        expect(attempts, zapret ? 0 : 1);
         expect(
           analyzePath(policy.paths.single).exit.exit,
           zapret ? ExitKind.direct : ExitKind.block,
         );
-        if (zapret) {
-          expect(
-            find.textContaining('Zapret requires a direct exit'),
-            findsOneWidget,
-          );
-        }
         expect(tester.takeException(), isNull);
       },
     );
