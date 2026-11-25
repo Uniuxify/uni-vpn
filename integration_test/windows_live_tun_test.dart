@@ -254,6 +254,14 @@ void main() {
               zapret: true,
               priority: 8,
             ),
+            createPath(
+              name: 'Direct for YouTube short links',
+              conditions: const [
+                Condition(ConditionKind.domainSuffix, 'youtu.be'),
+              ],
+              exit: ExitKind.direct,
+              priority: 9,
+            ),
           ],
           createPath(
             name: 'Direct HTTPS fixture',
@@ -274,8 +282,11 @@ void main() {
           if (withZapret)
             createPath(
               name: 'YouTube HTTPS strategy check',
-              conditions: const [
-                Condition(ConditionKind.domainSuffix, 'youtube.com'),
+              conditions: [
+                if (appOrder)
+                  const Condition(ConditionKind.serviceGroup, 'youtube')
+                else
+                  const Condition(ConditionKind.domainSuffix, 'youtube.com'),
               ],
               exit: ExitKind.direct,
               zapret: true,
@@ -440,9 +451,15 @@ void main() {
             final captureHosts = await File(
               '${temp.path}/zapret/selected-hosts.txt',
             ).readAsLines();
-            expect(captureHosts, containsAll([_directHost, 'youtube.com']));
+            expect(
+              captureHosts,
+              containsAll([_directHost, 'youtube.com', 'googlevideo.com']),
+            );
             expect(captureHosts, isNot(contains(_plainDirectHost)));
-            debugPrint('Zapret capture excluded the shadowed path.');
+            expect(captureHosts, isNot(contains('youtu.be')));
+            debugPrint(
+              'Zapret capture excluded the shadowed path and group suffix.',
+            );
           } else {
             final profile = await _loadProfile(fixture);
             policy = policyFor(profile);

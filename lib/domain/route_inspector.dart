@@ -129,9 +129,7 @@ Map<String, RoutePath> shadowedPaths(RoutingPolicy policy) {
     final later = analyzePath(ordered[index]).selector.conditions;
     for (final earlier in ordered.take(index)) {
       final conditions = analyzePath(earlier).selector.conditions;
-      if (conditions.every(
-        (broad) => later.any((narrow) => _covers(broad, narrow)),
-      )) {
+      if (selectorCovers(conditions, later)) {
         result[ordered[index].id] = earlier;
         break;
       }
@@ -139,6 +137,11 @@ Map<String, RoutePath> shadowedPaths(RoutingPolicy policy) {
   }
   return result;
 }
+
+bool selectorCovers(List<Condition> broad, List<Condition> narrow) =>
+    broad.every(
+      (condition) => narrow.any((candidate) => _covers(condition, candidate)),
+    );
 
 bool _covers(Condition broad, Condition narrow) {
   final a = broad.value.toLowerCase();

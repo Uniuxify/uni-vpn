@@ -206,6 +206,41 @@ start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
     );
   });
 
+  test('Zapret drops only service suffixes covered by earlier paths', () {
+    final direct = createPath(
+      name: 'Direct Discord web',
+      conditions: const [Condition(ConditionKind.domainSuffix, 'discord.com')],
+      exit: ExitKind.direct,
+      priority: 5,
+    );
+    final conditional = createPath(
+      name: 'Block Discord media on one subnet',
+      conditions: const [
+        Condition(ConditionKind.domainSuffix, 'discord.media'),
+        Condition(ConditionKind.cidr, '192.0.2.0/24'),
+      ],
+      exit: ExitKind.block,
+      priority: 10,
+    );
+    final zapret = createPath(
+      name: 'Zapret for Discord group',
+      conditions: const [Condition(ConditionKind.serviceGroup, 'discord')],
+      exit: ExitKind.direct,
+      zapret: true,
+      priority: 20,
+    );
+    final plan = ZapretPlan.fromPolicy(
+      RoutingPolicy(paths: [zapret, conditional, direct]),
+    );
+    expect(plan!.domains, [
+      'discord.gg',
+      'discord.media',
+      'discordapp.com',
+      'discordapp.net',
+      'discordcdn.com',
+    ]);
+  });
+
   test('Zapret plan rejects selectors that cannot be isolated', () {
     final exact = createPath(
       name: 'Exact',

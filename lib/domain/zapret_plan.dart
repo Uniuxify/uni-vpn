@@ -7,12 +7,18 @@ class ZapretPlan {
   final List<String> domains;
 
   static ZapretPlan? fromPolicy(RoutingPolicy policy) {
-    late final shadowed = shadowedPaths(policy);
+    validatePolicy(policy);
+    final ordered = policy.paths.where((path) => path.enabled).toList()
+      ..sort((a, b) => a.priority.compareTo(b.priority));
+    final earlier = <List<Condition>>[];
     final domains = <String>{};
-    for (final path in policy.paths.where((path) => path.enabled)) {
+    for (final path in ordered) {
       final analysis = analyzePath(path);
-      if (analysis.processor == null) continue;
       final conditions = analysis.selector.conditions;
+      if (analysis.processor == null) {
+        earlier.add(conditions);
+        continue;
+      }
       if (conditions.length != 1 ||
           (conditions.single.kind != ConditionKind.domainSuffix &&
               conditions.single.kind != ConditionKind.serviceGroup)) {
@@ -20,13 +26,17 @@ class ZapretPlan {
           'Zapret path ${path.name} needs one domain suffix or service group selector. Other selectors cannot be isolated by this WinDivert strategy.',
         );
       }
-      if (shadowed.containsKey(path.id)) continue;
       final selector = conditions.single;
-      if (selector.kind == ConditionKind.serviceGroup) {
-        domains.addAll(serviceGroupById(selector.value)!.domainSuffixes);
-      } else {
-        domains.add(selector.value.toLowerCase());
+      final suffixes = selector.kind == ConditionKind.serviceGroup
+          ? serviceGroupById(selector.value)!.domainSuffixes
+          : [selector.value.toLowerCase()];
+      for (final suffix in suffixes) {
+        final member = [Condition(ConditionKind.domainSuffix, suffix)];
+        if (!earlier.any((conditions) => selectorCovers(conditions, member))) {
+          domains.add(suffix);
+        }
       }
+      earlier.add(conditions);
     }
     if (domains.isEmpty) return null;
     return ZapretPlan(domains.toList()..sort());
