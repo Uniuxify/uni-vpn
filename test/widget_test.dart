@@ -1,6 +1,8 @@
 import 'dart:ui' show AppExitResponse;
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+
 import 'package:uni_vpn_client/application/geodata_loader.dart';
 import 'package:uni_vpn_client/domain/geodata.dart';
 
@@ -90,6 +92,81 @@ class _StrategyTesterStub extends ZapretStrategyTester {
 }
 
 void main() {
+  testWidgets('essential controls fit a short scaled Windows viewport', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1.5;
+    tester.view.physicalSize = const Size(552, 675);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    final power = find.byKey(const Key('connectionButton'));
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(power);
+    await tester.pumpAndSettle();
+    await tester.tap(power);
+    await tester.pumpAndSettle();
+    expect(find.text('Connected'), findsOneWidget);
+    await tester.tap(power);
+    await tester.pumpAndSettle();
+    expect(find.text('Disconnected'), findsOneWidget);
+
+    final graph = find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text('Graph'),
+    );
+    await tester.tap(graph);
+    await tester.pumpAndSettle();
+    Future<void> scrollTo(Finder target) async {
+      final list = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(target, 180, scrollable: list);
+      await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(tester.element(target), alignment: .4);
+      await tester.pumpAndSettle();
+    }
+
+    final addPath = find.text('Add path');
+    await scrollTo(addPath);
+    await tester.tap(addPath);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Path name'), findsOneWidget);
+    final save = find.text('Save path');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    expect(save.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    final settings = find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text('Settings'),
+    );
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
+    final subscription = find.widgetWithText(
+      TextField,
+      'HTTPS subscription URL',
+    );
+    await scrollTo(subscription);
+    expect(subscription.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'Diagnostics resolve a loaded geosite category and invalidate stale results',
     (tester) async {

@@ -162,14 +162,13 @@ class _Header extends StatelessWidget {
       children: [
         Icon(Icons.shield_outlined, color: _amber),
         SizedBox(width: 9),
-        Text(
-          'Uni VPN',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-        ),
-        Spacer(),
-        Text(
-          'WINDOWS',
-          style: TextStyle(fontSize: 10, color: _muted, letterSpacing: 1),
+        Expanded(
+          child: Text(
+            'Uni VPN',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          ),
         ),
       ],
     ),
@@ -200,27 +199,12 @@ class _HomeScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 25, 20, 18),
             child: Column(
               children: [
-                const Text(
-                  'PRIVATE NETWORK CONTROL',
-                  style: TextStyle(
-                    color: _amber,
-                    fontSize: 11,
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 7),
                 Text(
                   label,
                   style: const TextStyle(
                     fontSize: 31,
                     fontWeight: FontWeight.bold,
                   ),
-                ),
-                const SizedBox(height: 5),
-                const Text(
-                  'Your routing policy, controlled in one place.',
-                  style: TextStyle(color: _muted, fontSize: 13),
                 ),
                 if (controller.error.isNotEmpty)
                   Padding(
@@ -272,35 +256,44 @@ class _HomeScreen extends StatelessWidget {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              if (controller.busy)
-                                const SizedBox(
-                                  width: 96,
-                                  height: 96,
-                                  child: Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                                )
-                              else
-                                Image.asset(
-                                  connected
-                                      ? 'assets/images/connect-on.png'
-                                      : 'assets/images/connect-off.png',
-                                  width: 130,
-                                  height: 130,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, _, _) => const Icon(
-                                    Icons.power_settings_new,
-                                    size: 90,
-                                    color: _amber,
-                                  ),
-                                ),
+                              Flexible(
+                                child: controller.busy
+                                    ? const SizedBox(
+                                        width: 96,
+                                        height: 96,
+                                        child: Center(
+                                          child: CircularProgressIndicator(),
+                                        ),
+                                      )
+                                    : Image.asset(
+                                        connected
+                                            ? 'assets/images/connect-on.png'
+                                            : 'assets/images/connect-off.png',
+                                        width: 130,
+                                        height: 130,
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (_, _, _) => const Icon(
+                                          Icons.power_settings_new,
+                                          size: 90,
+                                          color: _amber,
+                                        ),
+                                      ),
+                              ),
                               const SizedBox(height: 4),
-                              Text(
-                                connected ? 'Disconnect' : 'Connect',
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                  color: _amber,
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    connected ? 'Disconnect' : 'Connect',
+                                    style: const TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.bold,
+                                      color: _amber,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -629,14 +622,16 @@ class _GraphScreen extends StatelessWidget {
           onExpand: () => _expand(context),
         ),
         const SizedBox(height: 14),
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 8,
+          runSpacing: 4,
           children: [
             FilledButton.icon(
               onPressed: () => _edit(context),
               icon: const Icon(Icons.add),
               label: const Text('Add path'),
             ),
-            const Spacer(),
             TextButton(
               onPressed: () => _editDefault(context),
               child: Text('Default: ${controller.policy.defaultExit.name}'),
@@ -913,6 +908,7 @@ class _PathEditorState extends State<_PathEditor> {
           const SizedBox(height: 8),
           DropdownButtonFormField<ExitKind>(
             initialValue: exit,
+            isExpanded: true,
             decoration: const InputDecoration(labelText: 'Exit'),
             items: const [
               DropdownMenuItem(value: ExitKind.direct, child: Text('Direct')),
@@ -932,6 +928,7 @@ class _PathEditorState extends State<_PathEditor> {
               padding: const EdgeInsets.only(top: 12),
               child: DropdownButtonFormField<String>(
                 initialValue: profileId,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Proxy profile'),
                 items: [
                   for (final profile in widget.controller.profiles)
