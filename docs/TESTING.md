@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+Native process lifetime tests run from Visual Studio Developer PowerShell: `cmake -S windows/tests -B build/native-tests -G "Visual Studio 17 2022" -A x64`, `cmake --build build/native-tests --config Release`, then `ctest --test-dir build/native-tests -C Release --output-on-failure`. Both normal-exit and forced-parent-termination tests passed on 2026-11-25. Setting the job limit to zero made both fail with `child_exited=0` and `control_alive=1`; restore and rerun passed. They create and terminate only their own sleeping child processes without network changes. Live runner/Xray/Zapret crash recovery still needs verification.
+
 Rule-shadow diagnostics prove containment by a single earlier enabled path. Tests cover priority, disabled paths, suffix boundaries, IPv4 CIDRs, service groups, and AND requirements; the widget test checks the named warning without modifying saved policy. Temporarily returning no shadow results made both the containment test and visible-warning test fail. Changing every-condition containment to any-condition containment made the AND test fail. Sources were restored. This conservative check does not detect every partial overlap, collective coverage by several rules, or unknown geodata membership.
 
 The Windows packaging contract creates a synthetic runner with extra unrelated files, packages and extracts it, verifies required binaries/notices and native-asset metadata, independently recomputes file and archive hashes, checks exclusion of unrelated files, and confirms overwrite refusal. Omitting the DLL-copy step made its required-file assertion fail; the script was restored before the full suite. This does not replace launching the real packaged app on a clean Windows machine.

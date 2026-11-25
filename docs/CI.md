@@ -1,5 +1,7 @@
 # Windows continuous integration
 
+Native lifecycle tests also compile through CMake and run with CTest. They verify ordinary child cleanup and isolation on normal and forced parent exit without starting network components.
+
 `.github/workflows/windows.yml` runs on pushes, pull requests, and manual dispatch. It uses Windows Server 2022 with the hosted Visual Studio toolchain. This is a build/test environment, not a statement of supported end-user Windows versions.
 
 The workflow fetches Flutter revision `ae9b586f34a8443573f82ef57c3bf914a908cbf7` (the locally verified Flutter 3.50.1 / Dart 3.14.0 toolchain), enforces `pubspec.lock`, installs the SHA-256-pinned Xray archive, analyzes, tests, builds the runner, and creates a development package. Bootstrap needs GitHub and Dart package network access. Tests do not need a private subscription, VPS, system TUN, or Zapret driver.

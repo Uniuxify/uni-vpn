@@ -50,6 +50,15 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+      - name: Configure native lifecycle tests
+        run: cmake -S windows/tests -B build/native-tests -G "Visual Studio 17 2022" -A x64
+
+      - name: Build native lifecycle tests
+        run: cmake --build build/native-tests --config Release
+
+      - name: Run native lifecycle tests
+        run: ctest --test-dir build/native-tests -C Release --output-on-failure
+
       - name: Run deterministic and local integration tests
         run: flutter test
 
