@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The native `instance_lock` CTest starts a holder process with an exclusive file handle, verifies a competing process receives a sharing violation, forcibly terminates the holder, and verifies successful reacquisition. Allowing shared access made it fail with `concurrent=0` instead of the expected rejection. Source was restored before rerunning all native tests. Same-user elevation transitions and two actual runner instances remain manual checks.
+
 Policy-operation concurrency tests hold rule-data validation on a controlled future, verify other edits are rejected and Connect cannot start, then release it and inspect the saved result. Another test rejects writes during startup and verifies the lock releases after validation failure. Disabling lock acquisition or retaining it after failure made busy-state assertions fail. Code was restored before the full suite. This guards application-controller policy operations; it is not an inter-process filesystem lock.
 
 Previous-policy tests persist two routing revisions, move nodes, reload from disk, and restore/swap revisions. UI tests cover cancellation and confirmed restoration; controller tests reject absent history, unavailable profiles, and active connections. Updating history on every layout write broke the saved-history assertion; saving the current policy instead of the previous one broke restoration assertions and dependency-rejection expectations. Sources were restored. A failed final replacement may leave a backup equal to the current revision; history is not a multi-file power-loss transaction.

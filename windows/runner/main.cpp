@@ -5,6 +5,7 @@
 #include "flutter_window.h"
 #include "utils.h"
 #include "process_lifetime.h"
+#include "instance_lock.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
@@ -24,6 +25,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  // Keep this non-inheritable handle open until process exit.
+  if (LockApplicationInstance() == INVALID_HANDLE_VALUE) {
+    const bool running = GetLastError() == ERROR_SHARING_VIOLATION;
+    MessageBoxW(nullptr,
+                running ? L"Uni VPN is already running for this Windows user. "
+                          L"Close the existing instance before starting another."
+                        : L"Could not lock application state. Check access to "
+                          L"the application support directory.",
+                L"Uni VPN", MB_OK | MB_ICONINFORMATION);
+    ::CoUninitialize();
+    return running ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
 
   flutter::DartProject project(L"data");
 
