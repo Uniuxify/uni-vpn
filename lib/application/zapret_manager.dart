@@ -9,7 +9,7 @@ import '../domain/zapret_plan.dart';
 abstract interface class ZapretManager {
   Stream<String> get unexpectedExits;
   Future<ZapretRelease> checkLatest();
-  Future<String?> installedVersion();
+  Future<List<String>> installedVersions();
   Future<void> install(ZapretRelease release);
   Future<List<String>> strategies(String version);
   Future<void> start(
@@ -27,6 +27,7 @@ class MemoryZapretManager implements ZapretManager {
   Stream<String> get unexpectedExits => exitEvents.stream;
   ZapretRelease? latest;
   String? installed;
+  final _archivedVersions = <String>[];
   List<String> availableStrategies = [];
   ZapretPlan? lastPlan;
   bool? lastBoundToPhysicalInterface;
@@ -43,9 +44,16 @@ class MemoryZapretManager implements ZapretManager {
             'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       );
   @override
-  Future<String?> installedVersion() async => installed;
+  Future<List<String>> installedVersions() async => [
+    ?installed,
+    ..._archivedVersions,
+  ];
   @override
   Future<void> install(ZapretRelease release) async {
+    if (installed case final previous? when previous != release.version) {
+      _archivedVersions.insert(0, previous);
+    }
+    _archivedVersions.remove(release.version);
     installed = release.version;
   }
 

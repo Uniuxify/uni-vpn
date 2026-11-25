@@ -1340,6 +1340,14 @@ class _SettingsScreenState extends State<_SettingsScreen> {
     }
   }
 
+  Future<void> selectZapretVersion(String version) async {
+    try {
+      await widget.controller.selectZapretVersion(version);
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
   Future<void> testZapretStrategies() async {
     try {
       await widget.controller.testZapretStrategies();
@@ -1486,6 +1494,28 @@ class _SettingsScreenState extends State<_SettingsScreen> {
                   'Latest official release: ${widget.controller.zapretLatest!.version}',
                 ),
               ),
+            if (widget.controller.zapretVersions.length > 1) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: ValueKey(
+                  'zapret-version:${widget.controller.zapretInstalled}',
+                ),
+                initialValue: widget.controller.zapretInstalled,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Zapret version'),
+                items: [
+                  for (final version in widget.controller.zapretVersions)
+                    DropdownMenuItem(value: version, child: Text(version)),
+                ],
+                onChanged:
+                    widget.controller.busy ||
+                        widget.controller.status == ConnectionStatus.connected
+                    ? null
+                    : (version) {
+                        if (version != null) selectZapretVersion(version);
+                      },
+              ),
+            ],
             if (widget.controller.zapretStrategies.isNotEmpty) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(

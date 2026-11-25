@@ -906,6 +906,24 @@ void main() {
     await tester.tap(find.text('Install verified release'));
     await tester.pumpAndSettle();
     expect(find.text('Installed: 1.10.4 · 1 strategies'), findsOneWidget);
+    controller.zapretLatest = const ZapretRelease(
+      version: '1.11.0',
+      sha256:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    await controller.installZapret();
+    await tester.pumpAndSettle();
+    final versions = find.widgetWithText(
+      DropdownButtonFormField<String>,
+      'Zapret version',
+    );
+    await tester.ensureVisible(versions);
+    await tester.tap(versions);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1.10.4').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Installed: 1.10.4 · 1 strategies'), findsOneWidget);
+    expect(await controller.repository.loadZapretVersion(), '1.10.4');
   });
 
   testWidgets('main screen, graph editor, and saved path share one policy', (

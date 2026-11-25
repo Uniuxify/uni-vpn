@@ -10,7 +10,7 @@ class WebZapretManager implements ZapretManager {
   Future<ZapretRelease> checkLatest() async =>
       throw StateError('Zapret is available on Windows only.');
   @override
-  Future<String?> installedVersion() async => null;
+  Future<List<String>> installedVersions() async => [];
   @override
   Future<void> install(ZapretRelease release) async =>
       throw StateError('Zapret is available on Windows only.');

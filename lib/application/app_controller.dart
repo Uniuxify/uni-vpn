@@ -102,6 +102,7 @@ class AppController extends ChangeNotifier {
   String? subscriptionUrl;
   ZapretRelease? zapretLatest;
   String? zapretInstalled;
+  List<String> zapretVersions = [];
   List<String> zapretStrategies = [];
   String? selectedZapretStrategy;
   bool zapretBusy = false;
@@ -160,7 +161,11 @@ class AppController extends ChangeNotifier {
     profiles = await repository.loadProfiles();
     subscriptionUrl = await repository.loadSubscriptionUrl();
     xrayInstalled = await xrayInstaller.isInstalled();
-    zapretInstalled = await zapretManager.installedVersion();
+    zapretVersions = await zapretManager.installedVersions();
+    final savedVersion = await repository.loadZapretVersion();
+    zapretInstalled = zapretVersions.contains(savedVersion)
+        ? savedVersion
+        : zapretVersions.firstOrNull;
     if (zapretInstalled != null) {
       zapretStrategies = await zapretManager.strategies(zapretInstalled!);
     }
@@ -222,6 +227,9 @@ class AppController extends ChangeNotifier {
       if (strategies.isEmpty) {
         throw StateError('Zapret installation was not found after download.');
       }
+      final versions = await zapretManager.installedVersions();
+      await repository.saveZapretVersion(release.version);
+      zapretVersions = versions;
       zapretInstalled = release.version;
       zapretStrategies = strategies;
       selectedZapretStrategy = preferred == null
@@ -236,16 +244,49 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> selectZapretStrategy(String strategy) async {
-    if (status == ConnectionStatus.connected || busy) {
-      throw StateError('Disconnect before changing Zapret strategy.');
+  Future<void> selectZapretVersion(String version) async {
+    if (busy || zapretBusy || status == ConnectionStatus.connected) {
+      throw StateError('Disconnect before changing Zapret version.');
     }
-    if (!zapretStrategies.contains(strategy)) {
-      throw const FormatException('Select an installed Zapret strategy.');
+    if (!zapretVersions.contains(version)) {
+      throw const FormatException(
+        'Select a verified installed Zapret version.',
+      );
     }
-    await repository.saveZapretStrategy(strategy);
-    selectedZapretStrategy = strategy;
+    busy = true;
     notifyListeners();
+    try {
+      final strategies = await zapretManager.strategies(version);
+      if (strategies.isEmpty) {
+        throw StateError(
+          'This Zapret version is incomplete. Install it again.',
+        );
+      }
+      final preferred =
+          selectedZapretStrategy ?? await repository.loadZapretStrategy();
+      await repository.saveZapretVersion(version);
+      zapretInstalled = version;
+      zapretStrategies = strategies;
+      selectedZapretStrategy = strategies.contains(preferred)
+          ? preferred
+          : null;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> selectZapretStrategy(String strategy) async {
+    await _changeSavedState(() async {
+      if (status == ConnectionStatus.connected) {
+        throw StateError('Disconnect before changing Zapret strategy.');
+      }
+      if (!zapretStrategies.contains(strategy)) {
+        throw const FormatException('Select an installed Zapret strategy.');
+      }
+      await repository.saveZapretStrategy(strategy);
+      selectedZapretStrategy = strategy;
+    });
   }
 
   Future<void> testZapretStrategies() async {

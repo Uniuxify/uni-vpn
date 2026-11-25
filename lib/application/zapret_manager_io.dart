@@ -78,9 +78,9 @@ class WindowsZapretManager implements ZapretManager {
   }
 
   @override
-  Future<String?> installedVersion() async {
+  Future<List<String>> installedVersions() async {
     final root = await _root;
-    if (!await root.exists()) return null;
+    if (!await root.exists()) return [];
     final names = <String>[];
     await for (final entry in root.list(followLinks: false)) {
       if (entry is! Directory) continue;
@@ -90,7 +90,6 @@ class WindowsZapretManager implements ZapretManager {
       if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) continue;
       names.add(version);
     }
-    if (names.isEmpty) return null;
     names.sort((a, b) {
       final left = a.split('.').map(BigInt.parse).toList();
       final right = b.split('.').map(BigInt.parse).toList();
@@ -99,10 +98,10 @@ class WindowsZapretManager implements ZapretManager {
       }
       return 0;
     });
-    for (final version in names.reversed) {
-      if ((await strategies(version)).isNotEmpty) return version;
-    }
-    return null;
+    return [
+      for (final version in names.reversed)
+        if ((await strategies(version)).isNotEmpty) version,
+    ];
   }
 
   @override

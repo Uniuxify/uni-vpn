@@ -8,6 +8,8 @@ Extract the entire archive into a writable directory. Keep the executable, DLL f
 
 In Settings, install the verified Xray core, then import your VLESS + REALITY link or HTTPS subscription. Choose the desired default exit in Graph and configure specific paths. Disconnect another VPN before testing system TUN. Use the central Connect control to activate the policy; Disconnect stops app-managed components. On cleanup failure, use Retry cleanup and record the error.
 
+When multiple verified Zapret releases are installed, use **Settings → Zapret version** while disconnected to return to an earlier release. Choose a strategy if the selected version does not contain the saved name. The active version is restored when the application restarts.
+
 Profiles and subscription credentials are stored with Windows secure storage. Policy and downloaded components use the application support directory. Deleting the extracted application does not delete this saved state.
 
 ## Components and notices

@@ -79,6 +79,10 @@ class _PendingZapretUpdate extends MemoryZapretManager {
   final finish = Completer<void>();
 
   @override
+  Future<List<String>> strategies(String version) async =>
+      version == '1.10.4' ? ['general.bat'] : super.strategies(version);
+
+  @override
   Future<void> install(ZapretRelease release) async {
     started.complete();
     await finish.future;
@@ -735,6 +739,15 @@ void main() {
     await restarted.connect();
     expect(restarted.status, ConnectionStatus.error);
     expect(backend.connectCount, 0);
+    await restarted.selectZapretVersion('1.10.4');
+    expect(await controller.repository.loadZapretVersion(), '1.10.4');
+    await restarted.initialize();
+    expect(restarted.zapretInstalled, '1.10.4');
+    await restarted.connect();
+    expect(restarted.status, ConnectionStatus.connected);
+    expect(manager.activeStrategy, 'general.bat');
+    await restarted.disconnect();
+    await restarted.selectZapretVersion('1.11.0');
     await restarted.selectZapretStrategy('general (New).bat');
     await restarted.connect();
     expect(restarted.status, ConnectionStatus.connected);
