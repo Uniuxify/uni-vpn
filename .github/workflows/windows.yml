@@ -1,0 +1,60 @@
+name: Windows checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      FLUTTER_REVISION: ae9b586f34a8443573f82ef57c3bf914a908cbf7
+      UNI_VPN_LIVE_TEST: '0'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Flutter SDK
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git init $sdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $sdk remote add origin https://github.com/flutter/flutter.git
+          git -C $sdk fetch --depth 1 origin $env:FLUTTER_REVISION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $sdk checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((git -C $sdk rev-parse HEAD).Trim() -ne $env:FLUTTER_REVISION) { throw 'Flutter revision mismatch.' }
+          (Join-Path $sdk 'bin') | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Install verified Xray for local contract tests
+        run: ./scripts/install-xray.ps1
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Run deterministic and local integration tests
+        run: flutter test
+
+      - name: Build Windows release runner
+        run: flutter build windows --release
+
+      - name: Package development preview
+        run: ./scripts/package-windows.ps1

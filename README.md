@@ -23,6 +23,8 @@ Settings can add or edit VLESS + REALITY fields without a link and delete profil
 
 ## Verification
 
+The [Windows CI workflow](docs/CI.md) uses a pinned Flutter revision and runs analysis, tests, native build, and preview packaging. Its first hosted execution is still pending.
+
 After building Windows, run `powershell -NoProfile -File scripts/package-windows.ps1`. It creates a development ZIP, a SHA-256 sidecar, and a per-file manifest under ignored `artifacts/`. Existing output is not overwritten. Use `-OutputDirectory <empty directory>` for another package. See [portable preview instructions](docs/PORTABLE_WINDOWS.md). The archive is unsigned and release gates and source-license selection are still pending.
 
 Run `flutter analyze`, `flutter test`, and `flutter build windows --release`. The pinned Xray and Zapret package contract tests run if their verified local binaries are installed. The private subscription checks are opt-in: put the user-supplied URL in ignored `secrets/subscription-url.txt`, set `UNI_VPN_LIVE_TEST=1`, and run `flutter test test/live_subscription_test.dart test/live_proxy_connectivity_test.dart`. The first test checks that Xray accepts a generated configuration. The second starts a local HTTP proxy, sends an HTTPS request through the imported VLESS profile, and stops the process. It does not change system routing. If another VPN is active, the VLESS connection may traverse that VPN; these tests do not validate TUN mode or traffic routing across the whole machine.
