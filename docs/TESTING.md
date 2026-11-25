@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+Geodata decoding tests use small protobuf fixtures for domain forms, suffix boundaries, IPv4/IPv6 networks, malformed lengths/addresses, and explicitly unknown regex/reverse-match semantics. A local contract also parses the pinned real YouTube and RU datasets. Replacing positive matches with negative matches made all three tests fail; source was restored. The bounded reader follows [Xray v26.10.31's geodata schema](https://github.com/XTLS/Xray-core/blob/v26.10.31/common/geodata/geodat.proto). This reader is not yet wired into the UI inspector; current geodata inspection remains uncertain until that integration is completed.
+
 The native `instance_lock` CTest starts a holder process with an exclusive file handle, verifies a competing process receives a sharing violation, forcibly terminates the holder, and verifies successful reacquisition. Allowing shared access made it fail with `concurrent=0` instead of the expected rejection. Source was restored before rerunning all native tests. Same-user elevation transitions and two actual runner instances remain manual checks.
 
 Policy-operation concurrency tests hold rule-data validation on a controlled future, verify other edits are rejected and Connect cannot start, then release it and inspect the saved result. Another test rejects writes during startup and verifies the lock releases after validation failure. Disabling lock acquisition or retaining it after failure made busy-state assertions fail. Code was restored before the full suite. This guards application-controller policy operations; it is not an inter-process filesystem lock.
