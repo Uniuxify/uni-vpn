@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The Windows TUN readiness check distinguishes a missing or down adapter, a missing IPv4 default route, a competing route for the DNS probe, missing expected DNS servers, and invalid snapshots. It checks the actual selected route for the probe, including more-specific routes. Temporarily accepting a different adapter let an invalid snapshot pass. Removing the retry for malformed snapshots propagated a format error before the ready state. Both tests passed after restoring the code. The full suite passed with 134 tests and five optional skips. An elevated live route check remains separate.
+
 The Windows networking privilege preflight reads the native process token before starting Xray or Zapret or running a Zapret strategy test. The native smoke confirmed the standard-user result against an independent PowerShell token check. Inverting the Win32 flag made the test incorrectly allow networking and fail its expected error. Skipping the controller guard made the connection test reach Connected instead of Error. After restoring both, static analysis, 133 deterministic tests with five optional skips, and all three Windows smoke tests passed. A real elevated TUN start remains a separate check.
 
 The native graph smoke on 2026-11-25 used the real Windows policy repository in a temporary directory. Creating a route, dragging its selector, reconnecting to Block, and opening a fresh controller all passed. The dragged position survived reload, dragging preserved the compiled Xray configuration, and reconnection changed it. Temporarily omitting the disk write on node movement failed the saved-position assertion. Restoring the write made both native test cases pass. The journey does not open TUN or read saved user credentials.

@@ -17,21 +17,37 @@ class TunSnapshot {
   final String bestRouteInterface;
   final List<String> dnsServers;
 
-  bool get ready =>
-      up &&
-      hasDefaultRoute &&
-      bestRouteInterface == interfaceName &&
-      dnsServers.contains('1.1.1.1') &&
-      dnsServers.contains('8.8.8.8');
+  String? get problem {
+    if (!up) return 'The TUN adapter is missing or down.';
+    if (!hasDefaultRoute) return 'The TUN adapter has no IPv4 default route.';
+    if (bestRouteInterface.isEmpty) {
+      return 'Windows found no IPv4 route to the DNS probe.';
+    }
+    if (bestRouteInterface != interfaceName) {
+      return 'Windows selected another adapter for the IPv4 DNS probe. Disconnect any other active VPN and retry.';
+    }
+    if (!dnsServers.contains('1.1.1.1') || !dnsServers.contains('8.8.8.8')) {
+      return 'The TUN adapter is missing its expected IPv4 DNS servers.';
+    }
+    return null;
+  }
 
   factory TunSnapshot.fromJson(String text, String interfaceName) {
-    final data = jsonDecode(text) as Map<String, dynamic>;
+    final data = jsonDecode(text);
+    if (data is! Map<String, dynamic> ||
+        data['up'] is! bool ||
+        data['hasDefaultRoute'] is! bool ||
+        data['bestRouteInterface'] is! String ||
+        data['dnsServers'] is! List ||
+        (data['dnsServers'] as List).any((value) => value is! String)) {
+      throw const FormatException('Invalid TUN snapshot.');
+    }
     return TunSnapshot(
       interfaceName: interfaceName,
       up: data['up'] == true,
       hasDefaultRoute: data['hasDefaultRoute'] == true,
-      bestRouteInterface: data['bestRouteInterface'] as String? ?? '',
-      dnsServers: (data['dnsServers'] as List<dynamic>? ?? []).cast<String>(),
+      bestRouteInterface: data['bestRouteInterface'] as String,
+      dnsServers: (data['dnsServers'] as List).cast<String>(),
     );
   }
 }
@@ -53,13 +69,17 @@ class WindowsTunReadiness {
   final Future<String> Function(String interfaceName) _readSnapshot;
 
   Future<void> verify() async {
+    var lastProblem =
+        'Could not read the Windows TUN adapter, route, and DNS settings.';
     for (var attempt = 0; attempt < attempts; attempt++) {
       try {
         final snapshot = TunSnapshot.fromJson(
           await _readSnapshot(interfaceName),
           interfaceName,
         );
-        if (snapshot.ready) return;
+        final problem = snapshot.problem;
+        if (problem == null) return;
+        lastProblem = problem;
       } on FormatException {
         // A transient adapter query is retried while Xray finishes setup.
       }
@@ -67,9 +87,7 @@ class WindowsTunReadiness {
         await Future<void>.delayed(const Duration(milliseconds: 500));
       }
     }
-    throw StateError(
-      'The $interfaceName TUN route or DNS is not active. Check administrator rights and other VPN clients.',
-    );
+    throw StateError(lastProblem);
   }
 }
 
@@ -77,9 +95,13 @@ Future<String> _readWindowsSnapshot(String interfaceName) async {
   final script =
       '''
 \$ErrorActionPreference = 'Stop'
-\$adapter = Get-NetAdapter -Name '$interfaceName' -ErrorAction Stop
+\$adapter = Get-NetAdapter -ErrorAction Stop | Where-Object { \$_.Name -eq '$interfaceName' }
+if (-not \$adapter) {
+  '{"up":false,"hasDefaultRoute":false,"bestRouteInterface":"","dnsServers":[]}'
+  exit 0
+}
 \$defaultRoutes = @(Get-NetRoute -InterfaceIndex \$adapter.ifIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)
-\$bestRoutes = @(Find-NetRoute -RemoteIPAddress '1.1.1.1' -ErrorAction Stop | Where-Object { \$_.DestinationPrefix -eq '0.0.0.0/0' })
+\$bestRoutes = @(Find-NetRoute -RemoteIPAddress '1.1.1.1' -ErrorAction SilentlyContinue | Where-Object { \$_.DestinationPrefix })
 \$dns = @(Get-DnsClientServerAddress -InterfaceIndex \$adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop | ForEach-Object { \$_.ServerAddresses })
 \$bestName = if (\$bestRoutes.Count -gt 0) { [string]\$bestRoutes[0].InterfaceAlias } else { '' }
 [pscustomobject]@{
