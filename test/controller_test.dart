@@ -119,6 +119,39 @@ Future<(AppController, MemoryZapretManager)> _setup(
 }
 
 void main() {
+  test('Layout changes while connected preserve traffic and reconnection is rejected', () async {
+    final repository = MemoryRepository();
+    final backend = _Backend();
+    final controller = AppController(
+      repository: repository,
+      backend: backend,
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    final path = createPath(
+      name: 'Example',
+      conditions: [const Condition(ConditionKind.domain, 'example.com')],
+      exit: ExitKind.block,
+      priority: 0,
+    );
+    await controller.savePolicy(RoutingPolicy(paths: [path]));
+    controller.status = ConnectionStatus.connected;
+    await controller.moveCanvasNode('pc', const NodePosition(100, 200));
+    expect(repository.policy.nodePositions['pc']!.y, 200);
+    expect(repository.policy.paths.single.toJson(), path.toJson());
+    expect(controller.status, ConnectionStatus.connected);
+    expect(backend.disconnectCount, 0);
+    await expectLater(
+      controller.reconnectCanvasPath(path.id, ExitKind.direct, null),
+      throwsStateError,
+    );
+    expect(
+      analyzePath(repository.policy.paths.single).exit.exit,
+      ExitKind.block,
+    );
+  });
   test(
     'manual profile edit preserves its ID and delete protects routes',
     () async {

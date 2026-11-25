@@ -4,6 +4,71 @@ import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/ui/routing_canvas.dart';
 
 void main() {
+  for (final zapret in [false, true]) {
+    testWidgets(
+      'Dragging an exit connection ${zapret ? 'rejects an incompatible Zapret route' : 'changes the visible saved route'}',
+      (tester) async {
+        final path = createPath(
+          name: 'Example',
+          conditions: [
+            const Condition(ConditionKind.domainSuffix, 'example.com'),
+          ],
+          exit: ExitKind.direct,
+          priority: 0,
+          zapret: zapret,
+        );
+        var policy = RoutingPolicy(paths: [path]);
+        var attempts = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, update) => RoutingCanvas(
+                  policy: policy,
+                  profiles: const [],
+                  onMove: (_, _) async {},
+                  onEdit: (_) {},
+                  onReconnect: (id, exit, profile) async {
+                    attempts++;
+                    final next = reconnectPath(
+                      policy,
+                      id,
+                      exit,
+                      profileId: profile,
+                    );
+                    update(() => policy = next);
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byTooltip('Fit graph'));
+        await tester.pumpAndSettle();
+        final start = tester.getCenter(find.byTooltip('Reconnect Example'));
+        final end = tester.getCenter(find.byTooltip('Connect to Block'));
+        final gesture = await tester.startGesture(start);
+        await gesture.moveTo(start + const Offset(25, 0));
+        await tester.pump();
+        await gesture.moveTo(end);
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(attempts, 1);
+        expect(
+          analyzePath(policy.paths.single).exit.exit,
+          zapret ? ExitKind.direct : ExitKind.block,
+        );
+        if (zapret) {
+          expect(
+            find.textContaining('Zapret requires a direct exit'),
+            findsOneWidget,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   testWidgets(
     'Canvas fits all endpoints and reconnects a path through handles',
     (tester) async {
