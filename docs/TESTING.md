@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The real-file repository contract uses an isolated directory through an injected application-support-directory provider. It verifies default startup, raw JSON and reloaded policy/coordinates, validation failure, a temporary-file obstruction, successful replacement, and rejection of corrupt JSON. Truncating the destination before writing the temporary file made the preserved-content assertion fail. Source was restored before the full suite. This does not simulate power loss or prove secure-storage recovery.
+
 Native non-elevated startup on 2026-11-25 exposed `Set-Acl` requesting `SeSecurityPrivilege` when securing an existing directory. Replacing it with DACL persistence through `.NET Directory.SetAccessControl` restored startup without exposing credentials. The ACL contract now reapplies protection before independently inspecting permissions. An elevated unit process cannot reproduce the missing privilege reliably, so the original failing native launch and successful restored launch are the independent regression check.
 
 The same native inspection exposed Zoom after Fit using the 3D matrix's Z scale of one instead of the smaller 2D scale. Zoom and drag deltas now use the canvas X scale. Reinstating `getMaxScaleOnAxis()` made the added Fit-then-Zoom width-ratio assertion fail. Native full-height navigation and Fit worked; live routing remained disconnected during inspection.
@@ -117,6 +119,7 @@ Set `UNI_VPN_LIVE_TEST=1` and provide `secrets/subscription-url.txt` to fetch a 
 
 ## Gates still required for Version 1
 
+- Native verification on 2026-11-25 confirmed ordinary startup with the corrected ACL helper, full-height Graph navigation, Fit showing Direct/Block/proxy endpoints, and corrected Zoom after Fit retaining visible nodes. The test remained Disconnected and did not change saved rules or node positions. Native path editing, reconnection, keyboard accessibility, and real traffic tests remain required.
 - The Windows GitHub Actions workflow is configured but has no hosted result because no Git remote is configured. YAML parsing, PowerShell block syntax, and locked dependency resolution were checked locally on 2026-11-25. Existing local analysis/test/build results support the individual commands; hosted Visual Studio/ATL availability still needs an actual run.
 - On 2026-11-25, `scripts/package-windows.ps1` packaged the current native runner into ignored `artifacts/uni-vpn-client-0.1.0+1-windows-x64-dev.zip` with a file manifest and archive checksum. This is an unsigned preview, not a released installer. Extracted-app smoke testing, clean-machine runtime prerequisites, source licensing, signing, and final distribution checks remain required.
 - On 2026-11-25, the release executable was opened in its native 447 × 674 portrait window. Home and Graph navigation worked, and Fit brought the PC, Direct, Block, and imported proxy endpoint into view without starting a tunnel. Endpoint labels were too dim because they inherited disabled-button colors; an explicit foreground color was added. Fit still makes labels small and the initial view hides exits to the right. An expanded graph view and zoom buttons were subsequently added; native pointer/keyboard editing checks for that view remain required. This inspection did not verify route execution or modify the saved traffic policy.

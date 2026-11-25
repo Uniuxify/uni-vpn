@@ -9,19 +9,23 @@ import '../domain/profile.dart';
 import 'repository.dart';
 
 class WindowsRepository implements AppRepository {
-  WindowsRepository({FlutterSecureStorage? secureStorage})
-    : secureStorage = secureStorage ?? const FlutterSecureStorage();
+  WindowsRepository({
+    FlutterSecureStorage? secureStorage,
+    Future<Directory> Function()? supportDirectory,
+  }) : secureStorage = secureStorage ?? const FlutterSecureStorage(),
+       _supportDirectory = supportDirectory ?? getApplicationSupportDirectory;
 
   final FlutterSecureStorage secureStorage;
+  final Future<Directory> Function() _supportDirectory;
 
   Future<File> get _policyFile async {
-    final directory = await getApplicationSupportDirectory();
+    final directory = await _supportDirectory();
     await directory.create(recursive: true);
     return File('${directory.path}${Platform.pathSeparator}policy.json');
   }
 
   Future<File> get _strategyFile async {
-    final directory = await getApplicationSupportDirectory();
+    final directory = await _supportDirectory();
     await directory.create(recursive: true);
     return File(
       '${directory.path}${Platform.pathSeparator}zapret-strategy.txt',
