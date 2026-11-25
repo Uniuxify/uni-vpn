@@ -221,6 +221,9 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                           child: SizedBox.fromSize(
                             size: _nodeSize,
                             child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                disabledForegroundColor: const Color(0xFFFFBF5D),
+                              ),
                               onPressed: entry.value.path == null
                                   ? null
                                   : () => widget.onEdit(entry.value.path!),
