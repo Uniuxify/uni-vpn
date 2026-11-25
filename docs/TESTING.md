@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The Windows x64 release built from `38e98e9` on 2026-11-25. The development ZIP was extracted into a separate workspace directory. Its archive checksum, all 19 manifest file sizes and SHA-256 checksums, and the extracted file count matched. Both native Windows smoke cases also passed from the Flutter test runner: isolated credential storage and graph editing without networking. The Windows test runner is separate from the extracted release executable.
+
 On 2026-11-25, the Zapret discovery adapter was checked against temporary installed-release directories. It skipped a newer release with a malformed marker and another with a missing WinDivert driver, then chose the newer verified release once all its required files were present. Temporarily omitting the driver check chose the incomplete release and failed the expected-version assertion. The restored full suite passed with 132 tests and five optional skips. The test checks package layout and version selection without running WinDivert.
 
 On 2026-11-25, the Zapret installer regression ran the real PowerShell script with a synthetic ZIP and a local download stub. An injected failure during extraction left the prior release intact, removed staging files, and allowed a retry despite a simulated orphan staging directory. Temporarily extracting into the final directory failed with `Failed extraction published a version.` Restoring staging made the test pass. `flutter analyze` passed and `flutter test` passed with 131 tests and five optional skips. Live download and WinDivert startup remain separate checks.
@@ -174,6 +176,8 @@ The Windows ACL test creates a disposable directory under the user's AppData fol
 Manual profile tests on 2026-11-24 cover field validation, repository persistence through the controller, editing without changing a profile ID, rejecting deletion while a default or explicit route uses that ID, and creation/edit/deletion through Settings. Temporarily omitting URI-fragment decoding made the manual-field test fail on `Home VPS`; the UI test had also exposed this encoding defect before it was fixed. Disabling the route-reference guard made the controller test fail, passing a wrong name from the form made the UI creation test fail, and disabling the Delete button made the UI deletion test fail. All temporary defects were restored.
 
 ## Optional live gate
+
+On 2026-11-25, the user authorized a new live proxy check while v2rayN's TUN remained active with ChatGPT-only proxy routing. All four tests passed: private subscription, HTTPS over the app-generated VLESS + REALITY outbound, UDP DNS, and UDP STUN. A separate check verified that IPv4 HTTPS through our loopback proxy had a different public exit from the baseline request. Addresses and credentials were omitted. This verifies the independently launched VLESS outbound on the current system network. The app's own system TUN and Discord voice were not exercised in this run.
 
 Set `UNI_VPN_LIVE_TEST=1` and provide `secrets/subscription-url.txt` to fetch a real subscription and ask the pinned Xray executable to validate the resulting configuration. The URL and profile content must not appear in test output. This gate passed locally on 2026-11-22. Substituting an invalid TUN protocol made the live test fail; restoring it made the test pass again.
 
