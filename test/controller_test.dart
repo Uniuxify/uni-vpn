@@ -123,6 +123,35 @@ Future<(AppController, MemoryZapretManager)> _setup(
 }
 
 void main() {
+  test(
+    'Restore validates dependencies and refuses active or missing history',
+    () async {
+      final repository = MemoryRepository();
+      final controller = AppController(
+        repository: repository,
+        backend: _Backend(),
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      addTearDown(controller.dispose);
+      await expectLater(controller.restorePreviousPolicy(), throwsStateError);
+      repository.previousPolicy = const RoutingPolicy(
+        defaultExit: ExitKind.vless,
+        defaultProfileId: 'missing',
+      );
+      await expectLater(
+        controller.restorePreviousPolicy(),
+        throwsFormatException,
+      );
+      expect(repository.policy.defaultExit, ExitKind.direct);
+      repository.previousPolicy = const RoutingPolicy(
+        defaultExit: ExitKind.block,
+      );
+      controller.status = ConnectionStatus.connected;
+      await expectLater(controller.restorePreviousPolicy(), throwsStateError);
+      expect(repository.policy.defaultExit, ExitKind.direct);
+    },
+  );
   test('Failed cleanup is visible and Disconnect can be retried', () async {
     final backend = _Backend()..failDisconnect = true;
     final controller = AppController(

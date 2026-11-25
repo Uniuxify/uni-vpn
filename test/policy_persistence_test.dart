@@ -6,6 +6,31 @@ import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 
 void main() {
+  test('Previous policy survives layout changes and can be swapped back after restart', () async {
+    final root = await Directory.systemTemp.createTemp('uni-vpn-history-');
+    addTearDown(() => root.delete(recursive: true));
+    WindowsRepository repository() =>
+        WindowsRepository(supportDirectory: () async => root);
+    final first = const RoutingPolicy().withNodePosition(
+      'pc',
+      const NodePosition(10, 20),
+    );
+    expect(await repository().loadPreviousPolicy(), isNull);
+    await repository().savePolicy(first);
+    final second = first.withDefaultExit(ExitKind.block);
+    await repository().savePolicy(second);
+    await repository().savePolicy(
+      second.withNodePosition('pc', const NodePosition(50, 60)),
+    );
+    final previous = (await repository().loadPreviousPolicy())!;
+    expect(previous.toJson(), first.toJson());
+    await repository().savePolicy(previous);
+    expect((await repository().loadPolicy()).defaultExit, ExitKind.direct);
+    expect(
+      (await repository().loadPreviousPolicy())!.defaultExit,
+      ExitKind.block,
+    );
+  });
   test('Real policy files preserve layout and routing across restart and failed writes', () async {
     final root = await Directory.systemTemp.createTemp('uni-vpn-policy-');
     addTearDown(() => root.delete(recursive: true));

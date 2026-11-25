@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+Previous-policy tests persist two routing revisions, move nodes, reload from disk, and restore/swap revisions. UI tests cover cancellation and confirmed restoration; controller tests reject absent history, unavailable profiles, and active connections. Updating history on every layout write broke the saved-history assertion; saving the current policy instead of the previous one broke restoration assertions and dependency-rejection expectations. Sources were restored. A failed final replacement may leave a backup equal to the current revision; history is not a multi-file power-loss transaction.
+
 The real-file repository contract uses an isolated directory through an injected application-support-directory provider. It verifies default startup, raw JSON and reloaded policy/coordinates, validation failure, a temporary-file obstruction, successful replacement, and rejection of corrupt JSON. Truncating the destination before writing the temporary file made the preserved-content assertion fail. Source was restored before the full suite. This does not simulate power loss or prove secure-storage recovery.
 
 Native non-elevated startup on 2026-11-25 exposed `Set-Acl` requesting `SeSecurityPrivilege` when securing an existing directory. Replacing it with DACL persistence through `.NET Directory.SetAccessControl` restored startup without exposing credentials. The ACL contract now reapplies protection before independently inspecting permissions. An elevated unit process cannot reproduce the missing privilege reliably, so the original failing native launch and successful restored launch are the independent regression check.

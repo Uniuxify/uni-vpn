@@ -396,6 +396,17 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> restorePreviousPolicy() async {
+    if (busy || status == ConnectionStatus.connected) {
+      throw StateError('Disconnect before restoring a policy.');
+    }
+    final previous = await repository.loadPreviousPolicy();
+    if (previous == null) {
+      throw StateError('No previous saved policy is available.');
+    }
+    await savePolicy(previous);
+  }
+
   Future<void> moveCanvasNode(String id, NodePosition position) async {
     if (busy) throw StateError('Wait for the current operation to finish.');
     final next = policy.withNodePosition(id, position);

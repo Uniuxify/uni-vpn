@@ -398,6 +398,34 @@ class _GraphScreen extends StatelessWidget {
   const _GraphScreen({required this.controller});
   final AppController controller;
 
+  Future<void> _restore(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Restore previous policy?'),
+        content: const Text(
+          'Replace routing rules and layout with the previous saved policy. Profiles and credentials are unchanged. The policy will be validated before saving.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Restore'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await controller.restorePreviousPolicy();
+    } catch (error) {
+      if (context.mounted) _showError(context, error);
+    }
+  }
+
   Future<void> _expand(BuildContext context) =>
       Navigator.of(context).push<void>(
         MaterialPageRoute(
@@ -614,6 +642,13 @@ class _GraphScreen extends StatelessWidget {
         const Text(
           'Paths',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+        ),
+        TextButton(
+          onPressed:
+              controller.busy || controller.status == ConnectionStatus.connected
+              ? null
+              : () => _restore(context),
+          child: const Text('Restore previous policy'),
         ),
         for (final path in paths)
           Card(

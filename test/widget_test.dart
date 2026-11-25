@@ -62,6 +62,46 @@ class _StrategyTesterStub extends ZapretStrategyTester {
 }
 
 void main() {
+  testWidgets(
+    'Restoring a policy requires confirmation and replaces saved routing',
+    (tester) async {
+      final repository = MemoryRepository()
+        ..policy = const RoutingPolicy(defaultExit: ExitKind.block)
+        ..previousPolicy = const RoutingPolicy();
+      final controller = AppController(
+        repository: repository,
+        backend: FakeBackend(),
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Graph'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.dragFrom(
+        tester.getTopLeft(find.byType(ListView).last) + const Offset(5, 50),
+        const Offset(0, -700),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restore previous policy'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(repository.policy.defaultExit, ExitKind.block);
+      await tester.tap(find.text('Restore previous policy'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restore'));
+      await tester.pumpAndSettle();
+      expect(repository.policy.defaultExit, ExitKind.direct);
+      expect(repository.previousPolicy!.defaultExit, ExitKind.block);
+    },
+  );
   testWidgets('Graph explains a shadowed path without changing policy', (
     tester,
   ) async {

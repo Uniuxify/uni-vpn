@@ -1,4 +1,7 @@
 import 'service_groups.dart';
+
+import 'dart:convert';
+
 import 'ip_address.dart';
 
 enum ConditionKind {
@@ -14,6 +17,12 @@ enum ConditionKind {
 enum ExitKind { direct, block, vless }
 
 enum NodeKind { source, selector, processor, exit }
+
+bool sameRoutingPolicy(RoutingPolicy first, RoutingPolicy second) {
+  final a = first.toJson()..remove('nodePositions');
+  final b = second.toJson()..remove('nodePositions');
+  return jsonEncode(a) == jsonEncode(b);
+}
 
 int _nextPathId = 0;
 
