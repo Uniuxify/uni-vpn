@@ -13,44 +13,58 @@ $expectedSha256 = $Sha256.ToLowerInvariant()
 $releaseUrl = "https://github.com/Flowseal/zapret-discord-youtube/releases/download/$version/zapret-discord-youtube-$version.zip"
 $workspace = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 if (-not $DestinationRoot) { $DestinationRoot = Join-Path $workspace 'runtime/zapret' }
-$destination = Join-Path $DestinationRoot $version
-$packageRoot = Join-Path $destination "zapret-discord-youtube-$version"
+$root = [System.IO.Path]::GetFullPath($DestinationRoot)
+$destination = Join-Path $root $version
 $marker = Join-Path $destination '.verified-release'
 
-if ((Test-Path -LiteralPath $marker) -and ((Get-Content -LiteralPath $marker -Raw).Trim() -eq "$version $expectedSha256")) {
+function Test-PackageLayout([string]$Directory) {
+    $package = Join-Path $Directory "zapret-discord-youtube-$version"
+    foreach ($name in @('winws.exe', 'WinDivert.dll', 'WinDivert64.sys')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $package "bin/$name") -PathType Leaf)) { return $false }
+    }
+    return [bool](Get-ChildItem -LiteralPath $package -Filter 'general*.bat' -File | Select-Object -First 1)
+}
+
+if ((Test-Path -LiteralPath $marker -PathType Leaf) -and
+    ((Get-Content -LiteralPath $marker -Raw).Trim() -eq "$version $expectedSha256") -and
+    (Test-PackageLayout $destination)) {
     Write-Output "Verified Zapret $version is already present at $destination"
     exit 0
 }
 if (Test-Path -LiteralPath $destination) {
-    if (Get-ChildItem -LiteralPath $destination -Force | Select-Object -First 1) {
-        throw 'An existing Zapret directory has no matching verification marker. Inspect it before retrying.'
-    }
+    throw 'An existing Zapret directory is incomplete or unverified. Inspect it before retrying.'
 }
 
-New-Item -ItemType Directory -Path $destination -Force | Out-Null
-$archive = Join-Path $destination 'zapret-release.zip'
+New-Item -ItemType Directory -Path $root -Force | Out-Null
+$root = (Resolve-Path -LiteralPath $root).ProviderPath
+$destination = Join-Path $root $version
+$staging = Join-Path $root ".zapret-$version-$([guid]::NewGuid().ToString('N')).staging"
+New-Item -ItemType Directory -Path $staging | Out-Null
+$archive = Join-Path $staging 'zapret-release.zip'
 try {
     Invoke-WebRequest -Uri $releaseUrl -OutFile $archive
-    $sha256 = [System.Security.Cryptography.SHA256]::Create()
-    $stream = [System.IO.File]::OpenRead($archive)
-    try {
-        $actualSha256 = ([System.BitConverter]::ToString($sha256.ComputeHash($stream))).Replace('-', '').ToLowerInvariant()
-    }
-    finally {
-        $stream.Dispose()
-        $sha256.Dispose()
-    }
+    $actualSha256 = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actualSha256 -ne $expectedSha256) {
         throw "Zapret archive checksum mismatch. Expected $expectedSha256, got $actualSha256."
     }
-    Expand-Archive -LiteralPath $archive -DestinationPath $destination -Force
-    $strategies = @(Get-ChildItem -LiteralPath $packageRoot -Filter 'general*.bat' -File)
-    if ($strategies.Count -eq 0) {
-        throw 'The verified Zapret archive contained no strategies.'
+    Expand-Archive -LiteralPath $archive -DestinationPath $staging
+    if (-not (Test-PackageLayout $staging)) {
+        throw 'The verified Zapret archive is missing required files.'
     }
-    Set-Content -LiteralPath $marker -Value "$version $expectedSha256" -Encoding Ascii
+    Remove-Item -LiteralPath $archive
+    Set-Content -LiteralPath (Join-Path $staging '.verified-release') -Value "$version $expectedSha256" -Encoding Ascii
+    # Directory.Move fails if a concurrent installer already published this version.
+    [System.IO.Directory]::Move($staging, $destination)
     Write-Output "Installed verified Zapret $version at $destination"
 }
 finally {
-    if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
+    if (Test-Path -LiteralPath $staging) {
+        $item = Get-Item -LiteralPath $staging -Force
+        if ($item.FullName -ne $staging -or
+            $item.Parent.FullName -ne $root -or
+            ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+            throw 'The temporary Zapret directory changed unexpectedly.'
+        }
+        Remove-Item -LiteralPath $item.FullName -Recurse -Force
+    }
 }

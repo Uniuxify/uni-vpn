@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+On 2026-11-25, the Zapret installer regression ran the real PowerShell script with a synthetic ZIP and a local download stub. An injected failure during extraction left the prior release intact, removed staging files, and allowed a retry despite a simulated orphan staging directory. Temporarily extracting into the final directory failed with `Failed extraction published a version.` Restoring staging made the test pass. `flutter analyze` passed and `flutter test` passed with 131 tests and five optional skips. Live download and WinDivert startup remain separate checks.
+
 ### Installer process deadlines, 2026-11-25
 
 Eight new tests exercise both Windows adapters with their real bundled script assets and isolated support directories, plus the shared process lifecycle. Adapter fixtures inject a stalled process rather than downloading or running a real installer; they verify termination, script removal, and preservation of an existing version marker. Real local PowerShell fixtures verify simultaneous stdout/stderr draining, preservation of exit code 7, deadline termination, absence of a delayed file write, and survival of an unrelated control process. No installed component, route, driver, or private fixture is changed.
