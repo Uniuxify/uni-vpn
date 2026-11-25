@@ -9,19 +9,25 @@ import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 
+const _directHost = 'api.ipify.org';
+const _proxyHost = 'api64.ipify.org';
+const _blockedHost = 'example.com';
+
 // Use a separate process to exercise system routing without a proxy API.
-Future<String> _publicIPv4() async {
-  final response = await Process.run('curl.exe', [
-    '--disable',
-    '--ipv4',
-    '--noproxy',
-    '*',
-    '--fail',
-    '--silent',
-    '--max-time',
-    '12',
-    'https://api.ipify.org',
-  ]);
+Future<ProcessResult> _request(String host) => Process.run('curl.exe', [
+  '--disable',
+  '--ipv4',
+  '--noproxy',
+  '*',
+  '--fail',
+  '--silent',
+  '--max-time',
+  '12',
+  'https://$host/',
+]);
+
+Future<String> _publicIPv4(String host) async {
+  final response = await _request(host);
   final value = response.stdout.toString().trim();
   if (response.exitCode != 0 ||
       InternetAddress.tryParse(value)?.type != InternetAddressType.IPv4) {
@@ -79,7 +85,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['UNI_VPN_LIVE_TUN_TEST'] == '1';
   testWidgets(
-    'Windows TUN changes IPv4 egress and restores the initial route',
+    'Windows TUN enforces Direct, VLESS, and Block together and restores the original route',
     (tester) async {
       await verifyWindowsNetworkPrivileges();
       final baseRoute = await _physicalRouteIndex();
@@ -88,10 +94,35 @@ void main() {
         throw StateError('The private subscription fixture is missing.');
       }
       final profile = await _loadProfile(fixture);
-      final baseline = await _publicIPv4();
-      final policy = const RoutingPolicy().withDefaultExit(
-        ExitKind.vless,
-        profileId: profile.id,
+      final directBaseline = await _publicIPv4(_directHost);
+      final proxyBaseline = await _publicIPv4(_proxyHost);
+      expect(
+        (await _request(_blockedHost)).exitCode,
+        0,
+        reason: 'The block probe must be reachable before starting TUN.',
+      );
+      final policy = RoutingPolicy(
+        paths: [
+          createPath(
+            name: 'Direct HTTPS fixture',
+            conditions: const [Condition(ConditionKind.domain, _directHost)],
+            exit: ExitKind.direct,
+            priority: 10,
+          ),
+          createPath(
+            name: 'VLESS HTTPS fixture',
+            conditions: const [Condition(ConditionKind.domain, _proxyHost)],
+            exit: ExitKind.vless,
+            profileId: profile.id,
+            priority: 20,
+          ),
+          createPath(
+            name: 'Blocked HTTPS fixture',
+            conditions: const [Condition(ConditionKind.domain, _blockedHost)],
+            exit: ExitKind.block,
+            priority: 30,
+          ),
+        ],
       );
       final configuration = compileXrayConfig(policy, [profile]);
       final temp = await Directory.systemTemp.createTemp('uni-vpn-tun-smoke-');
@@ -105,9 +136,19 @@ void main() {
         try {
           await backend.connect(configuration);
           expect(
-            await _publicIPv4() != baseline,
+            await _publicIPv4(_directHost) == directBaseline,
             isTrue,
-            reason: 'System HTTPS must leave through the VPS IPv4 while TUN is active.',
+            reason: 'The explicit Direct path must preserve its public IPv4.',
+          );
+          expect(
+            await _publicIPv4(_proxyHost) != proxyBaseline,
+            isTrue,
+            reason: 'The explicit VLESS path must change its public IPv4.',
+          );
+          expect(
+            (await _request(_blockedHost)).exitCode,
+            anyOf(7, 28, 35, 52, 56),
+            reason: 'The Block path must prevent the HTTPS connection.',
           );
         } finally {
           await backend.disconnect();
@@ -118,9 +159,14 @@ void main() {
           );
         }
         expect(
-          await _publicIPv4() == baseline,
+          await _publicIPv4(_proxyHost) == proxyBaseline,
           isTrue,
           reason: 'Disconnect must restore the original public IPv4.',
+        );
+        expect(
+          (await _request(_blockedHost)).exitCode,
+          0,
+          reason: 'The blocked destination must be reachable after disconnect.',
         );
       } finally {
         await temp.delete(recursive: true);

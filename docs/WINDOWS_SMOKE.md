@@ -12,7 +12,7 @@ flutter test integration_test/windows_live_tun_test.dart -d windows
 Remove-Item Env:UNI_VPN_LIVE_TUN_TEST
 ```
 
-The test checks the Windows token and the selected physical IPv4 route before starting the app's Xray backend. It uses the first VLESS + REALITY profile in the fixture and temporary configuration storage. It checks that system HTTPS changes public IPv4 while connected, then disconnects and checks that both the original route and IPv4 return. It reports comparisons without printing the addresses. Browser traffic, Discord voice, IPv6, and Zapret coexistence require separate checks.
+The test checks the Windows token and the selected physical IPv4 route before starting the app's Xray backend. It uses the first VLESS + REALITY profile in the fixture and temporary configuration storage. In one connection, it verifies that the Direct path preserves the baseline public IPv4, the VLESS path changes its public IPv4, and the Block path prevents HTTPS to a destination that worked before the test. It then disconnects and verifies that the original route, public IPv4, and access to the blocked destination return. It reports comparisons without printing the addresses. Browser traffic, Discord voice, IPv6, and Zapret coexistence require separate checks.
 
 ## Before starting
 
