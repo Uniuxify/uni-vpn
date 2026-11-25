@@ -1117,8 +1117,10 @@ class _SettingsScreenState extends State<_SettingsScreen> {
   final subscription = TextEditingController();
   final inspectDomain = TextEditingController();
   final inspectIp = TextEditingController();
-  String? inspectedDomain;
-  String? inspectedIp;
+  RouteInspection? inspectedResult;
+  RoutingPolicy? inspectedPolicy;
+  String inspectionNote = '';
+  bool inspecting = false;
   @override
   void dispose() {
     link.dispose();
@@ -1128,29 +1130,34 @@ class _SettingsScreenState extends State<_SettingsScreen> {
     super.dispose();
   }
 
-  void inspect() {
+  Future<void> inspect() async {
+    if (inspecting) return;
+    setState(() => inspecting = true);
     try {
-      inspectRoute(
-        widget.controller.policy,
+      final report = await widget.controller.inspectDestination(
         domain: inspectDomain.text,
         ip: inspectIp.text,
       );
-      setState(() {
-        inspectedDomain = inspectDomain.text;
-        inspectedIp = inspectIp.text;
-      });
+      if (mounted) {
+        setState(() {
+          inspectedResult = report.result;
+          inspectedPolicy = report.policy;
+          inspectionNote = report.note;
+        });
+      }
     } catch (error) {
-      _showError(context, error);
+      if (mounted) _showError(context, error);
+    } finally {
+      if (mounted) setState(() => inspecting = false);
     }
   }
 
   Widget inspectionResult() {
-    if (inspectedDomain == null) return const SizedBox.shrink();
-    final inspection = inspectRoute(
-      widget.controller.policy,
-      domain: inspectedDomain,
-      ip: inspectedIp,
-    );
+    final inspection = inspectedResult;
+    if (inspection == null) return const SizedBox.shrink();
+    if (!identical(inspectedPolicy, widget.controller.policy)) {
+      return const Text('Policy changed. Inspect the destination again.');
+    }
     final winner = inspection.winner;
     final analysis = winner == null ? null : analyzePath(winner);
     final exit = analysis?.exit.exit ?? inspection.defaultExit;
@@ -1171,6 +1178,11 @@ class _SettingsScreenState extends State<_SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(candidate, style: const TextStyle(color: _amber)),
+          if (inspectionNote.isNotEmpty)
+            Text(
+              inspectionNote,
+              style: const TextStyle(color: _muted, fontSize: 12),
+            ),
           if (analysis != null)
             Text(
               'Conditions (AND): ${analysis.selector.conditions.map((condition) => '${_conditionLabel(condition.kind)}: ${condition.value}').join(' AND ')}',
@@ -1580,7 +1592,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
             ),
             const SizedBox(height: 10),
             OutlinedButton(
-              onPressed: inspect,
+              onPressed: inspecting ? null : inspect,
               child: const Text('Inspect route'),
             ),
             inspectionResult(),

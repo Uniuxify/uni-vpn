@@ -10,6 +10,8 @@ import '../domain/zapret_release.dart';
 import '../domain/zapret_plan.dart';
 import 'backend.dart';
 import 'repository.dart';
+import 'geodata_loader.dart';
+import '../domain/route_inspector.dart';
 import 'rule_data_validator.dart';
 import 'subscription_client.dart';
 import 'zapret_manager.dart';
@@ -34,10 +36,12 @@ class AppController extends ChangeNotifier {
     XrayInstaller? xrayInstaller,
     ZapretStrategyTester? zapretStrategyTester,
     RuleDataValidator? ruleDataValidator,
+    GeoDataLoader? geoDataLoader,
   }) : subscriptionClient = subscriptionClient ?? SubscriptionClient(),
        zapretManager = zapretManager ?? createZapretManager(),
        xrayInstaller = xrayInstaller ?? createXrayInstaller() {
     this.ruleDataValidator = ruleDataValidator ?? createRuleDataValidator();
+    this.geoDataLoader = geoDataLoader ?? createGeoDataLoader();
     _backendSubscription = backend.unexpectedExits.listen(_onBackendExit);
     _zapretSubscription = this.zapretManager.unexpectedExits.listen(
       _onZapretExit,
@@ -56,6 +60,24 @@ class AppController extends ChangeNotifier {
   final ZapretManager zapretManager;
   final XrayInstaller xrayInstaller;
   late final RuleDataValidator ruleDataValidator;
+  late final GeoDataLoader geoDataLoader;
+
+  Future<({RouteInspection result, String note, RoutingPolicy policy})>
+  inspectDestination({String? domain, String? ip}) async {
+    final current = policy;
+    final data = await geoDataLoader.load(current);
+    return (
+      result: inspectRoute(
+        current,
+        domain: domain,
+        ip: ip,
+        categoryMatch: data.match,
+      ),
+      note: data.note,
+      policy: current,
+    );
+  }
+
   late final ZapretStrategyTester zapretStrategyTester;
   late final StreamSubscription<String> _backendSubscription;
   late final StreamSubscription<String> _zapretSubscription;

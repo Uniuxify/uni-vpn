@@ -21,6 +21,7 @@ RouteInspection inspectRoute(
   RoutingPolicy policy, {
   String? domain,
   String? ip,
+  RouteMatch Function(Condition, String?, String?)? categoryMatch,
 }) {
   validatePolicy(policy);
   final normalizedHost = domain?.trim().toLowerCase().replaceFirst(
@@ -43,7 +44,7 @@ RouteInspection inspectRoute(
   for (final path in paths) {
     final conditions = analyzePath(path).selector.conditions;
     final matches = conditions.map(
-      (condition) => _matches(condition, host, address),
+      (condition) => _matches(condition, host, address, categoryMatch),
     );
     if (matches.contains(RouteMatch.no)) continue;
     if (matches.contains(RouteMatch.unknown)) {
@@ -63,7 +64,12 @@ RouteInspection inspectRoute(
   );
 }
 
-RouteMatch _matches(Condition condition, String? domain, String? ip) {
+RouteMatch _matches(
+  Condition condition,
+  String? domain,
+  String? ip, [
+  RouteMatch Function(Condition, String?, String?)? categoryMatch,
+]) {
   final value = condition.value.toLowerCase();
   switch (condition.kind) {
     case ConditionKind.domain:
@@ -96,7 +102,7 @@ RouteMatch _matches(Condition condition, String? domain, String? ip) {
       return ipInNetwork(ip, network[0], bits) ? RouteMatch.yes : RouteMatch.no;
     case ConditionKind.geosite:
     case ConditionKind.geoip:
-      return RouteMatch.unknown;
+      return categoryMatch?.call(condition, domain, ip) ?? RouteMatch.unknown;
   }
 }
 

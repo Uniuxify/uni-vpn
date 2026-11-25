@@ -1,4 +1,8 @@
 import 'dart:ui' show AppExitResponse;
+import 'dart:typed_data';
+
+import 'package:uni_vpn_client/application/geodata_loader.dart';
+import 'package:uni_vpn_client/domain/geodata.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +28,27 @@ class FakeBackend implements VpnBackend {
   @override
   Future<void> disconnect() async {
     disconnectCount++;
+  }
+}
+
+class _GeoDataStub implements GeoDataLoader {
+  @override
+  Future<GeoDataSnapshot> load(RoutingPolicy policy) async {
+    List<int> field(int n, List<int> bytes) => [
+      n * 8 + 2,
+      bytes.length,
+      ...bytes,
+    ];
+    final bytes = Uint8List.fromList(
+      field(1, [
+        ...field(1, 'TEST'.codeUnits),
+        ...field(2, [8, 2, ...field(2, 'example.com'.codeUnits)]),
+      ]),
+    );
+    return GeoDataSnapshot(
+      sites: {'test': GeoSiteCategory.read(bytes, 'test')!},
+      note: 'Test dataset loaded.',
+    );
   }
 }
 
@@ -62,6 +87,54 @@ class _StrategyTesterStub extends ZapretStrategyTester {
 }
 
 void main() {
+  testWidgets(
+    'Diagnostics resolve a loaded geosite category and invalidate stale results',
+    (tester) async {
+      final path = createPath(
+        name: 'Category route',
+        conditions: [const Condition(ConditionKind.geosite, 'test')],
+        exit: ExitKind.direct,
+        priority: 0,
+      );
+      final repository = MemoryRepository()
+        ..policy = RoutingPolicy(paths: [path]);
+      final controller = AppController(
+        repository: repository,
+        backend: FakeBackend(),
+        geoDataLoader: _GeoDataStub(),
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Settings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).last, const Offset(0, -1000));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Domain'),
+        'www.example.com',
+      );
+      await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inspect route'));
+      await tester.pumpAndSettle();
+      expect(find.text('Category route → direct · priority 0'), findsOneWidget);
+      expect(find.text('Test dataset loaded.'), findsOneWidget);
+      await controller.moveCanvasNode('pc', const NodePosition(1, 2));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Policy changed. Inspect the destination again.'),
+        findsOneWidget,
+      );
+    },
+  );
   testWidgets(
     'Restoring a policy requires confirmation and replaces saved routing',
     (tester) async {
