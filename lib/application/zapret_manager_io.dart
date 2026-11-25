@@ -79,27 +79,27 @@ class WindowsZapretManager implements ZapretManager {
     final root = await _root;
     if (!await root.exists()) return null;
     final names = <String>[];
-    await for (final entry in root.list()) {
+    await for (final entry in root.list(followLinks: false)) {
       if (entry is! Directory) continue;
       final version = entry.uri.pathSegments
           .where((segment) => segment.isNotEmpty)
           .last;
       if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) continue;
-      if (await File('${entry.path}${Platform.pathSeparator}.verified-release')
-          .exists()) {
-        names.add(version);
-      }
+      names.add(version);
     }
     if (names.isEmpty) return null;
     names.sort((a, b) {
-      final left = a.split('.').map(int.parse).toList();
-      final right = b.split('.').map(int.parse).toList();
+      final left = a.split('.').map(BigInt.parse).toList();
+      final right = b.split('.').map(BigInt.parse).toList();
       for (var i = 0; i < 3; i++) {
         if (left[i] != right[i]) return left[i].compareTo(right[i]);
       }
       return 0;
     });
-    return names.last;
+    for (final version in names.reversed) {
+      if ((await strategies(version)).isNotEmpty) return version;
+    }
+    return null;
   }
 
   @override
@@ -152,6 +152,15 @@ class WindowsZapretManager implements ZapretManager {
     if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) {
       throw const FormatException('Invalid Zapret version.');
     }
+    try {
+      return await _readInstalledStrategies(version);
+    } on FileSystemException {
+      // A damaged or inaccessible version must not hide an older usable one.
+      return [];
+    }
+  }
+
+  Future<List<String>> _readInstalledStrategies(String version) async {
     final root = await _root;
     final package = Directory(
       '${root.path}${Platform.pathSeparator}$version${Platform.pathSeparator}zapret-discord-youtube-$version',
@@ -160,13 +169,25 @@ class WindowsZapretManager implements ZapretManager {
       '${root.path}${Platform.pathSeparator}$version${Platform.pathSeparator}.verified-release',
     );
     if (!await marker.exists() ||
-        !RegExp('^${RegExp.escape(version)} [0-9a-f]{64}\$')
-            .hasMatch((await marker.readAsString()).trim())) {
+        await marker.length() > 256 ||
+        !RegExp('^${RegExp.escape(version)} [0-9a-f]{64}\$').hasMatch(
+          ascii.decode(await marker.readAsBytes(), allowInvalid: true).trim(),
+        )) {
       return [];
     }
     if (!await package.exists()) return [];
+    final bin = '${package.path}${Platform.pathSeparator}bin';
+    for (final name in ['winws.exe', 'WinDivert.dll', 'WinDivert64.sys']) {
+      if (await FileSystemEntity.type(
+            '$bin${Platform.pathSeparator}$name',
+            followLinks: false,
+          ) !=
+          FileSystemEntityType.file) {
+        return [];
+      }
+    }
     final result = <String>[];
-    await for (final entry in package.list()) {
+    await for (final entry in package.list(followLinks: false)) {
       if (entry is File &&
           RegExp(
             r'^general.*\.bat$',

@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+On 2026-11-25, the Zapret discovery adapter was checked against temporary installed-release directories. It skipped a newer release with a malformed marker and another with a missing WinDivert driver, then chose the newer verified release once all its required files were present. Temporarily omitting the driver check chose the incomplete release and failed the expected-version assertion. The restored full suite passed with 132 tests and five optional skips. The test checks package layout and version selection without running WinDivert.
+
 On 2026-11-25, the Zapret installer regression ran the real PowerShell script with a synthetic ZIP and a local download stub. An injected failure during extraction left the prior release intact, removed staging files, and allowed a retry despite a simulated orphan staging directory. Temporarily extracting into the final directory failed with `Failed extraction published a version.` Restoring staging made the test pass. `flutter analyze` passed and `flutter test` passed with 131 tests and five optional skips. Live download and WinDivert startup remain separate checks.
 
 ### Installer process deadlines, 2026-11-25
