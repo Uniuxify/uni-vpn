@@ -34,6 +34,15 @@ Set `UNI_VPN_LIVE_ZAPRET_APP_CONNECT=1` with `UNI_VPN_LIVE_ZAPRET_TEST=1` to exe
 
 Add `UNI_VPN_LIVE_ZAPRET_SETTINGS_TEST=1` to drive **Test all strategies** with the selected strategy as its only candidate. The test confirms that Settings renders the baseline and both HTTPS outcomes, stops Zapret, and preserves the physical route before continuing to Connect. The one-candidate run exercises the UI and adapter without waiting for every strategy in the installed package. Clear the variable to skip this step.
 
+To check rollback with two real releases, keep the default 1.10.4 fixture and install the [official 1.10.3 release](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/1.10.3) under a separate fixture root:
+
+```powershell
+.\scripts\install-zapret.ps1 -Version '1.10.3' -Sha256 '244314ae1c24538a0d751601da8e0c925c843371eec4456eb15f14c4fd6b7058' -DestinationRoot 'runtime/zapret-rollback'
+$env:UNI_VPN_LIVE_ZAPRET_ROLLBACK_TEST = '1'
+```
+
+Run the elevated TUN check above with both Zapret app-connect flags and `general (ALT11).bat`. The test copies both packages into temporary app storage, selects 1.10.3 in Settings, checks the persisted choice, and reloads the controller. It checks the active Winws executable's path during Connect and runs the usual mixed-routing and disconnect checks. Clear `UNI_VPN_LIVE_ZAPRET_ROLLBACK_TEST` afterward.
+
 ## Before starting
 
 1. Disconnect other VPN clients. Confirm that the effective route is your normal network adapter, not `xray_tun` or another VPN adapter:

@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart'
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
 import 'package:uni_vpn_client/application/repository.dart';
+import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/application/tun_readiness_io.dart';
 import 'package:uni_vpn_client/application/windows_privileges.dart';
@@ -36,6 +37,24 @@ const _plainDirectHost = 'example.org';
 const _zapretVersion = '1.10.4';
 const _zapretMarker =
     '1.10.4 291af673bd0238506f9548e0e94ca0abf244000f4c9a06960544fb01c5f97b34';
+const _rollbackVersion = '1.10.3';
+const _rollbackMarker =
+    '1.10.3 244314ae1c24538a0d751601da8e0c925c843371eec4456eb15f14c4fd6b7058';
+
+// Use the Windows version file without touching the user's credential store.
+class _RollbackRepository extends MemoryRepository {
+  _RollbackRepository(Directory support)
+    : _windows = WindowsRepository(supportDirectory: () async => support);
+
+  final WindowsRepository _windows;
+
+  @override
+  Future<String?> loadZapretVersion() => _windows.loadZapretVersion();
+
+  @override
+  Future<void> saveZapretVersion(String version) =>
+      _windows.saveZapretVersion(version);
+}
 
 Future<String> _ipv6ProbeRoute([InternetAddress? address]) async {
   final result = await Process.run('powershell.exe', [
@@ -109,16 +128,21 @@ Future<int> _zapretProcessCount() async {
   return count;
 }
 
-Future<void> _copyVerifiedZapretFixture(Directory support) async {
-  final source = Directory('runtime/zapret/$_zapretVersion').absolute;
+Future<void> _copyVerifiedZapretFixture(
+  Directory support, {
+  String version = _zapretVersion,
+  String fixtureRoot = 'runtime/zapret',
+  String expectedMarker = _zapretMarker,
+}) async {
+  final source = Directory('$fixtureRoot/$version').absolute;
   final marker = File('${source.path}/.verified-release');
   if (!await marker.exists() ||
-      (await marker.readAsString()).trim() != _zapretMarker) {
+      (await marker.readAsString()).trim() != expectedMarker) {
     throw StateError(
-      'Install the pinned Zapret fixture with scripts/install-zapret.ps1 first.',
+      'Install the verified Zapret fixture $version under $fixtureRoot first.',
     );
   }
-  final output = Directory('${support.path}/zapret/$_zapretVersion');
+  final output = Directory('${support.path}/zapret/$version');
   await output.create(recursive: true);
   await for (final entry in source.list(recursive: true, followLinks: false)) {
     if (entry is Link) {
@@ -131,6 +155,23 @@ Future<void> _copyVerifiedZapretFixture(Directory support) async {
     await copy.parent.create(recursive: true);
     await entry.copy(copy.path);
   }
+}
+
+Future<bool> _runsRollbackExecutable(Directory support) async {
+  final result = await Process.run('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-WindowStyle',
+    'Hidden',
+    '-Command',
+    r'Get-Process -Name winws -ErrorAction Stop | Select-Object -ExpandProperty Path',
+  ]);
+  final expected = File(
+    '${support.path}/zapret/$_rollbackVersion/'
+    'zapret-discord-youtube-$_rollbackVersion/bin/winws.exe',
+  ).uri.toFilePath(windows: true);
+  return result.exitCode == 0 &&
+      result.stdout.toString().trim().toLowerCase() == expected.toLowerCase();
 }
 
 // Use a separate process to exercise system routing without a proxy API.
@@ -306,6 +347,9 @@ void main() {
   final testSettingsStrategy =
       appOrder &&
       Platform.environment['UNI_VPN_LIVE_ZAPRET_SETTINGS_TEST'] == '1';
+  final testRollback =
+      appOrder &&
+      Platform.environment['UNI_VPN_LIVE_ZAPRET_ROLLBACK_TEST'] == '1';
   final testReferenceGraph =
       appOrder &&
       Platform.environment['UNI_VPN_LIVE_REFERENCE_GRAPH_TEST'] == '1';
@@ -475,7 +519,11 @@ void main() {
       );
       final controller = appOrder
           ? AppController(
-              repository: MemoryRepository()..zapretStrategy = strategy,
+              repository:
+                  (testRollback
+                        ? _RollbackRepository(temp)
+                        : MemoryRepository())
+                    ..zapretStrategy = strategy,
               backend: backend,
               zapretManager: zapret,
               verifyNetworkPrivileges: verifyWindowsNetworkPrivileges,
@@ -484,7 +532,16 @@ void main() {
       try {
         if (withZapret) {
           await _copyVerifiedZapretFixture(temp);
-          if (!(await zapret.strategies(_zapretVersion)).contains(strategy)) {
+          if (testRollback) {
+            await _copyVerifiedZapretFixture(
+              temp,
+              version: _rollbackVersion,
+              fixtureRoot: 'runtime/zapret-rollback',
+              expectedMarker: _rollbackMarker,
+            );
+          }
+          final version = testRollback ? _rollbackVersion : _zapretVersion;
+          if (!(await zapret.strategies(version)).contains(strategy)) {
             throw StateError(
               'Choose a strategy from the verified Zapret fixture.',
             );
@@ -513,13 +570,46 @@ void main() {
               TextField,
               'HTTPS subscription URL',
             );
+            final settingsList = find
+                .descendant(
+                  of: find.byType(ListView),
+                  matching: find.byType(Scrollable),
+                )
+                .first;
+            if (testRollback) {
+              expect(controller.zapretVersions, [
+                _zapretVersion,
+                _rollbackVersion,
+              ]);
+              expect(controller.zapretInstalled, _zapretVersion);
+              final versionPicker = find.widgetWithText(
+                DropdownButtonFormField<String>,
+                'Zapret version',
+              );
+              await tester.scrollUntilVisible(
+                versionPicker,
+                250,
+                scrollable: settingsList,
+              );
+              await tester.pumpAndSettle();
+              await Scrollable.ensureVisible(
+                tester.element(versionPicker),
+                alignment: 0.4,
+              );
+              await tester.pumpAndSettle();
+              await tester.tap(versionPicker.hitTestable());
+              await tester.pumpAndSettle();
+              await tester.tap(find.text(_rollbackVersion).last);
+              await tester.pumpAndSettle();
+              expect(controller.zapretInstalled, _rollbackVersion);
+              final persisted = _RollbackRepository(temp);
+              expect(await persisted.loadZapretVersion(), _rollbackVersion);
+              await controller.initialize();
+              expect(controller.zapretInstalled, _rollbackVersion);
+              expect(controller.selectedZapretStrategy, strategy);
+              debugPrint('Settings rollback and version reload passed.');
+            }
             if (testSettingsStrategy) {
-              final settingsList = find
-                  .descendant(
-                    of: find.byType(ListView),
-                    matching: find.byType(Scrollable),
-                  )
-                  .first;
               final testStrategies = find.text('Test all strategies');
               await tester.scrollUntilVisible(
                 testStrategies,
@@ -559,6 +649,8 @@ void main() {
               debugPrint(
                 'Settings strategy checks: ${result.successes}/${ZapretTarget.values.length} HTTPS targets passed.',
               );
+            }
+            if (testSettingsStrategy || testRollback) {
               await tester.scrollUntilVisible(
                 input,
                 -250,
@@ -733,6 +825,14 @@ void main() {
             );
           }
           try {
+            if (testRollback) {
+              expect(
+                await _runsRollbackExecutable(temp),
+                isTrue,
+                reason: 'Connect must run the selected older Winws executable.',
+              );
+              debugPrint('The selected older Zapret process is running.');
+            }
             if (withZapret) {
               zapretPhases['during'] = await _checkZapretPhase(
                 serviceProbe,
