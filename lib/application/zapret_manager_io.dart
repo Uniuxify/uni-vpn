@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'process_shutdown_io.dart';
+import 'installer_process_io.dart';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -13,9 +14,16 @@ import '../domain/zapret_plan.dart';
 import 'zapret_manager.dart';
 
 class WindowsZapretManager implements ZapretManager {
-  WindowsZapretManager({http.Client? client})
-    : _client = client ?? http.Client();
+  WindowsZapretManager({
+    http.Client? client,
+    InstallerProcessRunner? processRunner,
+    Future<Directory> Function()? supportDirectory,
+  }) : _client = client ?? http.Client(),
+       _processRunner = processRunner ?? InstallerProcessRunner(),
+       _supportDirectory = supportDirectory ?? getApplicationSupportDirectory;
   final http.Client _client;
+  final InstallerProcessRunner _processRunner;
+  final Future<Directory> Function() _supportDirectory;
   Process? _process;
   File? _hostlist;
   bool _ready = false;
@@ -26,7 +34,7 @@ class WindowsZapretManager implements ZapretManager {
   Stream<String> get unexpectedExits => _unexpectedExits.stream;
 
   Future<Directory> get _root async {
-    final support = await getApplicationSupportDirectory();
+    final support = await _supportDirectory();
     return Directory('${support.path}${Platform.pathSeparator}zapret');
   }
 
@@ -101,18 +109,18 @@ class WindowsZapretManager implements ZapretManager {
     }
     final root = await _root;
     await root.create(recursive: true);
-    final support = await getApplicationSupportDirectory();
+    final support = await _supportDirectory();
     final script = File(
       '${support.path}${Platform.pathSeparator}install-zapret.ps1',
     );
-    await script.writeAsString(
-      await rootBundle.loadString('scripts/install-zapret.ps1'),
-      flush: true,
-    );
-    try {
-      final result = await Process.run('powershell.exe', [
+    final exitCode = await _processRunner.run(
+      'Zapret',
+      'powershell.exe',
+      [
         '-NoProfile',
         '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
         '-ExecutionPolicy',
         'Bypass',
         '-File',
@@ -123,12 +131,19 @@ class WindowsZapretManager implements ZapretManager {
         release.sha256,
         '-DestinationRoot',
         root.path,
-      ]).timeout(const Duration(minutes: 3));
-      if (result.exitCode != 0) {
-        throw StateError('Zapret download or checksum validation failed.');
-      }
-    } finally {
-      if (await script.exists()) await script.delete();
+      ],
+      prepare: () async {
+        await script.writeAsString(
+          await rootBundle.loadString('scripts/install-zapret.ps1'),
+          flush: true,
+        );
+      },
+      cleanup: () async {
+        if (await script.exists()) await script.delete();
+      },
+    );
+    if (exitCode != 0) {
+      throw StateError('Zapret download or checksum validation failed.');
     }
   }
 

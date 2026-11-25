@@ -2,6 +2,14 @@
 
 ## Deterministic checks
 
+### Installer process deadlines, 2026-11-25
+
+Eight new tests exercise both Windows adapters with their real bundled script assets and isolated support directories, plus the shared process lifecycle. Adapter fixtures inject a stalled process rather than downloading or running a real installer; they verify termination, script removal, and preservation of an existing version marker. Real local PowerShell fixtures verify simultaneous stdout/stderr draining, preservation of exit code 7, deadline termination, absence of a delayed file write, and survival of an unrelated control process. No installed component, route, driver, or private fixture is changed.
+
+Mutation evidence: removing the overlap guard launched twice instead of once; discarding a handle after failed cleanup allowed the next launch instead of raising an incomplete-cleanup error; skipping process cleanup on stream failure left the kill count at zero; rethrowing a launch exception exposed the synthetic private exception instead of the fixed error. Omitting script cleanup left the file present in both adapter tests. Not draining stderr blocked the real child until the runtime deadline. Omitting termination let the real fixture exit successfully and perform its delayed write; both the original file assertion and the strengthened nonzero-exit assertion failed in separate runs. All defects were restored. The first focused retry test also exposed a queued-exit observation race; observing that exit before deciding to signal fixed the redundant termination attempt.
+
+`flutter analyze` passed and the full `flutter test` suite completed with 130 passed and five optional cases skipped. The existing diagnostic Windows executable was not rebuilt while the user compares cores. Live installation/download cancellation and interrupted archive recovery remain unrun release gates. See [ADR 0013](adr/0013-installer-process-deadlines.md).
+
 ### Zapret inline host scope, 2026-11-25
 
 Four new compiler tests cover disjoint inline suffixes, intersections in both containment directions, DNS-label boundaries, mixed file/inline include lists, and unsupported selector syntax. The package contract now checks all 22 pinned strategies with a `discord.com`-only plan and verifies that the 21 strategies containing an inline media profile retain it for the complete Discord service group.
