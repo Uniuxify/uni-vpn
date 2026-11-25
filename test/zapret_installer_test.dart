@@ -66,10 +66,25 @@ try {
 if (!$failed -or (Test-Path -LiteralPath $destination)) { throw 'Failed extraction published a version.' }
 if (@(Get-ChildItem -LiteralPath $root -Force).Count -ne 1) { throw 'Failed extraction left staging files.' }
 
+$global:zapretInterrupt = $false
+$failed = $false
+try {
+    & $env:UNI_VPN_ZAPRET_TEST_SCRIPT -Version '1.10.4' -Sha256 $hash -DestinationRoot $root
+} catch {
+    if ($_.Exception.Message -ne 'The verified Zapret archive is missing required files.') { throw }
+    $failed = $true
+}
+if (!$failed -or (Test-Path -LiteralPath $destination)) { throw 'Missing Google hostlist published a version.' }
+if (@(Get-ChildItem -LiteralPath $root -Force).Count -ne 1) { throw 'Incomplete archive left staging files.' }
+$lists = Join-Path $package 'lists'
+New-Item -ItemType Directory -Path $lists | Out-Null
+Set-Content -LiteralPath (Join-Path $lists 'list-google.txt') -Value 'youtube.com'
+Compress-Archive -LiteralPath $package -DestinationPath $archive -Force
+$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+
 # Abrupt termination can leave a staging directory. It must not block retry.
 $orphan = Join-Path $root '.zapret-1.10.4-test-orphan.staging'
 New-Item -ItemType Directory -Path $orphan | Out-Null
-$global:zapretInterrupt = $false
 & $env:UNI_VPN_ZAPRET_TEST_SCRIPT -Version '1.10.4' -Sha256 $hash -DestinationRoot $root
 if ($global:zapretPublishedDuringExtraction) { throw 'The final version appeared during extraction.' }
 if ((Get-Content -LiteralPath (Join-Path $destination '.verified-release') -Raw).Trim() -ne "1.10.4 $($hash.ToLowerInvariant())") {

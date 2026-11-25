@@ -24,6 +24,7 @@ void main() {
     Future<void> release(
       String version, {
       bool missingDriver = false,
+      bool missingGoogleList = false,
       bool invalidMarker = false,
     }) async {
       await write(
@@ -36,16 +37,21 @@ void main() {
       await write(version, '$package/bin/winws.exe');
       await write(version, '$package/bin/WinDivert.dll');
       if (!missingDriver) await write(version, '$package/bin/WinDivert64.sys');
+      if (!missingGoogleList) {
+        await write(version, '$package/lists/list-google.txt', 'youtube.com');
+      }
     }
 
     expect(await manager.installedVersion(), isNull);
     await release('1.9.0');
     await release('1.10.0', missingDriver: true);
     await release('1.11.0', invalidMarker: true);
+    await release('1.12.0', missingGoogleList: true);
     expect(await manager.installedVersion(), '1.9.0');
     expect(await manager.strategies('1.9.0'), ['general.bat']);
     expect(await manager.strategies('1.10.0'), isEmpty);
     expect(await manager.strategies('1.11.0'), isEmpty);
+    expect(await manager.strategies('1.12.0'), isEmpty);
 
     await write('1.10.0', 'zapret-discord-youtube-1.10.0/bin/WinDivert64.sys');
     expect(await manager.installedVersion(), '1.10.0');

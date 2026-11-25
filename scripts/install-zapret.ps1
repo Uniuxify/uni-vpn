@@ -19,8 +19,8 @@ $marker = Join-Path $destination '.verified-release'
 
 function Test-PackageLayout([string]$Directory) {
     $package = Join-Path $Directory "zapret-discord-youtube-$version"
-    foreach ($name in @('winws.exe', 'WinDivert.dll', 'WinDivert64.sys')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $package "bin/$name") -PathType Leaf)) { return $false }
+    foreach ($name in @('bin/winws.exe', 'bin/WinDivert.dll', 'bin/WinDivert64.sys', 'lists/list-google.txt')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $package $name) -PathType Leaf)) { return $false }
     }
     return [bool](Get-ChildItem -LiteralPath $package -Filter 'general*.bat' -File | Select-Object -First 1)
 }

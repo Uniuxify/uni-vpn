@@ -179,10 +179,14 @@ class WindowsZapretManager implements ZapretManager {
       return [];
     }
     if (!await package.exists()) return [];
-    final bin = '${package.path}${Platform.pathSeparator}bin';
-    for (final name in ['winws.exe', 'WinDivert.dll', 'WinDivert64.sys']) {
+    for (final path in [
+      'bin/winws.exe',
+      'bin/WinDivert.dll',
+      'bin/WinDivert64.sys',
+      'lists/list-google.txt',
+    ]) {
       if (await FileSystemEntity.type(
-            '$bin${Platform.pathSeparator}$name',
+            '${package.path}/$path',
             followLinks: false,
           ) !=
           FileSystemEntityType.file) {
