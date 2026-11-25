@@ -306,6 +306,9 @@ void main() {
   final testSettingsStrategy =
       appOrder &&
       Platform.environment['UNI_VPN_LIVE_ZAPRET_SETTINGS_TEST'] == '1';
+  final testReferenceGraph =
+      appOrder &&
+      Platform.environment['UNI_VPN_LIVE_REFERENCE_GRAPH_TEST'] == '1';
   final physicalCapture =
       Platform.environment['UNI_VPN_LIVE_ZAPRET_PHYSICAL_INTERFACE'] == '1';
   final strategy =
@@ -351,6 +354,34 @@ void main() {
       );
       RoutingPolicy policyFor(VlessProfile profile) => RoutingPolicy(
         paths: [
+          if (testReferenceGraph) ...[
+            createPath(
+              name: 'Reference ads category block',
+              conditions: const [
+                Condition(ConditionKind.geosite, 'category-ads-all'),
+              ],
+              exit: ExitKind.block,
+              priority: 60,
+            ),
+            createPath(
+              name: 'Reference RU domain and IP direct',
+              conditions: const [
+                Condition(ConditionKind.geosite, 'category-ru'),
+                Condition(ConditionKind.geoip, 'ru'),
+              ],
+              exit: ExitKind.direct,
+              priority: 65,
+            ),
+            createPath(
+              name: 'Reference Discord Zapret group',
+              conditions: const [
+                Condition(ConditionKind.serviceGroup, 'discord'),
+              ],
+              exit: ExitKind.direct,
+              zapret: true,
+              priority: 70,
+            ),
+          ],
           if (appOrder) ...[
             createPath(
               name: 'Earlier unrelated Direct control',
@@ -664,6 +695,17 @@ void main() {
           final zapretPhases = <String, bool>{};
           final stunPhases = <String, bool>{};
           final serviceProbe = createZapretProbe();
+          if (testReferenceGraph) {
+            final discordHttps = await serviceProbe.check(ZapretTarget.discord);
+            debugPrint(
+              'Reference graph Discord HTTPS: ${discordHttps == null ? 'failed' : 'passed'}.',
+            );
+            expect(
+              discordHttps,
+              isNotNull,
+              reason: 'Discord HTTPS must work through the reference graph.',
+            );
+          }
           if (withZapret && !appOrder) {
             zapretPhases['before'] = await _checkZapretPhase(
               serviceProbe,

@@ -5,12 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 
-List<int> _field(int number, List<int> bytes) => [
-  number * 8 + 2,
-  bytes.length,
-  ...bytes,
-];
-
 void main() {
   final executable = File('runtime/xray/v26.10.31/xray.exe').absolute;
   test(
@@ -29,22 +23,6 @@ void main() {
       final root = await Directory.systemTemp.createTemp('uni-vpn-routing-');
       Process? process;
       try {
-        await File('${root.path}/geosite.dat').writeAsBytes(
-          _field(1, [
-            ..._field(1, 'TEST'.codeUnits),
-            ..._field(2, [8, 3, ..._field(2, 'geo.test'.codeUnits)]),
-          ]),
-        );
-        await File('${root.path}/geoip.dat').writeAsBytes(
-          _field(1, [
-            ..._field(1, 'TEST'.codeUnits),
-            ..._field(2, [
-              ..._field(1, [127, 0, 0, 0]),
-              16,
-              8,
-            ]),
-          ]),
-        );
         RoutePath path(
           String name,
           int priority,
@@ -74,8 +52,17 @@ void main() {
               const Condition(ConditionKind.cidr, '192.0.2.0/24'),
             ], ExitKind.direct),
             path('Category AND', 40, [
-              const Condition(ConditionKind.geosite, 'test'),
-              const Condition(ConditionKind.geoip, 'test'),
+              const Condition(ConditionKind.geosite, 'category-ru'),
+              const Condition(ConditionKind.geoip, 'ru'),
+            ], ExitKind.direct),
+            path('Explicit advertising exception', 45, [
+              const Condition(ConditionKind.domain, 'ad.doubleclick.net'),
+            ], ExitKind.direct),
+            path('Advertising category', 50, [
+              const Condition(ConditionKind.geosite, 'category-ads-all'),
+            ], ExitKind.block),
+            path('Advertising fallback control', 60, [
+              const Condition(ConditionKind.domainSuffix, 'doubleclick.net'),
             ], ExitKind.direct),
           ],
         );
@@ -96,21 +83,25 @@ void main() {
               'blocked.example.test',
               'and.test',
               'reject.test',
-              'geo.test',
               'default.test',
+              'doubleclick.net',
+              'ad.doubleclick.net',
             ])
               name: '127.0.0.1',
+            'yandex.ru': '5.255.255.70',
+            'mail.ru': '192.0.2.1',
+            'outside.test': '5.255.255.70',
           },
-          'servers': <String>[],
+          'servers': ['127.0.0.1'],
         };
         (config['outbounds'] as List<Map<String, Object?>>).first['settings'] =
-            {'domainStrategy': 'UseIP'};
+            {'redirect': '127.0.0.1:${target.port}'};
         final file = File('${root.path}/config.json');
         await file.writeAsString(jsonEncode(config));
         process = await Process.start(
           executable.path,
           ['run', '-c', file.path],
-          environment: {'XRAY_LOCATION_ASSET': root.path},
+          environment: {'XRAY_LOCATION_ASSET': executable.parent.path},
         );
         process.stdout.drain<void>();
         process.stderr.drain<void>();
@@ -167,12 +158,32 @@ void main() {
           reason: 'Matching domain alone must not satisfy AND.',
         );
         expect(
-          await request('geo.test'),
+          await request('yandex.ru'),
           isTrue,
           reason: 'Both geosite and resolved geoip must match.',
         );
+        expect(
+          await request('mail.ru'),
+          isFalse,
+          reason: 'The RU domain needs a matching IP.',
+        );
+        expect(
+          await request('outside.test'),
+          isFalse,
+          reason: 'The RU IP needs a matching domain.',
+        );
+        expect(
+          await request('doubleclick.net'),
+          isFalse,
+          reason: 'The advertising category must win over the Direct fallback.',
+        );
+        expect(
+          await request('ad.doubleclick.net'),
+          isTrue,
+          reason: 'The earlier explicit exception must win over the advertising category.',
+        );
         expect(await request('default.test'), isFalse);
-        expect(reached, 3);
+        expect(reached, 4);
       } finally {
         process?.kill();
         if (process != null) {

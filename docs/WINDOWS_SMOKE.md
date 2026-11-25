@@ -77,7 +77,9 @@ Add `UNI_VPN_LIVE_ZAPRET_SETTINGS_TEST=1` to drive **Test all strategies** with 
    The effective route should return to the baseline adapter, the public IP should return to the baseline value, and the app-managed `uni-vpn` default route should be gone. The `uni-vpn` adapter may be absent after disconnect; that is expected.
 3. Close the application normally. Report the status transitions, whether the route/DNS/IP checks matched, and any error text. If the network does not recover, report that immediately. Do not terminate an arbitrary `xray.exe`: another VPN client may also use that executable name.
 
-This gate tests system routing with the selected VPS. Separate service checks cover Discord voice and YouTube playback. The reference graph with the production geodata requires its own traffic run.
+This gate tests system routing with the selected VPS. Separate service checks cover Discord voice and YouTube playback.
+
+Set `UNI_VPN_LIVE_REFERENCE_GRAPH_TEST=1` with the app-connect flags to include the production advertising category, the RU domain and IP AND path, and the Discord Zapret group in the temporary Windows graph. The Windows run checks the saved graph, startup, Discord HTTPS, mixed traffic, and rollback on disconnect. The separate local `flutter test test/xray_routing_integration_test.dart` verifies category match outcomes and priority against the pinned `geosite.dat` and `geoip.dat` using a loopback target.
 
 ## Forced-exit recovery
 
