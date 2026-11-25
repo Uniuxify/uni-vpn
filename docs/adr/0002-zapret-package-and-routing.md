@@ -28,6 +28,8 @@ Follow-up, 2026-11-25: preserve the package's separate Google/YouTube profile by
 
 Follow-up, 2026-11-26: bind graph-started WinDivert capture to the active physical IPv4 interface selected before TUN startup. For the initial Windows release, a connection with Zapret paths requires this physical route. The app reports a connection error if it cannot determine the interface. A connected strategy keeps that interface until disconnect. Standalone strategy tests continue to use their existing capture behavior.
 
+Zapret scope generation skips paths that the graph's precedence analysis proves are completely shadowed. A graph with only shadowed Zapret paths can connect without starting Zapret. Partial overlaps and selectors that require classified IP or category data still require separate validation.
+
 - The selected strategy keeps its packet manipulation flags but uses graph domains instead of the package's broad lists. Discord-only filters are included only for a Discord suffix path.
 - The app may need administrator rights to launch WinDivert. The current process does not elevate itself.
 - Release metadata and a matching digest from GitHub do not prove that a strategy works on a particular ISP. The UI must run behavioral tests and present results before recommending a strategy.

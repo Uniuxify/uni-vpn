@@ -1,4 +1,5 @@
 import 'policy.dart';
+import 'route_inspector.dart';
 import 'service_groups.dart';
 
 class ZapretPlan {
@@ -6,6 +7,7 @@ class ZapretPlan {
   final List<String> domains;
 
   static ZapretPlan? fromPolicy(RoutingPolicy policy) {
+    late final shadowed = shadowedPaths(policy);
     final domains = <String>{};
     for (final path in policy.paths.where((path) => path.enabled)) {
       final analysis = analyzePath(path);
@@ -18,6 +20,7 @@ class ZapretPlan {
           'Zapret path ${path.name} needs one domain suffix or service group selector. Other selectors cannot be isolated by this WinDivert strategy.',
         );
       }
+      if (shadowed.containsKey(path.id)) continue;
       final selector = conditions.single;
       if (selector.kind == ConditionKind.serviceGroup) {
         domains.addAll(serviceGroupById(selector.value)!.domainSuffixes);

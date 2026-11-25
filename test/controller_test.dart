@@ -640,6 +640,36 @@ void main() {
     expect(zapret.stopCount, 1);
   });
 
+  test(
+    'Connect does not require Zapret when an earlier Direct path shadows it',
+    () async {
+      final backend = _Backend();
+      final (controller, zapret) = await _setup(backend);
+      addTearDown(controller.dispose);
+      controller.zapretInstalled = null;
+      await controller.savePolicy(
+        controller.policy.copyWith(
+          paths: [
+            ...controller.policy.paths,
+            createPath(
+              name: 'Direct Discord takes priority',
+              conditions: const [
+                Condition(ConditionKind.domainSuffix, 'discord.com'),
+              ],
+              exit: ExitKind.direct,
+              priority: 5,
+            ),
+          ],
+        ),
+      );
+      await controller.connect();
+      expect(controller.status, ConnectionStatus.connected);
+      expect(backend.connectCount, 1);
+      expect(zapret.startCount, 0);
+      await controller.disconnect();
+    },
+  );
+
   test('a missing physical route for Zapret prevents Xray startup', () async {
     final backend = _Backend();
     final (controller, zapret) = await _setup(

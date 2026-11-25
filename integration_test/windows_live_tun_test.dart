@@ -236,6 +236,25 @@ void main() {
       );
       RoutingPolicy policyFor(VlessProfile profile) => RoutingPolicy(
         paths: [
+          if (appOrder) ...[
+            createPath(
+              name: 'Earlier unrelated Direct control',
+              conditions: const [
+                Condition(ConditionKind.domainSuffix, _plainDirectHost),
+              ],
+              exit: ExitKind.direct,
+              priority: 5,
+            ),
+            createPath(
+              name: 'Shadowed Zapret path',
+              conditions: const [
+                Condition(ConditionKind.domainSuffix, _plainDirectHost),
+              ],
+              exit: ExitKind.direct,
+              zapret: true,
+              priority: 8,
+            ),
+          ],
           createPath(
             name: 'Direct HTTPS fixture',
             conditions: const [
@@ -418,6 +437,12 @@ void main() {
               reason: controller.error,
             );
             expect(find.text('Connected'), findsOneWidget);
+            final captureHosts = await File(
+              '${temp.path}/zapret/selected-hosts.txt',
+            ).readAsLines();
+            expect(captureHosts, containsAll([_directHost, 'youtube.com']));
+            expect(captureHosts, isNot(contains(_plainDirectHost)));
+            debugPrint('Zapret capture excluded the shadowed path.');
           } else {
             final profile = await _loadProfile(fixture);
             policy = policyFor(profile);

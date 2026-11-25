@@ -172,6 +172,40 @@ start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
     expect(plan!.domains, ['discord.com']);
   });
 
+  test('Zapret scope ignores paths fully shadowed by an earlier route', () {
+    final direct = createPath(
+      name: 'Direct Discord group',
+      conditions: const [Condition(ConditionKind.serviceGroup, 'discord')],
+      exit: ExitKind.direct,
+      priority: 10,
+    );
+    final zapret = createPath(
+      name: 'Zapret Discord endpoint',
+      conditions: const [
+        Condition(ConditionKind.domainSuffix, 'cdn.discord.com'),
+      ],
+      exit: ExitKind.direct,
+      zapret: true,
+      priority: 20,
+    );
+    expect(
+      ZapretPlan.fromPolicy(RoutingPolicy(paths: [zapret, direct])),
+      isNull,
+    );
+    expect(
+      ZapretPlan.fromPolicy(
+        RoutingPolicy(paths: [direct, zapret.copyWith(priority: 5)]),
+      )!.domains,
+      ['cdn.discord.com'],
+    );
+    expect(
+      ZapretPlan.fromPolicy(
+        RoutingPolicy(paths: [direct.copyWith(enabled: false), zapret]),
+      )!.domains,
+      ['cdn.discord.com'],
+    );
+  });
+
   test('Zapret plan rejects selectors that cannot be isolated', () {
     final exact = createPath(
       name: 'Exact',
