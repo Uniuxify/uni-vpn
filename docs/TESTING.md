@@ -139,7 +139,23 @@ Set `UNI_VPN_LIVE_TEST=1` and provide `secrets/subscription-url.txt` to fetch a 
 
 `test/live_proxy_connectivity_test.dart` is another opt-in gate. It starts the pinned Xray core with a local HTTP proxy and the imported VLESS + REALITY profile, then completes an HTTPS request through that proxy. This passed on 2026-11-23. Replacing the VLESS server address with loopback made it fail with a handshake error; restoring it passed. The user reran both opt-in subscription and proxy tests on 2026-11-24 with the other VPN off and reported `+2: All tests passed!`. This supports direct VLESS connectivity to the user's VPS. The test does not start TUN or modify system routes.
 
+`test/live_udp_connectivity_test.dart` uses the same opt-in flag and private fixture. It replaces TUN capture with a loopback-only UDP forwarder, retains the compiled VLESS outbound/default route, and verifies DNS answers from `1.1.1.1:53` and a successful matching STUN binding response from [Cloudflare's public STUN service](https://developers.cloudflare.com/realtime/turn/) on port 3478. Credentials are written only after restricting the temporary directory ACL and are deleted after the test; core logs and public mapping addresses are not printed. Both cases passed on 2026-11-25. Temporarily compiling the default exit as Block caused both to fail with `TimeoutException`; restoring the compiler made both pass. These checks do not create adapters, change system routing, establish Discord voice compatibility, or prove independence from an already active VPN.
+
+```powershell
+$env:UNI_VPN_LIVE_TEST = '1'
+flutter test test/live_udp_connectivity_test.dart
+Remove-Item Env:UNI_VPN_LIVE_TEST
+```
+
 ## Gates still required for Version 1
+
+On 2026-11-25, the user reported a successful elevated Windows IPv4 TUN check with the other VPN off: the effective default route moved to `uni-vpn`, the adapter advertised the configured DNS servers, the public exit changed to the VPS, and websites and YouTube playback worked. Disconnect removed the adapter/default route and restored the baseline route and public exit. An absent-adapter DNS query after disconnect is expected. This is user-reported evidence, not an automated DNS-leak or crash-recovery check.
+
+Discord voice remains a known failing gate: it stays at Connecting through this client, while the user reports success through v2rayN with the same server in both TUN and system-proxy modes. Read-only comparison found Xray 26.10.21 and IPv4-only TUN in the local v2rayN configuration, versus pinned 26.10.31 and dual-stack capture here. These differences are hypotheses, not established causes; system-proxy success does not establish which path carried voice UDP.
+
+The existing local Discord WebRTC log also contains repeated voice-control WebSocket errors while the RTC connection is still CONNECTING. Correlation with the user's failing test time is pending. Do not treat this as a confirmed UDP-only failure or change IPv6/flow settings without a controlled comparison. No Discord tokens, connection identifiers, voice endpoints, or raw logs are retained in this repository.
+
+After adding the two opt-in UDP cases, `flutter analyze` passed and `flutter test` completed with 111 passed and five optional cases skipped. Both live UDP cases also passed separately. Application behavior and the release executable were unchanged during this diagnostic task.
 
 - Native verification on 2026-11-25 confirmed ordinary startup with the corrected ACL helper, full-height Graph navigation, Fit showing Direct/Block/proxy endpoints, and corrected Zoom after Fit retaining visible nodes. The test remained Disconnected and did not change saved rules or node positions. Native path editing, reconnection, keyboard accessibility, and real traffic tests remain required.
 - The Windows GitHub Actions workflow is configured but has no hosted result because no Git remote is configured. YAML parsing, PowerShell block syntax, and locked dependency resolution were checked locally on 2026-11-25. Existing local analysis/test/build results support the individual commands; hosted Visual Studio/ATL availability still needs an actual run.
