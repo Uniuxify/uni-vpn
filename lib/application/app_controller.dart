@@ -4,11 +4,13 @@ import 'package:flutter/foundation.dart';
 
 import '../domain/policy.dart';
 import '../domain/profile.dart';
+import '../domain/core_diagnostic.dart';
 import '../domain/subscription.dart';
 import '../domain/xray_config.dart';
 import '../domain/zapret_release.dart';
 import '../domain/zapret_plan.dart';
 import 'backend.dart';
+import 'core_diagnostics.dart';
 import 'repository.dart';
 import 'geodata_loader.dart';
 import '../domain/route_inspector.dart';
@@ -43,6 +45,12 @@ class AppController extends ChangeNotifier {
     this.ruleDataValidator = ruleDataValidator ?? createRuleDataValidator();
     this.geoDataLoader = geoDataLoader ?? createGeoDataLoader();
     _backendSubscription = backend.unexpectedExits.listen(_onBackendExit);
+    final diagnosticSource = backend;
+    if (diagnosticSource is CoreDiagnosticSource) {
+      _coreDiagnostics =
+          (diagnosticSource as CoreDiagnosticSource).coreDiagnostics;
+      _coreDiagnostics!.addListener(notifyListeners);
+    }
     _zapretSubscription = this.zapretManager.unexpectedExits.listen(
       _onZapretExit,
     );
@@ -56,6 +64,11 @@ class AppController extends ChangeNotifier {
 
   final AppRepository repository;
   final VpnBackend backend;
+  CoreDiagnostics? _coreDiagnostics;
+  bool get hasCoreDiagnostics => _coreDiagnostics != null;
+  List<CoreDiagnostic> get coreDiagnostics =>
+      _coreDiagnostics?.entries ?? const [];
+  void clearCoreDiagnostics() => _coreDiagnostics?.clear();
   final SubscriptionClient subscriptionClient;
   final ZapretManager zapretManager;
   final XrayInstaller xrayInstaller;
@@ -133,6 +146,7 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _coreDiagnostics?.removeListener(notifyListeners);
     _backendSubscription.cancel();
     _zapretSubscription.cancel();
     super.dispose();

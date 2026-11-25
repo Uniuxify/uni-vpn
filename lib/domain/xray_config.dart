@@ -114,7 +114,7 @@ Map<String, Object?> compileXrayConfig(
     'ruleTag': 'default',
   });
   return {
-    'log': {'loglevel': 'warning'},
+    'log': {'loglevel': 'info'},
     'dns': {
       'servers': ['1.1.1.1', '8.8.8.8'],
     },

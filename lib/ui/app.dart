@@ -1571,6 +1571,33 @@ class _SettingsScreenState extends State<_SettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.controller.hasCoreDiagnostics) ...[
+              const Text(
+                'Xray connection events',
+                style: TextStyle(color: _amber),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Counts cover this connection attempt. Events can belong to any application and do not identify the failing site. Only fixed summaries are kept in memory; addresses and raw logs are discarded.',
+                style: TextStyle(color: _muted, fontSize: 12),
+              ),
+              if (widget.controller.coreDiagnostics.isEmpty)
+                const Text('No classified Xray errors recorded.'),
+              for (final event in widget.controller.coreDiagnostics)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    '${event.lastSeen.toLocal().toIso8601String().substring(11, 19)} · ${event.issue.message} (${event.count})',
+                  ),
+                ),
+              TextButton(
+                onPressed: widget.controller.coreDiagnostics.isEmpty
+                    ? null
+                    : widget.controller.clearCoreDiagnostics,
+                child: const Text('Clear connection events'),
+              ),
+              const SizedBox(height: 12),
+            ],
             const Text(
               'Inspect the first matching path. Geosite and GeoIP results need live rule-data evaluation.',
               style: TextStyle(color: _muted, fontSize: 12),

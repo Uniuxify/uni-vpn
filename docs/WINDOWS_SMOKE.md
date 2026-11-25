@@ -46,3 +46,12 @@ Status: Manual release gate. Run on Windows with a working VLESS + REALITY subsc
 3. Close the application normally. Report the status transitions, whether the route/DNS/IP checks matched, and any error text. If the network does not recover, report that immediately. Do not terminate an arbitrary `xray.exe`: another VPN client may also use that executable name.
 
 This gate tests system routing with the selected VPS. A separate gate must still test direct, block, geodata, and Zapret paths together, Discord voice/UDP, YouTube playback, and recovery after an abnormal process exit.
+
+## Investigate a service that hangs while Connected
+
+1. With the saved test policy and other VPN clients disconnected, connect this application. Open **Settings > Diagnostics > Xray connection events**. These are fixed summaries with counts and local observation times; raw logs and destinations are discarded.
+2. Press **Clear connection events**, then reproduce just the failing action (for example, join a Discord voice channel). Wait 30 seconds, return to the events, and record the messages, counts, and approximate test time. A screenshot of this section contains no captured endpoints or credentials.
+3. Record the service's exact state, such as Connecting, RTC Connecting, or No Route. Disconnect the application when finished and check baseline route restoration as above.
+4. If comparing with another client, use the same server/profile and service action. Record TUN versus system proxy, core version, and route mode. Success under system proxy alone does not prove that voice UDP used the proxy.
+
+Events may come from background applications too. They are clues, not per-site attribution. No events does not establish a working connection; this feature cannot observe all failure modes. Keep policy and IPv6/flow settings unchanged until the comparison identifies a cause.

@@ -8,6 +8,8 @@ The Flutter application can import a VLESS + REALITY link or an HTTPS subscripti
 
 ## Development setup
 
+**Settings > Diagnostics > Xray connection events** shows fixed error summaries, counts, and observation times from the current managed core attempt. Entries remain available after Disconnect and reset on the next Connect or when cleared. The app discards raw output and destination details; these in-memory summaries do not identify which application failed. See [Windows smoke checks](docs/WINDOWS_SMOKE.md) for a controlled service reproduction.
+
 While connected, a monitor samples connection health every 30 seconds without overlapping checks. Three consecutive failures trigger an error and managed-component cleanup; a successful check resets the counter. VLESS checks request `https://www.gstatic.com/generate_204` through the health-selected proxy profile. Direct-only checks use a loopback target through Xray and do not prove Internet access. Both modes also verify the app's IPv4 TUN route and configured DNS. These samples do not establish that every route, proxy profile, IPv6 connection, or application is working. Disconnect stops monitoring and ignores late results.
 
 1. Install Flutter 3.50.1 or a compatible Flutter release with Dart 3.14.

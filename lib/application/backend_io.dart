@@ -9,12 +9,15 @@ import 'active_config_file.dart';
 import 'backend.dart';
 import 'connection_health_io.dart';
 import 'connection_monitor.dart';
+import 'core_diagnostics.dart';
 import 'private_config_directory.dart';
 import 'process_shutdown_io.dart';
 import 'tun_readiness_io.dart';
 import 'xray_executable_io.dart';
 
-class WindowsXrayBackend implements VpnBackend {
+class WindowsXrayBackend implements VpnBackend, CoreDiagnosticSource {
+  @override
+  final coreDiagnostics = CoreDiagnostics();
   Process? _process;
   ConnectionMonitor? _monitor;
   File? _configFile;
@@ -55,6 +58,7 @@ class WindowsXrayBackend implements VpnBackend {
       throw StateError('This backend is available on Windows only.');
     }
     if (_process != null) throw StateError('Xray is already running.');
+    coreDiagnostics.startAttempt();
     await prepare();
     _ready = false;
     _earlyExitCode = null;
@@ -100,8 +104,8 @@ class WindowsXrayBackend implements VpnBackend {
             _earlyExitCode = code;
           }
         });
-        process.stdout.drain<void>();
-        process.stderr.drain<void>();
+        unawaited(coreDiagnostics.consume(process.stdout));
+        unawaited(coreDiagnostics.consume(process.stderr));
         final exitedEarly = await Future.any<bool>([
           process.exitCode.then((_) => true),
           Future<bool>.delayed(const Duration(seconds: 2), () => false),

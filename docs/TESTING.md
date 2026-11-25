@@ -2,6 +2,24 @@
 
 ## Deterministic checks
 
+### Safe core diagnostics, 2026-11-25
+
+The managed Xray output is now projected onto fixed categories in Settings. No captured text, endpoint, profile identifier, or subscription URL is retained in diagnostic entries. Collection survives Disconnect for inspection, resets at the next attempt, and ignores stale output from older attempts. See [ADR 0012](adr/0012-private-core-diagnostics.md).
+
+All seven new tests passed after the following temporary defects were restored:
+
+| Test / safeguard | Deliberate defect and observed failure |
+| --- | --- |
+| Known messages become fixed summaries | Classify connection refusal as an unknown warning; the expected category set lacked `connectionRefused`. |
+| Bounded line framing and malformed input recovery | Remove the line-size limit; an oversized line incorrectly added a timeout category. |
+| Independent streams and safe stream failures | Suppress the stream-failure event; the expected category set lacked `outputUnavailable`. |
+| Bounded counters and batched updates | Remove the counter cap; the expected 999999 became 1000000. |
+| New-attempt isolation | Accept an older reader's completed line after reset; the expected empty attempt contained a stale event. |
+| Settings live updates and clearing without disconnect | Omit the controller subscription; the timeout summary with count 2 never appeared. |
+| Real loopback Xray failure reporting | Restore warning-only logging; the expected refusal category was absent. Misclassifying refusal also made this real-process test fail. |
+
+`flutter analyze` passed; the full deterministic `flutter test` suite passed with 118 tests and five optional cases skipped. `flutter build windows --release` passed. No native input or TUN change was made during this task: an existing elevated application window limited native UI automation. The new Settings section and live updates passed a widget journey; native display and TUN-time event capture remain manual gates. The real-process test uses only loopback, does not start TUN, and does not use the private fixture.
+
 The URI-import identity regression creates a routed profile, imports the same address/user on another port, and confirms both profiles remain separate and existing routing references retain the original endpoint. Reimporting the second endpoint updates only its own stable ID. Removing port comparison made the expected two-profile assertion fail; source was restored.
 
 Run `flutter test integration_test/app_smoke_test.dart -d windows` separately for a real Flutter Windows runner. It uses test-only prefixed Windows secure-storage keys and a temporary pointer file, then deletes only those keys. The encrypted round trip covers complete VLESS profile snapshots and a larger profile list. Its offline UI journey creates a route through Graph, verifies saved state and visible nodes, expands/Fits the canvas, and returns. No production repository is loaded and no network backend starts. A deliberate secure-write mismatch failed the native storage test; omitting policy persistence failed the UI test. Both restored tests passed on 2026-11-25. This does not simulate a crash during encryption or prove clean-machine installation or live TUN routing.
@@ -153,7 +171,7 @@ On 2026-11-25, the user reported a successful elevated Windows IPv4 TUN check wi
 
 Discord voice remains a known failing gate: it stays at Connecting through this client, while the user reports success through v2rayN with the same server in both TUN and system-proxy modes. Read-only comparison found Xray 26.10.21 and IPv4-only TUN in the local v2rayN configuration, versus pinned 26.10.31 and dual-stack capture here. These differences are hypotheses, not established causes; system-proxy success does not establish which path carried voice UDP.
 
-The existing local Discord WebRTC log also contains repeated voice-control WebSocket errors while the RTC connection is still CONNECTING. Correlation with the user's failing test time is pending. Do not treat this as a confirmed UDP-only failure or change IPv6/flow settings without a controlled comparison. No Discord tokens, connection identifiers, voice endpoints, or raw logs are retained in this repository.
+The existing local Discord WebRTC log also contains repeated voice-control WebSocket errors while the RTC connection is still CONNECTING. The user confirmed these records correspond to the failing test. With separate explicit permission, a one-off unauthenticated WebSocket handshake to the recorded voice server passed through the generated local HTTP/VLESS proxy. The probe did not create TUN, identify a Discord user, or join a voice channel. The follow-up system DNS lookup of that voice host returned IPv4 addresses and no IPv6 address; this does not establish what Discord resolved during the earlier failure. These checks establish reachability in that test environment, not working voice or the cause of the TUN failure. Do not treat this as a confirmed UDP-only failure or change IPv6/flow settings without a controlled comparison. No Discord tokens, connection identifiers, voice endpoints, or raw logs are retained in tracked files.
 
 After adding the two opt-in UDP cases, `flutter analyze` passed and `flutter test` completed with 111 passed and five optional cases skipped. Both live UDP cases also passed separately. Application behavior and the release executable were unchanged during this diagnostic task.
 
