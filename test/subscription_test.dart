@@ -38,7 +38,47 @@ class _PendingProfileRepository extends MemoryRepository {
   }
 }
 
+class _FailingSubscriptionRepository extends MemoryRepository {
+  @override
+  Future<void> saveSubscriptionState(
+    List<VlessProfile> profiles,
+    String url,
+  ) async {
+    throw StateError('Simulated credential commit failure.');
+  }
+}
+
 void main() {
+  test(
+    'Subscription commit failure preserves the previous profiles and URL',
+    () async {
+      final old = parseVlessUri(link.replaceFirst('#Example', '#Old'));
+      final repository = _FailingSubscriptionRepository()
+        ..profiles = [old]
+        ..subscriptionUrl = 'https://example.com/old-fixture';
+      final client = SubscriptionClient(
+        client: MockClient((_) async => http.Response(link, 200)),
+      );
+      final controller = AppController(
+        repository: repository,
+        backend: _Backend(),
+        subscriptionClient: client,
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      addTearDown(controller.dispose);
+      addTearDown(client.close);
+      await controller.initialize();
+      await expectLater(
+        controller.importSubscription('https://example.com/new-fixture'),
+        throwsStateError,
+      );
+      expect(controller.profiles.single.name, 'Old');
+      expect(repository.profiles.single.name, 'Old');
+      expect(repository.subscriptionUrl, 'https://example.com/old-fixture');
+      expect(controller.busy, isFalse);
+    },
+  );
   for (final fail in [false, true]) {
     test(
       'Pending subscription import blocks connection and edits then releases lock (failure=$fail)',
@@ -59,8 +99,9 @@ void main() {
           'https://example.com/sub',
         );
         addTearDown(() async {
-          if (!response.isCompleted)
+          if (!response.isCompleted) {
             response.complete(http.Response(link, 200));
+          }
           try {
             await pending;
           } catch (_) {}

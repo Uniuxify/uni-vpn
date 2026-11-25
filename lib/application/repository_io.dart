@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../domain/policy.dart';
 import '../domain/profile.dart';
 import 'repository.dart';
+import 'credential_store_io.dart';
 
 class WindowsRepository implements AppRepository {
   WindowsRepository({
@@ -17,6 +18,17 @@ class WindowsRepository implements AppRepository {
 
   final FlutterSecureStorage secureStorage;
   final Future<Directory> Function() _supportDirectory;
+
+  Future<CredentialStore> get _credentials async {
+    final directory = await _supportDirectory();
+    return CredentialStore(
+      pointer: File(
+        '${directory.path}${Platform.pathSeparator}credential-state.json',
+      ),
+      readSecret: (key) => secureStorage.read(key: key),
+      writeSecret: (key, value) => secureStorage.write(key: key, value: value),
+    );
+  }
 
   Future<File> get _policyFile async {
     final directory = await _supportDirectory();
@@ -78,32 +90,33 @@ class WindowsRepository implements AppRepository {
 
   @override
   Future<List<VlessProfile>> loadProfiles() async {
-    final value = await secureStorage.read(key: 'profiles');
-    if (value == null) return [];
-    return (jsonDecode(value) as List)
-        .map((item) => VlessProfile.fromJson(item as Map<String, dynamic>))
-        .toList();
+    return (await (await _credentials).load()).profiles;
   }
 
   @override
   Future<void> saveProfiles(List<VlessProfile> profiles) async {
-    await secureStorage.write(
-      key: 'profiles',
-      value: jsonEncode(profiles.map((profile) => profile.toJson()).toList()),
-    );
+    final store = await _credentials;
+    final previous = await store.load();
+    await store.save(CredentialState(profiles, previous.subscriptionUrl));
   }
 
   @override
-  Future<String?> loadSubscriptionUrl() =>
-      secureStorage.read(key: 'subscription_url');
+  Future<String?> loadSubscriptionUrl() async =>
+      (await (await _credentials).load()).subscriptionUrl;
 
   @override
   Future<void> saveSubscriptionUrl(String? url) async {
-    if (url == null) {
-      await secureStorage.delete(key: 'subscription_url');
-    } else {
-      await secureStorage.write(key: 'subscription_url', value: url);
-    }
+    final store = await _credentials;
+    final previous = await store.load();
+    await store.save(CredentialState(previous.profiles, url));
+  }
+
+  @override
+  Future<void> saveSubscriptionState(
+    List<VlessProfile> profiles,
+    String url,
+  ) async {
+    await (await _credentials).save(CredentialState(profiles, url));
   }
 
   @override

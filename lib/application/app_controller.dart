@@ -303,8 +303,7 @@ class AppController extends ChangeNotifier {
         }
         currentByEndpoint[key] = replacement;
       }
-      await repository.saveProfiles(next);
-      await repository.saveSubscriptionUrl(url);
+      await repository.saveSubscriptionState(next, url);
       profiles = next;
       subscriptionUrl = url;
       notifyListeners();

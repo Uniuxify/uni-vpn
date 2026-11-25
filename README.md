@@ -37,6 +37,8 @@ Tests for new behavior use a temporary source mutation to verify that the releva
 
 ## Security and components
 
+Profiles and the subscription URL are committed as one versioned snapshot in two alternating Windows secure-storage keys. A small atomic pointer file selects the verified active slot and contains no credentials. Legacy secure keys remain readable before the first new save; they and the prior encrypted slot are retained for recovery, so downgrade to older builds is unsupported. See [ADR 0011](docs/adr/0011-credential-snapshots.md). Native encryption durability and power-loss recovery are not yet verified.
+
 Routing uses `IPOnDemand`: when a rule requires an IP, Xray may resolve a domain through its configured DNS resolvers (`1.1.1.1` and `8.8.8.8`) before choosing the final exit. This is required for domain+IP AND conditions ahead of the default rule. An earlier domain-only rule can win without that routing lookup. A proxy or block exit alone does not guarantee that no prior DNS lookup occurred. See [ADR 0010](docs/adr/0010-routing-dns-on-demand.md).
 
 Only one runner may use a Windows user's application support directory at a time. A second launch reports that the app is already running and exits before loading state. `.instance.lock` may remain after exit; its open handle, not the file's presence, enforces ownership. Do not delete it to bypass an active instance. See [ADR 0008](docs/adr/0008-single-windows-instance.md).

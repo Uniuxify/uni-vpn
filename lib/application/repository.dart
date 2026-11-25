@@ -13,6 +13,7 @@ abstract interface class AppRepository {
   Future<void> saveProfiles(List<VlessProfile> profiles);
   Future<String?> loadSubscriptionUrl();
   Future<void> saveSubscriptionUrl(String? url);
+  Future<void> saveSubscriptionState(List<VlessProfile> profiles, String url);
   Future<String?> loadZapretStrategy();
   Future<void> saveZapretStrategy(String strategy);
 }
@@ -46,6 +47,15 @@ class MemoryRepository implements AppRepository {
   @override
   Future<void> saveSubscriptionUrl(String? value) async {
     subscriptionUrl = value;
+  }
+
+  @override
+  Future<void> saveSubscriptionState(
+    List<VlessProfile> value,
+    String url,
+  ) async {
+    profiles = List.of(value);
+    subscriptionUrl = url;
   }
 
   @override
