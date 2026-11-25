@@ -37,6 +37,8 @@ Tests for new behavior use a temporary source mutation to verify that the releva
 
 ## Security and components
 
+Routing uses `IPOnDemand`: when a rule requires an IP, Xray may resolve a domain through its configured DNS resolvers (`1.1.1.1` and `8.8.8.8`) before choosing the final exit. This is required for domain+IP AND conditions ahead of the default rule. An earlier domain-only rule can win without that routing lookup. A proxy or block exit alone does not guarantee that no prior DNS lookup occurred. See [ADR 0010](docs/adr/0010-routing-dns-on-demand.md).
+
 Only one runner may use a Windows user's application support directory at a time. A second launch reports that the app is already running and exits before loading state. `.instance.lock` may remain after exit; its open handle, not the file's presence, enforces ownership. Do not delete it to bypass an active instance. See [ADR 0008](docs/adr/0008-single-windows-instance.md).
 
 The Windows runner binds its process tree to a Job Object before starting Flutter, so Windows terminates job descendants when the runner exits or is forcibly terminated. Startup fails visibly if ownership protection cannot be established. Native tests cover ordinary child processes; recovery of real TUN routes and WinDivert state after a crash still needs a live release check. Closing the app also terminates descendant installer helpers and may leave interrupted staging directories. See [ADR 0007](docs/adr/0007-windows-process-lifetime.md).

@@ -140,6 +140,6 @@ Map<String, Object?> compileXrayConfig(
       },
     ],
     'outbounds': outbounds,
-    'routing': {'domainStrategy': 'IPIfNonMatch', 'rules': rules},
+    'routing': {'domainStrategy': 'IPOnDemand', 'rules': rules},
   };
 }
