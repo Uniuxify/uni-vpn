@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The native graph smoke on 2026-11-25 used the real Windows policy repository in a temporary directory. Creating a route, dragging its selector, reconnecting to Block, and opening a fresh controller all passed. The dragged position survived reload, dragging preserved the compiled Xray configuration, and reconnection changed it. Temporarily omitting the disk write on node movement failed the saved-position assertion. Restoring the write made both native test cases pass. The journey does not open TUN or read saved user credentials.
+
 The Windows x64 release built from `38e98e9` on 2026-11-25. The development ZIP was extracted into a separate workspace directory. Its archive checksum, all 19 manifest file sizes and SHA-256 checksums, and the extracted file count matched. Both native Windows smoke cases also passed from the Flutter test runner: isolated credential storage and graph editing without networking. The Windows test runner is separate from the extracted release executable.
 
 On 2026-11-25, the Zapret discovery adapter was checked against temporary installed-release directories. It skipped a newer release with a malformed marker and another with a missing WinDivert driver, then chose the newer verified release once all its required files were present. Temporarily omitting the driver check chose the incomplete release and failed the expected-version assertion. The restored full suite passed with 132 tests and five optional skips. The test checks package layout and version selection without running WinDivert.

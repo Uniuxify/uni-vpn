@@ -7,11 +7,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/credential_store_io.dart';
-import 'package:uni_vpn_client/application/repository.dart';
+import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
+import 'package:uni_vpn_client/domain/xray_config.dart';
 import 'package:uni_vpn_client/ui/app.dart';
 
 class _OfflineBackend implements VpnBackend {
@@ -24,6 +25,18 @@ class _OfflineBackend implements VpnBackend {
       throw StateError('Offline smoke test does not start networking.');
   @override
   Future<void> disconnect() async {}
+}
+
+class _PolicySmokeRepository extends WindowsRepository {
+  _PolicySmokeRepository(Directory root)
+    : super(supportDirectory: () async => root);
+
+  // This journey exercises filesystem policy storage only.
+  @override
+  Future<List<VlessProfile>> loadProfiles() async => [];
+
+  @override
+  Future<String?> loadSubscriptionUrl() async => null;
 }
 
 void main() {
@@ -71,15 +84,19 @@ void main() {
   });
 
   testWidgets(
-    'Native window edits a graph and opens expanded canvas without networking',
+    'Native graph saves node position and reconnects a path across reload',
     (tester) async {
-      final repository = MemoryRepository();
-      final controller = AppController(
-        repository: repository,
+      final root = await Directory.systemTemp.createTemp(
+        'uni-vpn-native-policy-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      AppController createController() => AppController(
+        repository: _PolicySmokeRepository(root),
         backend: _OfflineBackend(),
         xrayInstaller: MemoryXrayInstaller(),
         zapretManager: MemoryZapretManager(),
       );
+      final controller = createController();
       await controller.initialize();
       await tester.pumpWidget(UniVpnApp(controller: controller));
       expect(find.text('Disconnected'), findsOneWidget);
@@ -102,14 +119,11 @@ void main() {
       );
       await tester.tap(find.text('Save path'));
       await tester.pumpAndSettle();
-      expect(repository.policy.paths.single.name, 'Smoke destination');
+      final saved = await _PolicySmokeRepository(root).loadPolicy();
+      expect(saved.paths.single.name, 'Smoke destination');
       expect(find.text('Smoke destination'), findsWidgets);
       expect(
-        analyzePath(repository.policy.paths.single)
-            .selector
-            .conditions
-            .single
-            .value,
+        analyzePath(saved.paths.single).selector.conditions.single.value,
         'example.com',
       );
       await tester.tap(find.byTooltip('Expand graph'));
@@ -118,10 +132,47 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Direct'), findsOneWidget);
       expect(find.text('Block'), findsOneWidget);
-      await tester.pageBack();
+
+      final selector = analyzePath(saved.paths.single).selector.id;
+      final node = find.byKey(ValueKey('canvas-node:$selector'));
+      await tester.drag(node, const Offset(35, 26));
+      await tester.pumpAndSettle();
+      final moved = await _PolicySmokeRepository(root).loadPolicy();
+      expect(moved.nodePositions[selector], isNotNull);
+      expect(compileXrayConfig(moved, []), compileXrayConfig(saved, []));
+
+      await tester.tap(find.byTooltip('Reconnect Smoke destination'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Connect to Block'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
+
+      final reloaded = createController();
+      await reloaded.initialize();
+      expect(
+        analyzePath(reloaded.policy.paths.single).exit.exit,
+        ExitKind.block,
+      );
+      expect(
+        reloaded.policy.nodePositions[selector]?.toJson(),
+        moved.nodePositions[selector]?.toJson(),
+      );
+      expect(
+        compileXrayConfig(reloaded.policy, []),
+        isNot(compileXrayConfig(moved, [])),
+      );
+      await tester.pumpWidget(UniVpnApp(controller: reloaded));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Graph'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Smoke destination'), findsWidgets);
+      await tester.pumpWidget(const SizedBox.shrink());
+      reloaded.dispose();
     },
   );
 }
