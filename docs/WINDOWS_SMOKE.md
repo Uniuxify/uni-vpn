@@ -24,7 +24,7 @@ To compare a different strategy, also set `$env:UNI_VPN_LIVE_ZAPRET_STRATEGY = '
 
 Set `UNI_VPN_LIVE_ZAPRET_PHYSICAL_INTERFACE=1` to constrain WinDivert to the physical interface selected before TUN starts. Clear the variable to compare with unbound capture. This comparison starts TUN before Zapret.
 
-Set `UNI_VPN_LIVE_ZAPRET_APP_CONNECT=1` with `UNI_VPN_LIVE_ZAPRET_TEST=1` to exercise the actual connection controller. It resolves the physical interface and starts Zapret before TUN, then requires YouTube HTTPS, the Direct and VLESS controls, UDP STUN, Block, and clean disconnect to pass. Use `general (ALT11).bat` for the verified local comparison and choose a working strategy on other networks. This mode calls the same controller as the main power button. It uses a temporary policy and does not cover clicks, playback, voice, or switching network adapters. Clear the added variables after the run.
+Set `UNI_VPN_LIVE_ZAPRET_APP_CONNECT=1` with `UNI_VPN_LIVE_ZAPRET_TEST=1` to exercise the main power button in the native Windows test runner. It loads a temporary policy and profile, presses Connect, and checks the displayed Connected state. It then requires YouTube HTTPS, the Direct and VLESS controls, UDP STUN, and Block to pass. The same button must disconnect and restore the previous routes and egress. Use `general (ALT11).bat` for the local comparison and choose a working strategy on other networks. Playback, voice, and switching network adapters remain separate checks. Clear the added variables after the run.
 
 ## Before starting
 

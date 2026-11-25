@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart' show SizedBox;
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
 import 'package:uni_vpn_client/application/repository.dart';
@@ -15,6 +16,7 @@ import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 import 'package:uni_vpn_client/domain/zapret_plan.dart';
+import 'package:uni_vpn_client/ui/app.dart';
 
 import '../test/support/stun_probe.dart';
 
@@ -277,16 +279,15 @@ void main() {
         captureInterfaceIndex: physicalCapture && !appOrder ? baseRoute : null,
       );
       final controller = appOrder
-          ? (AppController(
-                repository: MemoryRepository(),
-                backend: backend,
-                zapretManager: zapret,
-                verifyNetworkPrivileges: verifyWindowsNetworkPrivileges,
-              )
-              ..policy = policy
-              ..profiles = [profile]
-              ..zapretInstalled = _zapretVersion
-              ..selectedZapretStrategy = strategy)
+          ? AppController(
+              repository: MemoryRepository()
+                ..policy = policy
+                ..profiles = [profile]
+                ..zapretStrategy = strategy,
+              backend: backend,
+              zapretManager: zapret,
+              verifyNetworkPrivileges: verifyWindowsNetworkPrivileges,
+            )
           : null;
       try {
         if (withZapret) {
@@ -304,12 +305,21 @@ void main() {
         );
         try {
           if (controller != null) {
-            await controller.connect();
+            await controller.initialize();
+            await tester.pumpWidget(UniVpnApp(controller: controller));
+            expect(find.text('Disconnected'), findsOneWidget);
+            await tester.tap(find.text('Connect'));
+            await tester.pumpAndSettle(
+              const Duration(milliseconds: 100),
+              EnginePhase.sendSemanticsUpdate,
+              const Duration(seconds: 70),
+            );
             expect(
               controller.status,
               ConnectionStatus.connected,
               reason: controller.error,
             );
+            expect(find.text('Connected'), findsOneWidget);
           } else {
             await backend.connect(configuration);
           }
@@ -417,12 +427,28 @@ void main() {
           );
         } finally {
           if (controller != null) {
-            await controller.disconnect();
-            expect(
-              controller.status,
-              ConnectionStatus.disconnected,
-              reason: controller.error,
-            );
+            if (controller.status == ConnectionStatus.connected) {
+              try {
+                await tester.tap(find.text('Disconnect'));
+                await tester.pumpAndSettle(
+                  const Duration(milliseconds: 100),
+                  EnginePhase.sendSemanticsUpdate,
+                  const Duration(seconds: 30),
+                );
+                expect(
+                  controller.status,
+                  ConnectionStatus.disconnected,
+                  reason: controller.error,
+                );
+                expect(find.text('Disconnected'), findsOneWidget);
+              } finally {
+                if (controller.status != ConnectionStatus.disconnected) {
+                  await controller.disconnect();
+                }
+              }
+            } else {
+              await controller.disconnect();
+            }
           } else {
             try {
               await backend.disconnect();
@@ -458,7 +484,10 @@ void main() {
           reason: 'Disconnect must restore the STUN route and public IPv4.',
         );
       } finally {
-        controller?.dispose();
+        if (controller != null) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          controller.dispose();
+        }
         await temp.delete(recursive: true);
       }
       if (withZapret) expect(await _zapretProcessCount(), 0);
