@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:material_ui/material_ui.dart' show SizedBox;
+import 'package:material_ui/material_ui.dart'
+    show NavigationBar, SizedBox, TextField;
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
 import 'package:uni_vpn_client/application/repository.dart';
@@ -215,7 +216,6 @@ void main() {
       if (!await fixture.exists()) {
         throw StateError('The private subscription fixture is missing.');
       }
-      final profile = await _loadProfile(fixture);
       final directBaseline = await _publicIPv4(_directHost);
       final proxyBaseline = await _publicIPv4(_proxyHost);
       final stunServer = (await InternetAddress.lookup(
@@ -228,7 +228,7 @@ void main() {
         0,
         reason: 'The block probe must be reachable before starting TUN.',
       );
-      final policy = RoutingPolicy(
+      RoutingPolicy policyFor(VlessProfile profile) => RoutingPolicy(
         paths: [
           createPath(
             name: 'Direct HTTPS fixture',
@@ -271,7 +271,6 @@ void main() {
           ),
         ],
       );
-      final configuration = compileXrayConfig(policy, [profile]);
       final temp = await Directory.systemTemp.createTemp('uni-vpn-tun-smoke-');
       final backend = WindowsXrayBackend(supportDirectory: () async => temp);
       final zapret = WindowsZapretManager(
@@ -280,10 +279,7 @@ void main() {
       );
       final controller = appOrder
           ? AppController(
-              repository: MemoryRepository()
-                ..policy = policy
-                ..profiles = [profile]
-                ..zapretStrategy = strategy,
+              repository: MemoryRepository()..zapretStrategy = strategy,
               backend: backend,
               zapretManager: zapret,
               verifyNetworkPrivileges: verifyWindowsNetworkPrivileges,
@@ -304,10 +300,56 @@ void main() {
           reason: 'The baseline route must stay selected until the TUN starts.',
         );
         try {
+          final RoutingPolicy policy;
           if (controller != null) {
             await controller.initialize();
             await tester.pumpWidget(UniVpnApp(controller: controller));
             expect(find.text('Disconnected'), findsOneWidget);
+            await tester.tap(
+              find.descendant(
+                of: find.byType(NavigationBar),
+                matching: find.text('Settings'),
+              ),
+            );
+            await tester.pumpAndSettle();
+            final input = find.widgetWithText(
+              TextField,
+              'HTTPS subscription URL',
+            );
+            await tester.ensureVisible(input);
+            await tester.enterText(
+              input,
+              (await fixture.readAsString()).trim(),
+            );
+            final import = find.text('Import subscription');
+            await tester.ensureVisible(import);
+            await tester.tap(import);
+            await tester.pump();
+            for (var attempt = 0; controller.busy && attempt < 200; attempt++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+            await tester.pump(const Duration(milliseconds: 300));
+            expect(
+              controller.profiles.isNotEmpty,
+              isTrue,
+              reason: 'Settings must import at least one VLESS profile.',
+            );
+            expect(
+              find.textContaining(
+                RegExp(r'^Imported \d+ subscription profiles\.$'),
+              ),
+              findsOneWidget,
+            );
+            debugPrint('Settings subscription import passed.');
+            policy = policyFor(controller.profiles.first);
+            await controller.savePolicy(policy);
+            await tester.tap(
+              find.descendant(
+                of: find.byType(NavigationBar),
+                matching: find.text('Home'),
+              ),
+            );
+            await tester.pumpAndSettle();
             await tester.tap(find.text('Connect'));
             await tester.pumpAndSettle(
               const Duration(milliseconds: 100),
@@ -321,7 +363,9 @@ void main() {
             );
             expect(find.text('Connected'), findsOneWidget);
           } else {
-            await backend.connect(configuration);
+            final profile = await _loadProfile(fixture);
+            policy = policyFor(profile);
+            await backend.connect(compileXrayConfig(policy, [profile]));
           }
           final zapretPhases = <String, bool>{};
           final stunPhases = <String, bool>{};
@@ -486,6 +530,7 @@ void main() {
       } finally {
         if (controller != null) {
           await tester.pumpWidget(const SizedBox.shrink());
+          controller.subscriptionClient.close();
           controller.dispose();
         }
         await temp.delete(recursive: true);

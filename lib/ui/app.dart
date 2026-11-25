@@ -98,6 +98,7 @@ class _AppShellState extends State<AppShell> {
     animation: widget.controller,
     builder: (context, _) => Scaffold(
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             const _Header(),
@@ -114,29 +115,32 @@ class _AppShellState extends State<AppShell> {
                 ],
               ),
             ),
-            NavigationBar(
-              height: 70,
-              backgroundColor: const Color(0xFF15110C),
-              indicatorColor: const Color(0xFF674011),
-              selectedIndex: page,
-              onDestinationSelected: (index) => setState(() => page = index),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home),
-                  label: 'Home',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.account_tree_outlined),
-                  selectedIcon: Icon(Icons.account_tree),
-                  label: 'Graph',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: 'Settings',
-                ),
-              ],
+          ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: NavigationBar(
+          height: 70,
+          backgroundColor: const Color(0xFF15110C),
+          indicatorColor: const Color(0xFF674011),
+          selectedIndex: page,
+          onDestinationSelected: (index) => setState(() => page = index),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.account_tree_outlined),
+              selectedIcon: Icon(Icons.account_tree),
+              label: 'Graph',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings),
+              label: 'Settings',
             ),
           ],
         ),

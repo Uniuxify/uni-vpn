@@ -6,9 +6,12 @@ import 'package:uni_vpn_client/domain/geodata.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/repository.dart';
+import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/application/zapret_strategy_test.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
@@ -317,6 +320,70 @@ void main() {
     await tester.tap(find.text('Delete').last);
     await tester.pumpAndSettle();
     expect(repository.profiles, isEmpty);
+  });
+
+  testWidgets('settings imports and stores a subscription through the form', (
+    tester,
+  ) async {
+    const url = 'https://subscription.example.com/fixture';
+    final requests = <Uri>[];
+    final subscription = SubscriptionClient(
+      client: MockClient((request) async {
+        requests.add(request.url);
+        return http.Response(
+          'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=front.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd&fp=chrome&type=tcp#Imported%20VPS',
+          200,
+        );
+      }),
+    );
+    final repository = MemoryRepository();
+    final controller = AppController(
+      repository: repository,
+      backend: FakeBackend(),
+      subscriptionClient: subscription,
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(subscription.close);
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Settings'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final input = find.widgetWithText(TextField, 'HTTPS subscription URL');
+    await tester.ensureVisible(input);
+    await tester.enterText(input, url);
+    final submit = find.text('Import subscription');
+    await tester.ensureVisible(submit);
+    await tester.runAsync(() async {
+      await tester.tap(submit);
+      for (var attempt = 0; controller.busy && attempt < 200; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(requests, [Uri.parse(url)]);
+    expect(controller.busy, isFalse);
+    expect(find.text('Imported 1 subscription profiles.'), findsOneWidget);
+    expect(await repository.loadSubscriptionUrl(), url);
+    expect((await repository.loadProfiles()).single.name, 'Imported VPS');
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Home'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Connect'), findsOneWidget);
   });
 
   testWidgets('settings create a manual VLESS profile without a link', (
