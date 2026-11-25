@@ -12,12 +12,16 @@ class RoutingCanvas extends StatefulWidget {
     required this.onMove,
     required this.onEdit,
     required this.onReconnect,
+    this.onExpand,
+    this.canvasHeight = 190,
   });
   final RoutingPolicy policy;
   final List<VlessProfile> profiles;
   final Future<void> Function(String, NodePosition) onMove;
   final void Function(RoutePath) onEdit;
   final Future<void> Function(String, ExitKind, String?) onReconnect;
+  final VoidCallback? onExpand;
+  final double canvasHeight;
 
   @override
   State<RoutingCanvas> createState() => _RoutingCanvasState();
@@ -54,6 +58,22 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
   }
 
   static const _nodeSize = Size(170, 64);
+
+  void _zoom(double factor) {
+    final size = _viewport.currentContext!.size!;
+    final center = Offset(size.width / 2, size.height / 2);
+    final scene = _transform.toScene(center);
+    final scale = (_transform.value.getMaxScaleOnAxis() * factor).clamp(
+      .01,
+      2.0,
+    );
+    _transform.value = Matrix4.diagonal3Values(scale, scale, 1)
+      ..setTranslationRaw(
+        center.dx - scene.dx * scale,
+        center.dy - scene.dy * scale,
+        0,
+      );
+  }
 
   @override
   void dispose() {
@@ -122,9 +142,23 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
       children: [
         Row(
           children: [
-            const Expanded(
-              child: Text('Drag nodes. Tap to edit.'),
+            IconButton(
+              tooltip: 'Zoom out',
+              onPressed: () => _zoom(1 / 1.25),
+              icon: const Icon(Icons.remove),
             ),
+            IconButton(
+              tooltip: 'Zoom in',
+              onPressed: () => _zoom(1.25),
+              icon: const Icon(Icons.add),
+            ),
+            const Spacer(),
+            if (widget.onExpand != null)
+              IconButton(
+                tooltip: 'Expand graph',
+                onPressed: widget.onExpand,
+                icon: const Icon(Icons.open_in_full),
+              ),
             IconButton(
               tooltip: 'Fit graph',
               onPressed: () {
@@ -147,7 +181,7 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
         ),
         SizedBox(
           key: _viewport,
-          height: 190,
+          height: widget.canvasHeight,
           child: ClipRect(
             child: InteractiveViewer(
               transformationController: _transform,
@@ -222,7 +256,9 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                             size: _nodeSize,
                             child: OutlinedButton(
                               style: OutlinedButton.styleFrom(
-                                disabledForegroundColor: const Color(0xFFFFBF5D),
+                                disabledForegroundColor: const Color(
+                                  0xFFFFBF5D,
+                                ),
                               ),
                               onPressed: entry.value.path == null
                                   ? null

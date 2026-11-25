@@ -62,6 +62,48 @@ class _StrategyTesterStub extends ZapretStrategyTester {
 }
 
 void main() {
+  testWidgets(
+    'Expanded graph uses available height and supports zoom and return',
+    (tester) async {
+      final controller = AppController(
+        repository: MemoryRepository(),
+        backend: FakeBackend(),
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Graph'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final compactHeight = tester
+          .getSize(find.byType(InteractiveViewer))
+          .height;
+      await tester.tap(find.byTooltip('Expand graph'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.byType(InteractiveViewer)).height,
+        greaterThan(compactHeight + 100),
+      );
+      final node = find.byKey(const ValueKey('canvas-node:pc'));
+      final before = tester.getRect(node);
+      await tester.tap(find.byTooltip('Zoom in'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(node).width, closeTo(before.width * 1.25, .01));
+      await tester.tap(find.byTooltip('Zoom out'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(node).width, closeTo(before.width, .01));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Expand graph'), findsOneWidget);
+      expect(find.text('Add path'), findsOneWidget);
+    },
+  );
   testWidgets('settings edit and delete a saved profile', (tester) async {
     final profile = parseVlessUri(
       'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=front.example.com&pbk=public-key&sid=abcd&fp=chrome&type=tcp#Old',

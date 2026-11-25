@@ -393,6 +393,30 @@ class _GraphScreen extends StatelessWidget {
   const _GraphScreen({required this.controller});
   final AppController controller;
 
+  Future<void> _expand(BuildContext context) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (context) => Scaffold(
+            appBar: AppBar(title: const Text('Routing graph')),
+            body: SafeArea(
+              child: AnimatedBuilder(
+                animation: controller,
+                builder: (context, _) => LayoutBuilder(
+                  builder: (context, constraints) => RoutingCanvas(
+                    policy: controller.policy,
+                    profiles: controller.profiles,
+                    canvasHeight: (constraints.maxHeight - 48).clamp(100, 2000),
+                    onMove: controller.moveCanvasNode,
+                    onReconnect: controller.reconnectCanvasPath,
+                    onEdit: (path) => _edit(context, path),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
   Future<void> _edit(BuildContext context, [RoutePath? path]) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -563,6 +587,7 @@ class _GraphScreen extends StatelessWidget {
           onMove: controller.moveCanvasNode,
           onReconnect: controller.reconnectCanvasPath,
           onEdit: (path) => _edit(context, path),
+          onExpand: () => _expand(context),
         ),
         const SizedBox(height: 14),
         Row(
