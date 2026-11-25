@@ -296,6 +296,7 @@ Future<bool> _checkZapretPhase(
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['UNI_VPN_LIVE_TUN_TEST'] == '1';
+  final crashMarker = Platform.environment['UNI_VPN_LIVE_CRASH_MARKER'];
   final testIPv6 = Platform.environment['UNI_VPN_LIVE_IPV6_EGRESS_TEST'] == '1';
   final testDns = Platform.environment['UNI_VPN_LIVE_DNS_TEST'] == '1';
   final withZapret = Platform.environment['UNI_VPN_LIVE_ZAPRET_TEST'] == '1';
@@ -432,7 +433,10 @@ void main() {
             ),
         ],
       );
-      final temp = await Directory.systemTemp.createTemp('uni-vpn-tun-smoke-');
+      final temp = crashMarker == null
+          ? await Directory.systemTemp.createTemp('uni-vpn-tun-smoke-')
+          : await Directory('${File(crashMarker).parent.path}/support')
+                .create();
       final backend = WindowsXrayBackend(supportDirectory: () async => temp);
       final zapret = WindowsZapretManager(
         supportDirectory: () async => temp,
@@ -759,6 +763,13 @@ void main() {
             },
             reason: 'Windows must select TUN and STUN must observe a different IPv4 in each phase.',
           );
+          if (crashMarker != null) {
+            await File(crashMarker).writeAsString('$pid\n', flush: true);
+            await Future<void>.delayed(const Duration(seconds: 35));
+            throw StateError(
+              'The crash test supervisor did not stop the runner.',
+            );
+          }
         } finally {
           if (controller != null) {
             if (controller.status == ConnectionStatus.connected) {

@@ -77,7 +77,13 @@ Add `UNI_VPN_LIVE_ZAPRET_SETTINGS_TEST=1` to drive **Test all strategies** with 
    The effective route should return to the baseline adapter, the public IP should return to the baseline value, and the app-managed `uni-vpn` default route should be gone. The `uni-vpn` adapter may be absent after disconnect; that is expected.
 3. Close the application normally. Report the status transitions, whether the route/DNS/IP checks matched, and any error text. If the network does not recover, report that immediately. Do not terminate an arbitrary `xray.exe`: another VPN client may also use that executable name.
 
-This gate tests system routing with the selected VPS. A separate gate must still test direct, block, geodata, and Zapret paths together, Discord voice/UDP, YouTube playback, and recovery after an abnormal process exit.
+This gate tests system routing with the selected VPS. Separate service checks cover Discord voice and YouTube playback. The reference graph with the production geodata requires its own traffic run.
+
+## Forced-exit recovery
+
+With the Flutter SDK, pinned Xray and Zapret fixtures, and the private test subscription available, close any other Uni VPN or Zapret instance and run `powershell -NoProfile -File scripts/test-windows-crash.ps1` from an administrator terminal. Use `-FlutterPath <path-to-flutter.bat>` if Flutter is outside `PATH`.
+
+The supervisor waits for the Windows smoke to verify mixed traffic through the native test runner, confirms the exact runner and its two owned networking processes, then terminates that runner. It independently checks that the children exit and Windows restores the original IPv4 and IPv6 routes, physical DNS settings, and public IPv4. The Flutter log reports an interrupted test because the runner is terminated on purpose. Use the supervisor exit code for the crash result. It saves the local diagnostics under `test-results/`.
 
 ## Investigate a service that hangs while Connected
 
