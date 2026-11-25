@@ -1117,6 +1117,13 @@ class _SettingsScreenState extends State<_SettingsScreen> {
       ip: inspectedIp,
     );
     final winner = inspection.winner;
+    final analysis = winner == null ? null : analyzePath(winner);
+    final exit = analysis?.exit.exit ?? inspection.defaultExit;
+    final profileId =
+        analysis?.exit.profileId ?? widget.controller.policy.defaultProfileId;
+    final profiles = widget.controller.profiles.where(
+      (profile) => profile.id == profileId,
+    );
     final candidate = winner == null
         ? 'Default → ${inspection.defaultExit.name}'
         : '${winner.name} → ${analyzePath(winner).processor == null ? '' : 'Zapret → '}${analyzePath(winner).exit.exit!.name} · priority ${winner.priority}';
@@ -1129,6 +1136,24 @@ class _SettingsScreenState extends State<_SettingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(candidate, style: const TextStyle(color: _amber)),
+          if (analysis != null)
+            Text(
+              'Conditions (AND): ${analysis.selector.conditions.map((condition) => '${_conditionLabel(condition.kind)}: ${condition.value}').join(' AND ')}',
+            ),
+          Text(
+            'Processing: PC → ${analysis?.processor == null ? '' : 'Zapret → '}${exit.name}',
+          ),
+          if (exit == ExitKind.vless)
+            Text(
+              'Proxy profile: ${profiles.isEmpty ? 'Unavailable profile' : profiles.first.name}',
+            ),
+          Text(
+            'Routing state: ${widget.controller.status.name}. Policy preview; no traffic has been observed.',
+          ),
+          const Text(
+            'Domain matching depends on DNS and sniffing. Encrypted DNS and QUIC can affect matching. One page can use several routes.',
+            style: TextStyle(color: _muted, fontSize: 12),
+          ),
           if (warning.isNotEmpty)
             Text(warning, style: const TextStyle(color: _muted, fontSize: 12)),
         ],

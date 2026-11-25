@@ -529,12 +529,23 @@ void main() {
   ) async {
     final path = createPath(
       name: 'Example route',
-      conditions: [const Condition(ConditionKind.domain, 'example.com')],
+      conditions: [
+        const Condition(ConditionKind.domain, 'example.com'),
+        const Condition(ConditionKind.cidr, '192.0.2.0/24'),
+      ],
       exit: ExitKind.block,
       priority: 10,
     );
+    final diagnosticProfile = parseVlessUri(
+      'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=front.example.com&pbk=public-key&sid=abcd&fp=chrome&type=tcp#Diagnostic%20VPS',
+    );
     final repository = MemoryRepository()
-      ..policy = RoutingPolicy(paths: [path]);
+      ..profiles = [diagnosticProfile]
+      ..policy = RoutingPolicy(
+        paths: [path],
+        defaultExit: ExitKind.vless,
+        defaultProfileId: diagnosticProfile.id,
+      );
     final controller = AppController(
       repository: repository,
       backend: FakeBackend(),
@@ -556,11 +567,34 @@ void main() {
       find.widgetWithText(TextField, 'Domain'),
       'example.com',
     );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Resolved IP (optional)'),
+      '192.0.2.1',
+    );
     await tester.drag(find.byType(ListView).last, const Offset(0, -300));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Inspect route'));
     await tester.pumpAndSettle();
     expect(find.text('Example route → block · priority 10'), findsOneWidget);
+    expect(
+      find.text(
+        'Conditions (AND): Exact domain: example.com AND CIDR range: 192.0.2.0/24',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Processing: PC → block'), findsOneWidget);
+    expect(
+      find.textContaining('Policy preview; no traffic has been observed.'),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Domain'),
+      'other.example.com',
+    );
+    await tester.tap(find.text('Inspect route'));
+    await tester.pumpAndSettle();
+    expect(find.text('Default → vless'), findsOneWidget);
+    expect(find.text('Proxy profile: Diagnostic VPS'), findsOneWidget);
   });
 
   testWidgets('window exit stops app-managed network processes', (

@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The diagnostics widget journey inspects a domain/IP pair against an AND rule, verifies its full conditions and processing chain, then changes the destination to select the default VLESS exit and verifies the named profile. It also checks the policy-preview disclaimer. Temporarily displaying a wrong profile name made the final profile assertion fail; source was restored. These diagnostics calculate saved policy, not observed packet paths.
+
 IP parsing tests compare IPv4, compressed/full IPv6, and embedded IPv4 representations against Dart's platform `InternetAddress` bytes and reject malformed addresses. Inspector tests cover IPv6 `/33`, `/0`, `/128`, family separation, equivalent address spellings, and policy validation. Corrupting parsed low bytes and ignoring prefix lengths made both tests fail; source was restored. Live IPv6 TUN capture, DNS, and leak behavior remain unverified.
 
 Native process lifetime tests run from Visual Studio Developer PowerShell: `cmake -S windows/tests -B build/native-tests -G "Visual Studio 17 2022" -A x64`, `cmake --build build/native-tests --config Release`, then `ctest --test-dir build/native-tests -C Release --output-on-failure`. Both normal-exit and forced-parent-termination tests passed on 2026-11-25. Setting the job limit to zero made both fail with `child_exited=0` and `control_alive=1`; restore and rerun passed. They create and terminate only their own sleeping child processes without network changes. Live runner/Xray/Zapret crash recovery still needs verification.
