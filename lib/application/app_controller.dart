@@ -99,8 +99,8 @@ class AppController extends ChangeNotifier {
   ConnectionStatus status = ConnectionStatus.disconnected;
   String error = '';
   bool _busy = false;
-  bool _policyBusy = false;
-  bool get busy => _busy || _policyBusy;
+  bool _stateBusy = false;
+  bool get busy => _busy || _stateBusy;
   set busy(bool value) => _busy = value;
 
   Future<void> _onBackendExit(String message) async {
@@ -270,44 +270,46 @@ class AppController extends ChangeNotifier {
     if (status == ConnectionStatus.connected || busy) {
       throw StateError('Disconnect before changing profiles.');
     }
-    parseSubscriptionUrl(url);
-    final fetched = await subscriptionClient.fetch(url);
-    final currentByEndpoint = {
-      for (final profile in profiles)
-        '${profile.address}:${profile.port}:${profile.userId}': profile,
-    };
-    final next = List<VlessProfile>.of(profiles);
-    for (final profile in fetched) {
-      final key = '${profile.address}:${profile.port}:${profile.userId}';
-      final existing = currentByEndpoint[key];
-      final replacement = existing == null
-          ? profile
-          : VlessProfile(
-              id: existing.id,
-              name: profile.name,
-              address: profile.address,
-              port: profile.port,
-              userId: profile.userId,
-              serverName: profile.serverName,
-              publicKey: profile.publicKey,
-              shortId: profile.shortId,
-              fingerprint: profile.fingerprint,
-              flow: profile.flow,
-              spiderX: profile.spiderX,
-            );
-      if (existing == null) {
-        next.add(replacement);
-      } else {
-        next[next.indexWhere((item) => item.id == existing.id)] = replacement;
+    return _changeSavedState(() async {
+      parseSubscriptionUrl(url);
+      final fetched = await subscriptionClient.fetch(url);
+      final currentByEndpoint = {
+        for (final profile in profiles)
+          '${profile.address}:${profile.port}:${profile.userId}': profile,
+      };
+      final next = List<VlessProfile>.of(profiles);
+      for (final profile in fetched) {
+        final key = '${profile.address}:${profile.port}:${profile.userId}';
+        final existing = currentByEndpoint[key];
+        final replacement = existing == null
+            ? profile
+            : VlessProfile(
+                id: existing.id,
+                name: profile.name,
+                address: profile.address,
+                port: profile.port,
+                userId: profile.userId,
+                serverName: profile.serverName,
+                publicKey: profile.publicKey,
+                shortId: profile.shortId,
+                fingerprint: profile.fingerprint,
+                flow: profile.flow,
+                spiderX: profile.spiderX,
+              );
+        if (existing == null) {
+          next.add(replacement);
+        } else {
+          next[next.indexWhere((item) => item.id == existing.id)] = replacement;
+        }
+        currentByEndpoint[key] = replacement;
       }
-      currentByEndpoint[key] = replacement;
-    }
-    await repository.saveProfiles(next);
-    await repository.saveSubscriptionUrl(url);
-    profiles = next;
-    subscriptionUrl = url;
-    notifyListeners();
-    return fetched.length;
+      await repository.saveProfiles(next);
+      await repository.saveSubscriptionUrl(url);
+      profiles = next;
+      subscriptionUrl = url;
+      notifyListeners();
+      return fetched.length;
+    });
   }
 
   Future<int> refreshSubscription() async {
@@ -320,23 +322,25 @@ class AppController extends ChangeNotifier {
     if (status == ConnectionStatus.connected || busy) {
       throw StateError('Disconnect before changing profiles.');
     }
-    final profile = parseVlessUri(uri);
-    final copy = List<VlessProfile>.of(profiles);
-    final existing = copy.indexWhere(
-      (item) =>
-          item.address == profile.address && item.userId == profile.userId,
-    );
-    final saved = existing < 0
-        ? profile
-        : parseVlessUri(uri, id: copy[existing].id);
-    if (existing < 0) {
-      copy.add(saved);
-    } else {
-      copy[existing] = saved;
-    }
-    await repository.saveProfiles(copy);
-    profiles = copy;
-    notifyListeners();
+    await _changeSavedState(() async {
+      final profile = parseVlessUri(uri);
+      final copy = List<VlessProfile>.of(profiles);
+      final existing = copy.indexWhere(
+        (item) =>
+            item.address == profile.address && item.userId == profile.userId,
+      );
+      final saved = existing < 0
+          ? profile
+          : parseVlessUri(uri, id: copy[existing].id);
+      if (existing < 0) {
+        copy.add(saved);
+      } else {
+        copy[existing] = saved;
+      }
+      await repository.saveProfiles(copy);
+      profiles = copy;
+      notifyListeners();
+    });
   }
 
   Future<void> saveManualProfile({
@@ -355,71 +359,76 @@ class AppController extends ChangeNotifier {
     if (status == ConnectionStatus.connected || busy) {
       throw StateError('Disconnect before changing profiles.');
     }
-    final existing = id == null
-        ? -1
-        : profiles.indexWhere((profile) => profile.id == id);
-    if (id != null && existing < 0) {
-      throw const FormatException('Profile was not found.');
-    }
-    final validated = createManualVlessProfile(
-      id: id,
-      name: name,
-      address: address,
-      port: port,
-      userId: userId,
-      serverName: serverName,
-      publicKey: publicKey,
-      shortId: shortId,
-      fingerprint: fingerprint,
-      flow: flow,
-      spiderX: spiderX,
-    );
-    final next = [...profiles];
-    if (existing < 0) {
-      next.add(validated);
-    } else {
-      next[existing] = validated;
-    }
-    await repository.saveProfiles(next);
-    profiles = next;
-    notifyListeners();
+    await _changeSavedState(() async {
+      final existing = id == null
+          ? -1
+          : profiles.indexWhere((profile) => profile.id == id);
+      if (id != null && existing < 0) {
+        throw const FormatException('Profile was not found.');
+      }
+      final validated = createManualVlessProfile(
+        id: id,
+        name: name,
+        address: address,
+        port: port,
+        userId: userId,
+        serverName: serverName,
+        publicKey: publicKey,
+        shortId: shortId,
+        fingerprint: fingerprint,
+        flow: flow,
+        spiderX: spiderX,
+      );
+      final next = [...profiles];
+      if (existing < 0) {
+        next.add(validated);
+      } else {
+        next[existing] = validated;
+      }
+      await repository.saveProfiles(next);
+      profiles = next;
+      notifyListeners();
+    });
   }
 
   Future<void> deleteProfile(String id) async {
     if (status == ConnectionStatus.connected || busy) {
       throw StateError('Disconnect before changing profiles.');
     }
-    if (policy.defaultExit == ExitKind.vless && policy.defaultProfileId == id ||
-        policy.paths.any(
-          (path) =>
-              analyzePath(path).exit.exit == ExitKind.vless &&
-              analyzePath(path).exit.profileId == id,
-        )) {
-      throw StateError(
-        'This profile is used by a routing path. Change the path before deleting it.',
-      );
-    }
-    if (!profiles.any((profile) => profile.id == id)) {
-      throw const FormatException('Profile was not found.');
-    }
-    final next = profiles.where((profile) => profile.id != id).toList();
-    await repository.saveProfiles(next);
-    profiles = next;
-    notifyListeners();
+    await _changeSavedState(() async {
+      if (policy.defaultExit == ExitKind.vless &&
+              policy.defaultProfileId == id ||
+          policy.paths.any(
+            (path) =>
+                analyzePath(path).exit.exit == ExitKind.vless &&
+                analyzePath(path).exit.profileId == id,
+          )) {
+        throw StateError(
+          'This profile is used by a routing path. Change the path before deleting it.',
+        );
+      }
+      if (!profiles.any((profile) => profile.id == id)) {
+        throw const FormatException('Profile was not found.');
+      }
+      final next = profiles.where((profile) => profile.id != id).toList();
+      await repository.saveProfiles(next);
+      profiles = next;
+      notifyListeners();
+    });
   }
 
   Future<void> savePolicy(RoutingPolicy next) async {
-    await _changePolicy(() => _savePolicy(next));
+    await _changeSavedState(() => _savePolicy(next));
   }
 
-  Future<void> _changePolicy(Future<void> Function() operation) async {
+  Future<T> _changeSavedState<T>(Future<T> Function() operation) async {
     if (busy) throw StateError('Wait for the current operation to finish.');
-    _policyBusy = true;
+    _stateBusy = true;
     notifyListeners();
     try {
-      await operation();
+      return await operation();
     } finally {
-      _policyBusy = false;
+      _stateBusy = false;
       notifyListeners();
     }
   }
@@ -441,7 +450,7 @@ class AppController extends ChangeNotifier {
     if (busy || status == ConnectionStatus.connected) {
       throw StateError('Disconnect before restoring a policy.');
     }
-    await _changePolicy(() async {
+    await _changeSavedState(() async {
       final previous = await repository.loadPreviousPolicy();
       if (previous == null) {
         throw StateError('No previous saved policy is available.');
@@ -451,7 +460,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> moveCanvasNode(String id, NodePosition position) async {
-    await _changePolicy(() async {
+    await _changeSavedState(() async {
       final next = policy.withNodePosition(id, position);
       await repository.savePolicy(next);
       policy = next;

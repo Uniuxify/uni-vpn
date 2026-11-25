@@ -11,6 +11,8 @@ import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/subscription.dart';
+import 'package:uni_vpn_client/domain/profile.dart';
+import 'package:uni_vpn_client/domain/policy.dart';
 
 const link =
     'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=www.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd&fp=chrome&type=tcp#Example';
@@ -27,7 +29,92 @@ class _Backend implements VpnBackend {
   Future<void> disconnect() async {}
 }
 
+class _PendingProfileRepository extends MemoryRepository {
+  final gate = Completer<void>();
+  @override
+  Future<void> saveProfiles(List<VlessProfile> value) async {
+    await gate.future;
+    await super.saveProfiles(value);
+  }
+}
+
 void main() {
+  for (final fail in [false, true]) {
+    test(
+      'Pending subscription import blocks connection and edits then releases lock (failure=$fail)',
+      () async {
+        final response = Completer<http.Response>();
+        final client = SubscriptionClient(
+          client: MockClient((_) => response.future),
+        );
+        final repository = MemoryRepository();
+        final controller = AppController(
+          repository: repository,
+          backend: _Backend(),
+          subscriptionClient: client,
+          zapretManager: MemoryZapretManager(),
+          xrayInstaller: MemoryXrayInstaller(),
+        );
+        final pending = controller.importSubscription(
+          'https://example.com/sub',
+        );
+        addTearDown(() async {
+          if (!response.isCompleted)
+            response.complete(http.Response(link, 200));
+          try {
+            await pending;
+          } catch (_) {}
+          controller.dispose();
+          client.close();
+        });
+        expect(controller.busy, isTrue);
+        await controller.connect();
+        expect(controller.status, ConnectionStatus.disconnected);
+        await expectLater(controller.importProfile(link), throwsStateError);
+        await expectLater(
+          controller.savePolicy(
+            const RoutingPolicy(defaultExit: ExitKind.block),
+          ),
+          throwsStateError,
+        );
+        expect(repository.profiles, isEmpty);
+        if (fail) {
+          response.completeError(http.ClientException('network failed'));
+          await expectLater(pending, throwsStateError);
+        } else {
+          response.complete(http.Response(link, 200));
+          expect(await pending, 1);
+        }
+        expect(controller.busy, isFalse);
+        expect(repository.profiles.length, fail ? 0 : 1);
+      },
+    );
+  }
+  test(
+    'Profile persistence blocks Connect until secure storage completes',
+    () async {
+      final repository = _PendingProfileRepository();
+      final controller = AppController(
+        repository: repository,
+        backend: _Backend(),
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      final pending = controller.importProfile(link);
+      addTearDown(() async {
+        if (!repository.gate.isCompleted) repository.gate.complete();
+        await pending;
+        controller.dispose();
+      });
+      expect(controller.busy, isTrue);
+      await controller.connect();
+      expect(controller.status, ConnectionStatus.disconnected);
+      repository.gate.complete();
+      await pending;
+      expect(controller.profiles.single.name, 'Example');
+      expect(controller.busy, isFalse);
+    },
+  );
   test(
     'Subscription body errors redact credentials and cancel the response',
     () async {
