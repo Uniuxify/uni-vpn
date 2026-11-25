@@ -13,6 +13,7 @@ class RoutingCanvas extends StatefulWidget {
     required this.onEdit,
     required this.onReconnect,
     this.onEditOther,
+    this.showZapret = true,
     this.onExpand,
     this.canvasHeight = 190,
   });
@@ -22,6 +23,7 @@ class RoutingCanvas extends StatefulWidget {
   final void Function(RoutePath) onEdit;
   final Future<void> Function(String, ExitKind, String?) onReconnect;
   final VoidCallback? onEditOther;
+  final bool showZapret;
   final VoidCallback? onExpand;
   final double canvasHeight;
 
@@ -110,9 +112,18 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
       ..sort((a, b) => a.priority.compareTo(b.priority));
     add(otherRoutingNodeId, 'Other', Offset(230, 30 + paths.length * 150));
     links.add(('pc', otherRoutingNodeId));
-    final fallback = widget.policy.defaultExit == ExitKind.vless
-        ? 'exit:vless:${widget.policy.defaultProfileId}'
-        : 'exit:${widget.policy.defaultExit.name}';
+    String fallback = 'exit:${widget.policy.defaultExit.name}';
+    if (widget.policy.defaultExit == ExitKind.vless) {
+      final proxy = 'exit:vless:${widget.policy.defaultProfileId}';
+      fallback = nodes.containsKey(proxy) ? proxy : 'missing:other-proxy';
+      if (fallback != proxy) {
+        add(
+          fallback,
+          'Proxy profile required',
+          Offset(640, 230 + widget.profiles.length * 90),
+        );
+      }
+    }
     if (nodes.containsKey(fallback)) links.add((otherRoutingNodeId, fallback));
     for (var i = 0; i < paths.length; i++) {
       final path = paths[i];
@@ -127,6 +138,7 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
       links.add(('pc', selector.id));
       var previous = selector.id;
       if (analysis.processor case final processor?) {
+        if (!widget.showZapret) continue;
         add(processor.id, 'Zapret', Offset(440, 100 + i * 150), path);
         links.add((previous, processor.id));
         previous = processor.id;

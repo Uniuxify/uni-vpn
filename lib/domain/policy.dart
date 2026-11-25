@@ -12,6 +12,15 @@ enum ConditionKind {
   geosite,
   geoip,
   serviceGroup,
+  protocol,
+  process;
+
+  String get dimension => switch (this) {
+    domain || domainSuffix || geosite || serviceGroup => 'domain',
+    ip || cidr || geoip => 'ip',
+    protocol => 'protocol',
+    process => 'process',
+  };
 }
 
 enum ExitKind { direct, block, vless }
@@ -353,6 +362,10 @@ bool isValidCondition(Condition condition) {
       ).hasMatch(value);
     case ConditionKind.serviceGroup:
       return serviceGroupById(value) != null;
+    case ConditionKind.protocol:
+      return const {'http', 'tls', 'quic', 'bittorrent'}.contains(value);
+    case ConditionKind.process:
+      return RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_. -]{0,127}$').hasMatch(value);
   }
 }
 
@@ -389,18 +402,10 @@ RouteAnalysis analyzePath(RoutePath path) {
       selector.conditions.any((condition) => !isValidCondition(condition))) {
     throw FormatException('Path ${path.name} has an invalid selector.');
   }
-  final domainCount = selector.conditions
-      .where(
-        (condition) => [
-          ConditionKind.domain,
-          ConditionKind.domainSuffix,
-          ConditionKind.geosite,
-          ConditionKind.serviceGroup,
-        ].contains(condition.kind),
-      )
-      .length;
-  final ipCount = selector.conditions.length - domainCount;
-  if (domainCount > 1 || ipCount > 1) {
+  final dimensions = selector.conditions
+      .map((condition) => condition.kind.dimension)
+      .toSet();
+  if (dimensions.length != selector.conditions.length) {
     throw FormatException(
       'Path ${path.name} has an AND list Xray cannot express faithfully.',
     );
@@ -469,9 +474,8 @@ void validatePolicy(RoutingPolicy policy) {
   if (policy.version != 1) {
     throw const FormatException('Unsupported policy version.');
   }
-  if (policy.defaultExit == ExitKind.vless &&
-      (policy.defaultProfileId == null || policy.defaultProfileId!.isEmpty)) {
-    throw const FormatException('Default VLESS exit needs a selected profile.');
+  if (policy.defaultExit == ExitKind.vless && policy.defaultProfileId == '') {
+    throw const FormatException('Other needs a valid proxy profile ID.');
   }
   final ids = <String>{};
   final priorities = <int>{};

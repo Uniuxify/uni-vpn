@@ -19,6 +19,7 @@ import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/application/zapret_manager_io.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
+import 'package:uni_vpn_client/domain/standard_routing.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 import 'package:uni_vpn_client/ui/app.dart';
 
@@ -74,6 +75,59 @@ class _ControlledBackend extends _OfflineBackend
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'Fresh Windows selects Standard and shows its missing dependencies',
+    (tester) async {
+      final root = await Directory.systemTemp.createTemp(
+        'uni-vpn-standard-smoke-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final repository = _PolicySmokeRepository(root);
+      final zapret = MemoryZapretManager();
+      final controller = AppController(
+        repository: repository,
+        backend: _OfflineBackend(),
+        zapretManager: zapret,
+        xrayInstaller: MemoryXrayInstaller(),
+        includeStandardRouting: true,
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      expect(
+        (await repository.loadRoutingProfiles())?.activeId,
+        standardRoutingId,
+      );
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      await tester.tap(find.byKey(const Key('connectionButton')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Choose a proxy profile for Other in Routing.'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Routing'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Standard'), findsOneWidget);
+      await tester.tap(find.byTooltip('Expand graph'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Fit graph'));
+      await tester.pumpAndSettle();
+      expect(find.text('Proxy profile required'), findsOneWidget);
+      expect(find.text('Zapret'), findsNothing);
+      zapret
+        ..installed = '1.10.4'
+        ..availableStrategies = ['general.bat'];
+      await controller.initialize();
+      await tester.pumpAndSettle();
+      expect(find.text('Zapret'), findsNWidgets(2));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'Routing profiles keep separate graphs and survive a fresh controller',

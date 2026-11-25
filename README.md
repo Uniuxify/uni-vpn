@@ -31,6 +31,8 @@ Routing shows **Other** for traffic that does not match an enabled path. Use its
 
 Use the profile picker in Routing to switch graphs while disconnected. **Add routing profile** creates a blank graph and selects it. Each named profile keeps its own paths, node positions, and Other exit. Creating the first named profile carries the existing graph into **Current routing**. The app saves the graphs and selected profile together in `routing-profiles.json` and preserves the legacy files. Proxy credentials stay in Windows secure storage and are shared by all routing profiles.
 
+A new installation starts on **Standard**. Existing installations keep their active graph and can choose Standard in Routing. Standard sends YouTube and Discord through Zapret, blocks the advertising category, preserves the direct domain, IP, BitTorrent, and process matches from the supplied v2rayN example, and sends Other to a selected proxy. If Other has no assigned proxy, import one in Settings and assign it under **Edit Other exit**. Install Zapret before using its configured routes. Standard uses Uni VPN's TUN DNS settings because the source DNS rules refer to v2rayN-specific inbounds.
+
 The Graph path list warns when a single earlier enabled rule provably covers every match of a later rule. This supports explicit domains, suffixes, bounded service groups, IPv4 networks, and identical conditions. No warning does not prove absence of overlap: category membership, partial overlaps, and coverage by combinations of rules are not fully analyzed. Warnings never reorder or disable saved paths.
 
 The [Windows CI workflow](docs/CI.md) uses a pinned Flutter revision and runs analysis, tests, native build, and preview packaging. Its first hosted execution is still pending.

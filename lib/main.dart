@@ -12,6 +12,7 @@ Future<void> main() async {
     repository: createRepository(),
     backend: createBackend(),
     verifyNetworkPrivileges: verifyWindowsNetworkPrivileges,
+    includeStandardRouting: true,
   );
   try {
     await controller.initialize();

@@ -103,6 +103,9 @@ RouteMatch _matches(
     case ConditionKind.geosite:
     case ConditionKind.geoip:
       return categoryMatch?.call(condition, domain, ip) ?? RouteMatch.unknown;
+    case ConditionKind.process:
+    case ConditionKind.protocol:
+      return RouteMatch.unknown;
   }
 }
 

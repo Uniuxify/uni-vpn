@@ -8,6 +8,7 @@ import '../domain/routing_profiles.dart';
 
 abstract interface class AppRepository {
   Future<RoutingPolicy> loadPolicy();
+  Future<RoutingPolicy?> loadLegacyPolicy();
   Future<RoutingPolicy?> loadPreviousPolicy();
   Future<void> savePolicy(RoutingPolicy policy);
   Future<RoutingProfiles?> loadRoutingProfiles();
@@ -24,7 +25,9 @@ abstract interface class AppRepository {
 }
 
 class MemoryRepository implements AppRepository {
-  RoutingPolicy policy = const RoutingPolicy();
+  RoutingPolicy? _legacyPolicy;
+  RoutingPolicy get policy => _legacyPolicy ?? const RoutingPolicy();
+  set policy(RoutingPolicy value) => _legacyPolicy = value;
   RoutingPolicy? previousPolicy;
   RoutingProfiles? routingProfiles;
   List<VlessProfile> profiles = [];
@@ -34,6 +37,9 @@ class MemoryRepository implements AppRepository {
 
   @override
   Future<RoutingPolicy> loadPolicy() async => policy;
+
+  @override
+  Future<RoutingPolicy?> loadLegacyPolicy() async => _legacyPolicy;
   @override
   Future<RoutingPolicy?> loadPreviousPolicy() async => previousPolicy;
   @override

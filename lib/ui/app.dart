@@ -11,6 +11,7 @@ import '../domain/policy.dart';
 import '../domain/profile.dart';
 import '../domain/route_inspector.dart';
 import '../domain/service_groups.dart';
+import '../domain/standard_routing.dart';
 
 const _background = Color(0xFF080807);
 const _surface = Color(0xFF1C1812);
@@ -26,6 +27,8 @@ String _conditionLabel(ConditionKind kind) => switch (kind) {
   ConditionKind.geosite => 'Geosite',
   ConditionKind.geoip => 'GeoIP',
   ConditionKind.serviceGroup => 'Service group',
+  ConditionKind.protocol => 'Protocol',
+  ConditionKind.process => 'Process name',
 };
 
 class UniVpnApp extends StatelessWidget {
@@ -428,6 +431,7 @@ class _GraphScreen extends StatelessWidget {
                     onReconnect: controller.reconnectCanvasPath,
                     onEdit: (path) => _edit(context, path),
                     onEditOther: () => _editOther(context),
+                    showZapret: controller.zapretInstalled != null,
                   ),
                 ),
               ),
@@ -503,7 +507,9 @@ class _GraphScreen extends StatelessWidget {
 
   Future<void> _editOther(BuildContext context) async {
     var exit = controller.policy.defaultExit;
-    String? profileId = controller.policy.defaultProfileId;
+    String? profileId =
+        controller.policy.defaultProfileId ??
+        (exit == ExitKind.vless ? controller.profiles.lastOrNull?.id : null);
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -656,6 +662,7 @@ class _GraphScreen extends StatelessWidget {
           onReconnect: controller.reconnectCanvasPath,
           onEdit: (path) => _edit(context, path),
           onEditOther: () => _editOther(context),
+          showZapret: controller.zapretInstalled != null,
           onExpand: () => _expand(context),
         ),
         const SizedBox(height: 14),
@@ -675,6 +682,31 @@ class _GraphScreen extends StatelessWidget {
             ),
           ],
         ),
+        if (controller.activeRoutingProfileId == standardRoutingId)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(standardRoutingNotes, style: TextStyle(color: _muted)),
+          ),
+        if (controller.zapretInstalled == null &&
+            paths.any(
+              (path) => path.enabled && analyzePath(path).processor != null,
+            ))
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(
+              'Install Zapret in Settings to enable the configured Zapret routes.',
+              style: TextStyle(color: _muted),
+            ),
+          ),
+        if (controller.policy.defaultExit == ExitKind.vless &&
+            controller.policy.defaultProfileId == null)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(
+              'Choose a proxy profile for Other before connecting.',
+              style: TextStyle(color: _muted),
+            ),
+          ),
         const SizedBox(height: 16),
         const Text(
           'Paths',
@@ -830,9 +862,17 @@ class _PathEditorState extends State<_PathEditor> {
 
   String? _valueError(int index, String value) {
     if (value.trim().isEmpty) return 'Enter a value.';
-    return isValidCondition(Condition(kinds[index], value))
-        ? null
-        : 'Enter a valid ${_conditionLabel(kinds[index]).toLowerCase()}.';
+    if (!isValidCondition(Condition(kinds[index], value))) {
+      return 'Enter a valid ${_conditionLabel(kinds[index]).toLowerCase()}.';
+    }
+    return _dimensionError(index);
+  }
+
+  String? _dimensionError(int index) {
+    final dimension = kinds[index].dimension;
+    return kinds.take(index).any((kind) => kind.dimension == dimension)
+        ? 'Only one $dimension condition can be required.'
+        : null;
   }
 
   bool get canSave =>
@@ -1008,8 +1048,10 @@ class _PathEditorState extends State<_PathEditor> {
                             key: ValueKey('service-group-$i'),
                             initialValue: values[i].text,
                             isExpanded: true,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Service',
+                              errorText: _dimensionError(i),
+                              errorMaxLines: 3,
                             ),
                             items: [
                               for (final group in serviceGroups)
@@ -1047,7 +1089,7 @@ class _PathEditorState extends State<_PathEditor> {
                 ],
               ),
             ),
-          if (values.length < 2)
+          if (values.length < 4)
             TextButton.icon(
               onPressed: () => setState(() {
                 values.add(TextEditingController());

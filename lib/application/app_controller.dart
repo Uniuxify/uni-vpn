@@ -15,6 +15,7 @@ import 'repository.dart';
 import 'geodata_loader.dart';
 import '../domain/route_inspector.dart';
 import '../domain/routing_profiles.dart';
+import '../domain/standard_routing.dart';
 import 'rule_data_validator.dart';
 import 'subscription_client.dart';
 import 'zapret_manager.dart';
@@ -35,6 +36,7 @@ class AppController extends ChangeNotifier {
     required this.repository,
     required this.backend,
     this.verifyNetworkPrivileges,
+    this.includeStandardRouting = false,
     SubscriptionClient? subscriptionClient,
     ZapretManager? zapretManager,
     XrayInstaller? xrayInstaller,
@@ -67,6 +69,7 @@ class AppController extends ChangeNotifier {
   final AppRepository repository;
   final VpnBackend backend;
   final Future<void> Function()? verifyNetworkPrivileges;
+  final bool includeStandardRouting;
   CoreDiagnostics? _coreDiagnostics;
   bool get hasCoreDiagnostics => _coreDiagnostics != null;
   List<CoreDiagnostic> get coreDiagnostics =>
@@ -195,9 +198,22 @@ class AppController extends ChangeNotifier {
     _routingLoadFailed = true;
     await backend.prepare();
     _routingProfiles = await repository.loadRoutingProfiles();
-    policy = _routingProfiles?.active.policy ?? await repository.loadPolicy();
-    _routingLoadFailed = false;
+    final legacy = _routingProfiles == null
+        ? await repository.loadLegacyPolicy()
+        : null;
     profiles = await repository.loadProfiles();
+    if (includeStandardRouting) {
+      final catalog = withStandardRouting(
+        existing: _routingProfiles,
+        legacy: legacy,
+        proxyId: profiles.lastOrNull?.id,
+      );
+      if (!identical(catalog, _routingProfiles)) {
+        await _storeRoutingProfiles(catalog);
+      }
+    }
+    policy = _routingProfiles?.active.policy ?? legacy ?? const RoutingPolicy();
+    _routingLoadFailed = false;
     subscriptionUrl = await repository.loadSubscriptionUrl();
     xrayInstalled = await xrayInstaller.isInstalled();
     zapretVersions = await zapretManager.installedVersions();
@@ -598,7 +614,13 @@ class AppController extends ChangeNotifier {
     }
     validatePolicy(next);
     ZapretPlan.fromPolicy(next);
-    compileXrayConfig(next, profiles);
+    // An unassigned Other exit can be edited, but Connect still requires a proxy.
+    final isDraft =
+        next.defaultExit == ExitKind.vless && next.defaultProfileId == null;
+    compileXrayConfig(
+      isDraft ? next.withDefaultExit(ExitKind.block) : next,
+      profiles,
+    );
     await ruleDataValidator.validate(next);
     await _storePolicy(next);
     notifyListeners();

@@ -78,9 +78,13 @@ class WindowsRepository implements AppRepository {
   }
 
   @override
-  Future<RoutingPolicy> loadPolicy() async {
+  Future<RoutingPolicy> loadPolicy() async =>
+      await loadLegacyPolicy() ?? const RoutingPolicy();
+
+  @override
+  Future<RoutingPolicy?> loadLegacyPolicy() async {
     final file = await _policyFile;
-    if (!await file.exists()) return const RoutingPolicy();
+    if (!await file.exists()) return null;
     final policy = RoutingPolicy.fromJson(
       jsonDecode(await file.readAsString()) as Map<String, dynamic>,
     );

@@ -27,6 +27,12 @@ Map<String, Object?> _fieldForCondition(Condition condition) =>
       ConditionKind.geoip => {
         'ip': ['geoip:${condition.value.toLowerCase()}'],
       },
+      ConditionKind.protocol => {
+        'protocol': [condition.value.trim()],
+      },
+      ConditionKind.process => {
+        'process': [condition.value.trim()],
+      },
     };
 
 Map<String, Object?> compileXrayConfig(
@@ -40,8 +46,8 @@ Map<String, Object?> compileXrayConfig(
     final exit = analyzePath(path).exit;
     if (exit.exit == ExitKind.vless) requiredIds.add(exit.profileId!);
   }
-  if (policy.defaultExit == ExitKind.vless && profiles.isEmpty) {
-    throw const FormatException('Default VLESS exit needs a profile.');
+  if (policy.defaultExit == ExitKind.vless && policy.defaultProfileId == null) {
+    throw const FormatException('Choose a proxy profile for Other in Routing.');
   }
   if (policy.defaultExit == ExitKind.vless &&
       !profileById.containsKey(policy.defaultProfileId)) {
