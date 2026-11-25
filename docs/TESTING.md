@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The native Windows keyboard smoke used Tab and Enter to start Connect, and Tab to focus the saved selector in the expanded graph. Enter opened the path editor and Escape dismissed it. The power control now paints its focus highlight over the button decoration. Temporarily disabling focus on the power control removed the expected Connecting state. Temporarily disabling the selector's edit callback prevented the editor from opening. Restoring both changes passed all four native smoke cases. These tests used controlled networking and did not change system routes. Physical display scaling and assistive-technology checks remain separate.
+
 The Settings strategy tester builds its host scope from the same Discord and YouTube groups as the routing graph. Replacing the catalog expansion with the two bare service domains failed the strategy test's host-scope assertion. After restoration, the six focused tests, static analysis, and the full suite of 135 tests with five optional skips passed. The Settings probes check HTTPS reachability for each service.
 
 The native Windows power control was exercised with controlled Xray startup and cleanup futures and a memory Zapret adapter. The UI displayed Connecting while startup was pending and Disconnecting while cleanup was pending. Repeated Connect did not start a second backend. Disconnect waited for both components. Temporarily changing the Connecting label to Connected failed the native test at the expected state assertion. After restoration, static analysis and all four native Windows smoke cases passed. This test does not modify Windows networking.

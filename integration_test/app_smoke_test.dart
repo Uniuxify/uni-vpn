@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -96,7 +97,9 @@ void main() {
     await tester.pumpWidget(UniVpnApp(controller: controller));
     expect(find.text('Disconnected'), findsOneWidget);
     final connect = find.text('Connect');
-    await tester.tap(connect);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(find.text('Connecting'), findsOneWidget);
     expect(find.text('Connected'), findsNothing);
@@ -257,6 +260,31 @@ void main() {
 
       final selector = analyzePath(saved.paths.single).selector.id;
       final node = find.byKey(ValueKey('canvas-node:$selector'));
+      final editButton = tester.element(
+        find.descendant(of: node, matching: find.byType(OutlinedButton)),
+      );
+      bool editButtonFocused() {
+        var found = false;
+        FocusManager.instance.primaryFocus?.context?.visitAncestorElements((
+          parent,
+        ) {
+          found = identical(parent, editButton);
+          return !found;
+        });
+        return found;
+      }
+
+      for (var attempt = 0; attempt < 25 && !editButtonFocused(); attempt++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(editButtonFocused(), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('Edit path'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Edit path'), findsNothing);
       await tester.drag(node, const Offset(35, 26));
       await tester.pumpAndSettle();
       final moved = await _PolicySmokeRepository(root).loadPolicy();

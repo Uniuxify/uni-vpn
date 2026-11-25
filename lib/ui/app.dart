@@ -248,12 +248,13 @@ class _HomeScreen extends StatelessWidget {
                       child: InkWell(
                         key: const Key('connectionButton'),
                         customBorder: const CircleBorder(),
+                        focusColor: const Color(0x55FFBF5D),
                         onTap: controller.busy
                             ? null
                             : () => connected
                                   ? controller.disconnect()
                                   : controller.connect(),
-                        child: Container(
+                        child: Ink(
                           width: 216,
                           height: 216,
                           decoration: BoxDecoration(
