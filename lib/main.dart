@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'application/app_controller.dart';
 import 'application/backend.dart';
 import 'application/repository.dart';
+import 'application/windows_privileges.dart';
 import 'ui/app.dart';
 
 Future<void> main() async {
@@ -10,6 +11,7 @@ Future<void> main() async {
   final controller = AppController(
     repository: createRepository(),
     backend: createBackend(),
+    verifyNetworkPrivileges: verifyWindowsNetworkPrivileges,
   );
   try {
     await controller.initialize();

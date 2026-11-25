@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The Windows networking privilege preflight reads the native process token before starting Xray or Zapret or running a Zapret strategy test. The native smoke confirmed the standard-user result against an independent PowerShell token check. Inverting the Win32 flag made the test incorrectly allow networking and fail its expected error. Skipping the controller guard made the connection test reach Connected instead of Error. After restoring both, static analysis, 133 deterministic tests with five optional skips, and all three Windows smoke tests passed. A real elevated TUN start remains a separate check.
+
 The native graph smoke on 2026-11-25 used the real Windows policy repository in a temporary directory. Creating a route, dragging its selector, reconnecting to Block, and opening a fresh controller all passed. The dragged position survived reload, dragging preserved the compiled Xray configuration, and reconnection changed it. Temporarily omitting the disk write on node movement failed the saved-position assertion. Restoring the write made both native test cases pass. The journey does not open TUN or read saved user credentials.
 
 The Windows x64 release built from `38e98e9` on 2026-11-25. The development ZIP was extracted into a separate workspace directory. Its archive checksum, all 19 manifest file sizes and SHA-256 checksums, and the extracted file count matched. Both native Windows smoke cases also passed from the Flutter test runner: isolated credential storage and graph editing without networking. The Windows test runner is separate from the extracted release executable.

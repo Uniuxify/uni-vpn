@@ -1,6 +1,8 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -25,6 +27,30 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  flutter::MethodChannel<flutter::EncodableValue> privileges(
+      flutter_controller_->engine()->messenger(), "uni_vpn/windows_privileges",
+      &flutter::StandardMethodCodec::GetInstance());
+  privileges.SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() != "isElevated") {
+      result->NotImplemented();
+      return;
+    }
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+      result->Error("token_query_failed");
+      return;
+    }
+    TOKEN_ELEVATION elevation{};
+    DWORD received = 0;
+    const BOOL queried = GetTokenInformation(
+        token, TokenElevation, &elevation, sizeof(elevation), &received);
+    CloseHandle(token);
+    if (!queried) {
+      result->Error("token_query_failed");
+      return;
+    }
+    result->Success(flutter::EncodableValue(elevation.TokenIsElevated != 0));
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {

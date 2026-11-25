@@ -17,6 +17,7 @@ class _Backend implements VpnBackend {
   final Completer<void>? connectGate;
   int disconnectCount = 0;
   int prepareCount = 0;
+  int connectCount = 0;
   bool failDisconnect = false;
   final exitEvents = StreamController<String>.broadcast();
   @override
@@ -28,6 +29,7 @@ class _Backend implements VpnBackend {
 
   @override
   Future<void> connect(Map<String, Object?> configuration) async {
+    connectCount++;
     if (connectGate != null) await connectGate!.future;
     if (fail) throw StateError('Xray failed');
   }
@@ -129,6 +131,54 @@ Future<(AppController, MemoryZapretManager)> _setup(
 }
 
 void main() {
+  test(
+    'Missing Windows privileges prevents starting either network component',
+    () async {
+      final backend = _Backend();
+      final zapret = MemoryZapretManager()
+        ..installed = '1.10.4'
+        ..availableStrategies = ['general.bat'];
+      final repository = MemoryRepository()
+        ..policy = RoutingPolicy(
+          paths: [
+            createPath(
+              name: 'Site',
+              conditions: const [
+                Condition(ConditionKind.domainSuffix, 'example.com'),
+              ],
+              exit: ExitKind.direct,
+              priority: 10,
+              zapret: true,
+            ),
+          ],
+        );
+      final controller = AppController(
+        repository: repository,
+        backend: backend,
+        zapretManager: zapret,
+        xrayInstaller: MemoryXrayInstaller(),
+        zapretStrategyTester: ZapretStrategyTester(
+          manager: zapret,
+          probe: _StrategyProbe(zapret),
+        ),
+        verifyNetworkPrivileges: () async =>
+            throw StateError('Run as administrator.'),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await expectLater(controller.testZapretStrategies(), throwsStateError);
+      expect(zapret.startCount, 0);
+      expect(controller.busy, isFalse);
+      expect(controller.zapretBusy, isFalse);
+      await controller.connect();
+      expect(controller.status, ConnectionStatus.error);
+      expect(controller.error, 'Run as administrator.');
+      expect(zapret.startCount, 0);
+      expect(backend.connectCount, 0);
+      expect(await repository.loadPolicy(), same(repository.policy));
+    },
+  );
+
   test('URI imports keep different ports separate and preserve routed profile identity', () async {
     final repository = MemoryRepository();
     final controller = AppController(

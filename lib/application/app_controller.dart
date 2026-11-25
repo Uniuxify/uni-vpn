@@ -33,6 +33,7 @@ class AppController extends ChangeNotifier {
   AppController({
     required this.repository,
     required this.backend,
+    this.verifyNetworkPrivileges,
     SubscriptionClient? subscriptionClient,
     ZapretManager? zapretManager,
     XrayInstaller? xrayInstaller,
@@ -64,6 +65,7 @@ class AppController extends ChangeNotifier {
 
   final AppRepository repository;
   final VpnBackend backend;
+  final Future<void> Function()? verifyNetworkPrivileges;
   CoreDiagnostics? _coreDiagnostics;
   bool get hasCoreDiagnostics => _coreDiagnostics != null;
   List<CoreDiagnostic> get coreDiagnostics =>
@@ -251,6 +253,7 @@ class AppController extends ChangeNotifier {
     zapretTestApplied = false;
     notifyListeners();
     try {
+      await verifyNetworkPrivileges?.call();
       final report = await zapretStrategyTester.testAll(
         version: version,
         strategies: zapretStrategies,
@@ -501,6 +504,7 @@ class AppController extends ChangeNotifier {
     try {
       final configuration = compileXrayConfig(policy, profiles);
       final zapretPlan = ZapretPlan.fromPolicy(policy);
+      await verifyNetworkPrivileges?.call();
       status = ConnectionStatus.connecting;
       notifyListeners();
       if (zapretPlan != null) {

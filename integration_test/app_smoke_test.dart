@@ -8,6 +8,7 @@ import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/credential_store_io.dart';
 import 'package:uni_vpn_client/application/repository_io.dart';
+import 'package:uni_vpn_client/application/windows_privileges.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
@@ -41,6 +42,37 @@ class _PolicySmokeRepository extends WindowsRepository {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'Windows privilege check agrees with the inherited administrator token',
+    (tester) async {
+      final reference = await Process.run('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
+        '-Command',
+        r'[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
+      ]);
+      expect(reference.exitCode, 0);
+      final elevated = reference.stdout.toString().trim().toLowerCase();
+      expect(elevated, anyOf('true', 'false'));
+      if (elevated == 'true') {
+        await verifyWindowsNetworkPrivileges();
+      } else {
+        await expectLater(
+          verifyWindowsNetworkPrivileges(),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('Run as administrator'),
+            ),
+          ),
+        );
+      }
+    },
+  );
 
   testWidgets('Windows secure storage commits isolated credential snapshots', (
     tester,
