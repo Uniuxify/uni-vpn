@@ -25,9 +25,15 @@ void main() {
     final files = {
       'uni_vpn_client.exe': 'runner',
       'flutter_windows.dll': 'engine',
-      'plugin.dll': 'plugin',
+      'flutter_secure_storage_windows_plugin.dll': 'plugin',
+      'data/app.so': 'compiled application',
       'data/icudtl.dat': 'icu',
+      'data/flutter_assets/AssetManifest.bin': 'assets',
       'data/flutter_assets/NOTICES.Z': 'notices',
+      'data/flutter_assets/assets/images/connect-off.png': 'off image',
+      'data/flutter_assets/assets/images/connect-on.png': 'on image',
+      'data/flutter_assets/scripts/install-xray.ps1': 'Xray installer',
+      'data/flutter_assets/scripts/install-zapret.ps1': 'Zapret installer',
       'native_assets.json': '{}',
       'subscription-url.txt': 'local-test-fixture-not-a-secret',
       'secrets/private.txt': 'excluded',
@@ -38,7 +44,7 @@ void main() {
       await file.writeAsString(entry.value);
     }
     final script = File('scripts/package-windows.ps1').absolute.path;
-    final result = await _powershell([
+    Future<ProcessResult> packageRunner() => _powershell([
       '-NoProfile',
       '-NonInteractive',
       '-File',
@@ -48,6 +54,20 @@ void main() {
       '-OutputDirectory',
       output.path,
     ]);
+    for (final required in [
+      'data/app.so',
+      'flutter_secure_storage_windows_plugin.dll',
+      'data/flutter_assets/scripts/install-zapret.ps1',
+    ]) {
+      final file = File('${source.path}/$required');
+      await file.delete();
+      final incomplete = await packageRunner();
+      expect(incomplete.exitCode, isNot(0));
+      expect(incomplete.stderr, contains('Missing runner file: $required'));
+      expect(await output.exists(), isFalse);
+      await file.writeAsString(files[required]!);
+    }
+    final result = await packageRunner();
     expect(result.exitCode, 0, reason: '${result.stdout} ${result.stderr}');
     final archive = (await output.list().toList())
         .whereType<File>()
@@ -83,7 +103,10 @@ void main() {
       containsAll([
         'uni_vpn_client.exe',
         'flutter_windows.dll',
-        'plugin.dll',
+        'flutter_secure_storage_windows_plugin.dll',
+        'data/app.so',
+        'data/flutter_assets/scripts/install-xray.ps1',
+        'data/flutter_assets/scripts/install-zapret.ps1',
         'native_assets.json',
         'data/flutter_assets/NOTICES.Z',
         'README.md',
@@ -106,16 +129,7 @@ void main() {
       expect(hash.exitCode, 0);
       expect(entry['sha256'], hash.stdout.toString().trim().toLowerCase());
     }
-    final repeated = await _powershell([
-      '-NoProfile',
-      '-NonInteractive',
-      '-File',
-      script,
-      '-BuildDirectory',
-      source.path,
-      '-OutputDirectory',
-      output.path,
-    ]);
+    final repeated = await packageRunner();
     expect(repeated.exitCode, isNot(0));
   }, skip: !Platform.isWindows ? 'Windows packaging contract.' : false);
 }

@@ -16,7 +16,20 @@ $archive = "$destination.zip"
 if ((Test-Path -LiteralPath $destination) -or (Test-Path -LiteralPath $archive)) {
     throw 'Package output already exists. Choose an empty output directory.'
 }
-foreach ($required in @('uni_vpn_client.exe', 'flutter_windows.dll', 'data/icudtl.dat', 'data/flutter_assets/NOTICES.Z')) {
+$requiredFiles = @(
+    'uni_vpn_client.exe',
+    'flutter_windows.dll',
+    'flutter_secure_storage_windows_plugin.dll',
+    'data/app.so',
+    'data/icudtl.dat',
+    'data/flutter_assets/AssetManifest.bin',
+    'data/flutter_assets/NOTICES.Z',
+    'data/flutter_assets/assets/images/connect-off.png',
+    'data/flutter_assets/assets/images/connect-on.png',
+    'data/flutter_assets/scripts/install-xray.ps1',
+    'data/flutter_assets/scripts/install-zapret.ps1'
+)
+foreach ($required in $requiredFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $required) -PathType Leaf)) { throw "Missing runner file: $required" }
 }
 $data = Join-Path $source 'data'
