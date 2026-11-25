@@ -1,0 +1,48 @@
+# Windows system tunnel smoke test
+
+Status: Manual release gate. Run on Windows with a working VLESS + REALITY subscription and administrator rights. Record the results without sharing credentials, subscription URLs, or public IP addresses.
+
+## Before starting
+
+1. Disconnect other VPN clients. Confirm that the effective route is your normal network adapter, not `xray_tun` or another VPN adapter:
+
+   ```powershell
+   Find-NetRoute -RemoteIPAddress 1.1.1.1 | Select-Object InterfaceAlias,DestinationPrefix,NextHop
+   ```
+
+2. Record your baseline public IP privately, for comparison only:
+
+   ```powershell
+   curl.exe -4 --max-time 15 https://api.ipify.org
+   ```
+
+3. Build with `flutter build windows --release` if needed. Open `build/windows/x64/runner/Release/uni_vpn_client.exe` with **Run as administrator**. The application must use administrator rights to create the Windows TUN and routes. Keep the application window open during the test.
+
+## Connect through the VPS
+
+1. In **Settings**, install the verified Xray core if the button is offered. Import the private HTTPS subscription or a VLESS + REALITY link. Do not paste either into a bug report.
+2. In **Graph**, open **Default: direct**, choose **VLESS proxy**, select the intended VPS profile, and save. Leave other paths disabled or absent for this first check.
+3. On **Home**, press **Connect** once. Record whether the status becomes **Connected** or **Connection error**, and the exact error text if one appears.
+4. If connected, check the effective route and DNS in another PowerShell window:
+
+   ```powershell
+   Find-NetRoute -RemoteIPAddress 1.1.1.1 | Select-Object InterfaceAlias,DestinationPrefix,NextHop
+   Get-DnsClientServerAddress -InterfaceAlias uni-vpn -AddressFamily IPv4 | Select-Object -ExpandProperty ServerAddresses
+   curl.exe -4 --max-time 15 https://api.ipify.org
+   ```
+
+   The effective route should use `uni-vpn`; its DNS list should contain `1.1.1.1` and `8.8.8.8`. The public IP should differ from the baseline and match the expected VPS exit. Do not publish the IP values.
+
+## Disconnect and recover
+
+1. Press **Disconnect** and wait for **Disconnected**.
+2. Run the effective-route and public-IP commands again, plus this route check:
+
+   ```powershell
+   Get-NetRoute -InterfaceAlias uni-vpn -DestinationPrefix 0.0.0.0/0 -ErrorAction SilentlyContinue
+   ```
+
+   The effective route should return to the baseline adapter, the public IP should return to the baseline value, and the app-managed `uni-vpn` default route should be gone. The `uni-vpn` adapter may be absent after disconnect; that is expected.
+3. Close the application normally. Report the status transitions, whether the route/DNS/IP checks matched, and any error text. If the network does not recover, report that immediately. Do not terminate an arbitrary `xray.exe`: another VPN client may also use that executable name.
+
+This gate tests system routing with the selected VPS. A separate gate must still test direct, block, geodata, and Zapret paths together, Discord voice/UDP, YouTube playback, and recovery after an abnormal process exit.

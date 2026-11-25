@@ -85,12 +85,12 @@ Manual profile tests on 2026-11-24 cover field validation, repository persistenc
 
 Set `UNI_VPN_LIVE_TEST=1` and provide `secrets/subscription-url.txt` to fetch a real subscription and ask the pinned Xray executable to validate the resulting configuration. The URL and profile content must not appear in test output. This gate passed locally on 2026-11-22. Substituting an invalid TUN protocol made the live test fail; restoring it made the test pass again.
 
-`test/live_proxy_connectivity_test.dart` is another opt-in gate. It starts the pinned Xray core with a local HTTP proxy and the imported VLESS + REALITY profile, then completes an HTTPS request through that proxy. This passed on 2026-11-23. Replacing the VLESS server address with loopback made it fail with a handshake error; restoring it passed. A separate VPN was active on the host, so the test does not establish which underlay carried the VLESS connection. It does not start TUN or modify system routes.
+`test/live_proxy_connectivity_test.dart` is another opt-in gate. It starts the pinned Xray core with a local HTTP proxy and the imported VLESS + REALITY profile, then completes an HTTPS request through that proxy. This passed on 2026-11-23. Replacing the VLESS server address with loopback made it fail with a handshake error; restoring it passed. The user reran both opt-in subscription and proxy tests on 2026-11-24 with the other VPN off and reported `+2: All tests passed!`. This supports direct VLESS connectivity to the user's VPS. The test does not start TUN or modify system routes.
 
 ## Gates still required for Version 1
 
 - The refactored Xray installer downloaded the official pinned archive into an ignored, isolated folder, verified its SHA-256, installed the required executable and geodata, and returned successfully on a second run on 2026-11-23. The Settings button is covered by a widget test; an installed-app UI download still needs a smoke test.
 - Build the native Windows runner with the Visual Studio C++ workload and ATL component. This passed on 2026-11-23 after ATL installation. The executable launched, displayed the home/settings/graph screens, fetched the official Zapret release version, and closed normally. After the window change, the native window measured 447 × 674 pixels, with the UI filling its width and the path editor contained within it.
-- Run the app on Windows and verify connection, disconnection, route and DNS restoration, and failure recovery with the user's VPS.
+- Run the [Windows system tunnel smoke test](WINDOWS_SMOKE.md) and verify connection, disconnection, route and public-IP restoration with the user's VPS. DNS leak behavior and abnormal-exit recovery need separate checks.
 - Verify Zapret strategy behavior, Discord voice/UDP, and YouTube access with and without Xray TUN active.
 - Exercise the installed application through its UI in a Windows smoke test.

@@ -13,7 +13,7 @@ The Flutter application can import a VLESS + REALITY link or an HTTPS subscripti
 3. Run `flutter pub get`.
 4. Run `flutter run -d windows` once `flutter doctor -v` reports the Windows toolchain ready. In Settings, use **Install verified Xray core** to download the pinned release and verify its SHA-256. Developers may instead run `powershell -ExecutionPolicy Bypass -File scripts/install-xray.ps1` into ignored `runtime/`.
 
-The app uses its verified Xray installation in the application support directory. For development, it also accepts `UNI_VPN_XRAY_PATH` or `runtime/xray/v26.10.31/xray.exe` relative to the working directory. The current TUN setup may require administrator rights. Native connection behavior has not yet passed a real Windows smoke test.
+The app uses its verified Xray installation in the application support directory. For development, it also accepts `UNI_VPN_XRAY_PATH` or `runtime/xray/v26.10.31/xray.exe` relative to the working directory. The current TUN setup may require administrator rights. Native connection behavior has not yet passed a real Windows smoke test; follow [the Windows system tunnel smoke procedure](docs/WINDOWS_SMOKE.md) to verify it.
 
 Saving a `geosite` or `geoip` path checks its category against the selected Xray executable and its installed data files. Install the verified core before adding these rules. This check does not change system routing or establish that a category contains a particular destination.
 
