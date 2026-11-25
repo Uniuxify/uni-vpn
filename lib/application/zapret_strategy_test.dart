@@ -1,3 +1,4 @@
+import '../domain/service_groups.dart';
 import '../domain/zapret_plan.dart';
 import 'zapret_manager.dart';
 import 'zapret_probe_io.dart'
@@ -81,7 +82,12 @@ class ZapretStrategyTester {
       checks[target] = await probe.check(target);
     }
     final results = <ZapretStrategyResult>[];
-    const plan = ZapretPlan(['discord.com', 'youtube.com']);
+    final plan = ZapretPlan(
+      {
+        for (final target in ZapretTarget.values)
+        ...serviceGroupById(target.name)!.domainSuffixes,
+      }.toList()..sort(),
+    );
     for (var index = 0; index < strategies.length; index++) {
       if (shouldStop?.call() == true) break;
       final strategy = strategies[index];

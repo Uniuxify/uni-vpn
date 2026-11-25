@@ -108,7 +108,19 @@ void main() {
       expect(manager.startCount, 2);
       expect(manager.stopCount, 2);
       expect(manager.activeStrategy, isNull);
-      expect(manager.lastPlan!.domains, ['discord.com', 'youtube.com']);
+      expect(manager.lastPlan!.domains, [
+        'discord.com',
+        'discord.gg',
+        'discord.media',
+        'discordapp.com',
+        'discordapp.net',
+        'discordcdn.com',
+        'googlevideo.com',
+        'youtu.be',
+        'youtube-nocookie.com',
+        'youtube.com',
+        'ytimg.com',
+      ]);
     },
   );
 
