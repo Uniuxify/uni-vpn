@@ -17,6 +17,7 @@ class _Backend implements VpnBackend {
   final Completer<void>? connectGate;
   int disconnectCount = 0;
   int prepareCount = 0;
+  bool failDisconnect = false;
   final exitEvents = StreamController<String>.broadcast();
   @override
   Stream<String> get unexpectedExits => exitEvents.stream;
@@ -34,6 +35,9 @@ class _Backend implements VpnBackend {
   @override
   Future<void> disconnect() async {
     disconnectCount++;
+    if (failDisconnect) {
+      throw StateError('Cleanup is incomplete. Retry Disconnect.');
+    }
   }
 }
 
@@ -119,6 +123,26 @@ Future<(AppController, MemoryZapretManager)> _setup(
 }
 
 void main() {
+  test('Failed cleanup is visible and Disconnect can be retried', () async {
+    final backend = _Backend()..failDisconnect = true;
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: backend,
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    controller.status = ConnectionStatus.connected;
+    await controller.disconnect();
+    expect(controller.status, ConnectionStatus.error);
+    expect(controller.error, contains('Cleanup is incomplete'));
+    expect(controller.busy, isFalse);
+    backend.failDisconnect = false;
+    await controller.disconnect();
+    expect(controller.status, ConnectionStatus.disconnected);
+    expect(controller.error, isEmpty);
+    expect(backend.disconnectCount, 2);
+  });
   test('Layout changes while connected preserve traffic and reconnection is rejected', () async {
     final repository = MemoryRepository();
     final backend = _Backend();

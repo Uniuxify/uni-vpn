@@ -230,6 +230,11 @@ class _HomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                if (controller.status == ConnectionStatus.error)
+                  TextButton(
+                    onPressed: controller.busy ? null : controller.disconnect,
+                    child: const Text('Retry cleanup'),
+                  ),
                 Padding(
                   padding: EdgeInsets.symmetric(vertical: gap),
                   child: Center(

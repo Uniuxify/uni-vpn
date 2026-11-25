@@ -62,6 +62,26 @@ class _StrategyTesterStub extends ZapretStrategyTester {
 }
 
 void main() {
+  testWidgets('Connection error offers cleanup without reconnecting', (
+    tester,
+  ) async {
+    final backend = FakeBackend();
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: backend,
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    controller.status = ConnectionStatus.error;
+    controller.error = 'Cleanup is incomplete.';
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(find.text('Retry cleanup'));
+    await tester.pumpAndSettle();
+    expect(backend.disconnectCount, 1);
+    expect(find.text('Disconnected'), findsOneWidget);
+    expect(find.text('Retry cleanup'), findsNothing);
+  });
   testWidgets(
     'Expanded graph uses available height and supports zoom and return',
     (tester) async {

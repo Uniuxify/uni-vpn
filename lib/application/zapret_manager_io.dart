@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'process_shutdown_io.dart';
+
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -244,13 +246,9 @@ class WindowsZapretManager implements ZapretManager {
   Future<void> stop() async {
     _ready = false;
     final process = _process;
-    _process = null;
     if (process != null) {
-      process.kill();
-      await process.exitCode.timeout(
-        const Duration(seconds: 3),
-        onTimeout: () => -1,
-      );
+      await stopOwnedProcess(process, 'Zapret');
+      _process = null;
     }
     final hostlist = _hostlist;
     _hostlist = null;

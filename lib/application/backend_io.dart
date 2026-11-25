@@ -9,6 +9,7 @@ import 'active_config_file.dart';
 import 'backend.dart';
 import 'connection_health_io.dart';
 import 'private_config_directory.dart';
+import 'process_shutdown_io.dart';
 import 'tun_readiness_io.dart';
 import 'xray_executable_io.dart';
 
@@ -126,13 +127,9 @@ class WindowsXrayBackend implements VpnBackend {
   Future<void> disconnect() async {
     _ready = false;
     final process = _process;
-    _process = null;
     if (process != null) {
-      process.kill();
-      await process.exitCode.timeout(
-        const Duration(seconds: 3),
-        onTimeout: () => -1,
-      );
+      await stopOwnedProcess(process, 'Xray');
+      _process = null;
     }
     final configFile = _configFile;
     _configFile = null;

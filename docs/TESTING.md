@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+Process shutdown tests cover an unresponsive handle and termination of a real long-running PowerShell child that performs no network operations. Omitting `kill` failed the invocation assertion and real-child shutdown timeout. The controller cleanup test failed when an error was incorrectly reported as Disconnected. The Home retry test failed when its action was made inert. All mutations were restored. Xray and Zapret now retain their process handles until exit is confirmed and report shutdown timeouts; these checks do not establish route restoration or cleanup of processes orphaned by an application crash.
+
 The expanded-graph widget journey opens Graph, expands it, verifies increased viewport height, checks 1.25× zoom geometry and its inverse, then returns to the path list. Forcing the expanded canvas to stay 190 pixels high made its height assertion fail. Source was restored before the full suite. The expanded view listens to the same controller as the main graph; it does not create a separate routing policy. Native inspection of this view remains required.
 
 Pointer-based reconnection tests drag a path handle onto Block, check the saved exit, and repeat with Zapret to verify the visible error and unchanged Direct exit. Disabling the drag acceptance callback made both attempt-count assertions fail. A controller test saves layout while marked Connected, verifies unchanged traffic rules and status, and rejects exit changes; saving zero coordinates made its persistence assertion fail. Sources were restored before the full suite. The controller test does not start a real tunnel.
