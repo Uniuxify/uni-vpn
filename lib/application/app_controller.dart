@@ -116,8 +116,34 @@ class AppController extends ChangeNotifier {
   String error = '';
   bool _busy = false;
   bool _stateBusy = false;
+  bool _connectCancelled = false;
   bool get busy => _busy || _stateBusy;
   set busy(bool value) => _busy = value;
+  bool get canCancelConnect =>
+      status == ConnectionStatus.preparing ||
+      status == ConnectionStatus.connecting;
+  bool get cancellingConnect => _connectCancelled;
+
+  void cancelConnect() {
+    if (!canCancelConnect) return;
+    _connectCancelled = true;
+    status = ConnectionStatus.disconnecting;
+    final activeBackend = backend;
+    if (activeBackend is CancellableVpnBackend) activeBackend.cancelStartup();
+    notifyListeners();
+  }
+
+  void _checkConnectCancelled() {
+    if (_connectCancelled) throw StateError('Connection cancelled.');
+  }
+
+  Future<void> _stopComponents() async {
+    try {
+      await backend.disconnect();
+    } finally {
+      await zapretManager.stop();
+    }
+  }
 
   Future<void> _onBackendExit(String message) async {
     if (status != ConnectionStatus.connected) return;
@@ -126,11 +152,7 @@ class AppController extends ChangeNotifier {
     error = message;
     notifyListeners();
     try {
-      try {
-        await backend.disconnect();
-      } finally {
-        await zapretManager.stop();
-      }
+      await _stopComponents();
     } catch (cleanupError) {
       error = '$message Cleanup failed: $cleanupError';
     } finally {
@@ -561,8 +583,10 @@ class AppController extends ChangeNotifier {
       final configuration = compileXrayConfig(policy, profiles);
       final zapretPlan = ZapretPlan.fromPolicy(policy);
       await verifyNetworkPrivileges?.call();
+      _checkConnectCancelled();
       status = ConnectionStatus.connecting;
       notifyListeners();
+      _checkConnectCancelled();
       if (zapretPlan != null) {
         final version = zapretInstalled;
         final strategy = selectedZapretStrategy;
@@ -578,27 +602,38 @@ class AppController extends ChangeNotifier {
           bindToPhysicalInterface: true,
         );
       }
+      _checkConnectCancelled();
       try {
         await backend.connect(configuration);
       } catch (_) {
-        if (zapretPlan != null) await zapretManager.stop();
-        rethrow;
-      }
-      if (_componentFailure != null) {
-        try {
-          await backend.disconnect();
-        } finally {
+        if (!_connectCancelled && zapretPlan != null) {
           await zapretManager.stop();
         }
+        rethrow;
+      }
+      _checkConnectCancelled();
+      if (_componentFailure != null) {
+        await _stopComponents();
         throw StateError(_componentFailure!);
       }
       status = ConnectionStatus.connected;
     } catch (exception) {
-      status = ConnectionStatus.error;
-      error = exception is FormatException
-          ? exception.message
-          : exception.toString().replaceFirst('Bad state: ', '');
+      if (_connectCancelled) {
+        try {
+          await _stopComponents();
+          status = ConnectionStatus.disconnected;
+        } catch (cleanupError) {
+          status = ConnectionStatus.error;
+          error = 'Connection cancellation cleanup failed: $cleanupError';
+        }
+      } else {
+        status = ConnectionStatus.error;
+        error = exception is FormatException
+            ? exception.message
+            : exception.toString().replaceFirst('Bad state: ', '');
+      }
     } finally {
+      _connectCancelled = false;
       busy = false;
       notifyListeners();
     }
@@ -610,11 +645,7 @@ class AppController extends ChangeNotifier {
     status = ConnectionStatus.disconnecting;
     notifyListeners();
     try {
-      try {
-        await backend.disconnect();
-      } finally {
-        await zapretManager.stop();
-      }
+      await _stopComponents();
       status = ConnectionStatus.disconnected;
       error = '';
     } catch (exception) {

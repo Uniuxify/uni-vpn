@@ -15,7 +15,8 @@ import 'process_shutdown_io.dart';
 import 'tun_readiness_io.dart';
 import 'xray_executable_io.dart';
 
-class WindowsXrayBackend implements VpnBackend, CoreDiagnosticSource {
+class WindowsXrayBackend
+    implements CancellableVpnBackend, CoreDiagnosticSource {
   WindowsXrayBackend({Future<Directory> Function()? supportDirectory})
     : _supportDirectory = supportDirectory ?? getApplicationSupportDirectory;
 
@@ -25,6 +26,7 @@ class WindowsXrayBackend implements VpnBackend, CoreDiagnosticSource {
   Process? _process;
   ConnectionMonitor? _monitor;
   File? _configFile;
+  Completer<void>? _startupCancellation;
   bool _ready = false;
   int? _earlyExitCode;
   final _unexpectedExits = StreamController<String>.broadcast();
@@ -61,9 +63,44 @@ class WindowsXrayBackend implements VpnBackend, CoreDiagnosticSource {
     if (!Platform.isWindows) {
       throw StateError('This backend is available on Windows only.');
     }
-    if (_process != null) throw StateError('Xray is already running.');
+    if (_process != null || _startupCancellation != null) {
+      throw StateError('Xray is already running or starting.');
+    }
+    final cancellation = Completer<void>();
+    _startupCancellation = cancellation;
+    try {
+      await _connect(configuration, cancellation);
+    } finally {
+      _startupCancellation = null;
+    }
+  }
+
+  @override
+  void cancelStartup() {
+    final cancellation = _startupCancellation;
+    if (cancellation != null && !cancellation.isCompleted) {
+      cancellation.complete();
+    }
+  }
+
+  Future<void> _connect(
+    Map<String, Object?> configuration,
+    Completer<void> cancellation,
+  ) async {
+    void checkCancelled() {
+      if (cancellation.isCompleted) throw StateError('Xray startup cancelled.');
+    }
+
+    Future<T> untilCancelled<T>(Future<T> operation) => Future.any([
+      operation,
+      cancellation.future.then<T>(
+        (_) => throw StateError('Xray startup cancelled.'),
+      ),
+    ]);
+
     coreDiagnostics.startAttempt();
     await prepare();
+    checkCancelled();
     _ready = false;
     _earlyExitCode = null;
     final executable = await findXrayExecutable(
@@ -85,6 +122,7 @@ class WindowsXrayBackend implements VpnBackend, CoreDiagnosticSource {
     final environment = {'XRAY_LOCATION_ASSET': executable.parent.path};
     try {
       await activeConfig.use(jsonEncode(effectiveConfiguration), (path) async {
+        checkCancelled();
         final validation = await Process.run(
           executable.path,
           ['run', '-test', '-c', path],
@@ -94,6 +132,7 @@ class WindowsXrayBackend implements VpnBackend, CoreDiagnosticSource {
         if (validation.exitCode != 0) {
           throw StateError('Xray rejected the generated configuration.');
         }
+        checkCancelled();
         final process = await Process.start(
           executable.path,
           ['run', '-c', path],
@@ -113,23 +152,30 @@ class WindowsXrayBackend implements VpnBackend, CoreDiagnosticSource {
         });
         unawaited(coreDiagnostics.consume(process.stdout));
         unawaited(coreDiagnostics.consume(process.stderr));
-        final exitedEarly = await Future.any<bool>([
-          process.exitCode.then((_) => true),
-          Future<bool>.delayed(const Duration(seconds: 2), () => false),
-        ]);
+        final exitedEarly = await untilCancelled(
+          Future.any<bool>([
+            process.exitCode.then((_) => true),
+            Future<bool>.delayed(const Duration(seconds: 2), () => false),
+          ]),
+        );
         if (exitedEarly) {
           throw StateError(
             'Xray stopped during startup. Check administrator rights and TUN availability.',
           );
         }
-        await checkConnectionHealth(probePort, useVless: useVless);
-        await WindowsTunReadiness().verify();
+        await untilCancelled(
+          checkConnectionHealth(probePort, useVless: useVless),
+        );
+        checkCancelled();
+        await untilCancelled(WindowsTunReadiness().verify());
+        checkCancelled();
         if (_earlyExitCode != null) {
           throw StateError('Xray stopped before connection became ready.');
         }
         _ready = true;
       });
       _configFile = null;
+      checkCancelled();
       _monitor = ConnectionMonitor(
         probe: () async {
           await checkConnectionHealth(probePort, useVless: useVless);

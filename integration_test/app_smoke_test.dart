@@ -46,11 +46,18 @@ class _PolicySmokeRepository extends WindowsRepository {
   Future<String?> loadSubscriptionUrl() async => null;
 }
 
-class _ControlledBackend extends _OfflineBackend {
+class _ControlledBackend extends _OfflineBackend
+    implements CancellableVpnBackend {
   final starting = Completer<void>();
   final stopping = Completer<void>();
   int starts = 0;
   int stops = 0;
+  int cancellations = 0;
+
+  @override
+  void cancelStartup() {
+    cancellations++;
+  }
 
   @override
   Future<void> connect(Map<String, Object?> configuration) {
@@ -320,7 +327,6 @@ void main() {
     await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));
     expect(find.text('Disconnected'), findsOneWidget);
-    final connect = find.text('Connect');
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -329,7 +335,7 @@ void main() {
     expect(find.text('Connected'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(zapret.startCount, 1);
-    await tester.tap(connect, warnIfMissed: false);
+    await controller.connect();
     await tester.pump();
     expect(backend.starts, 1);
 
@@ -348,6 +354,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Disconnected'), findsOneWidget);
     expect(find.text('Connect'), findsOneWidget);
+    expect(zapret.stopCount, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Native power button cancels an in-flight connection', (
+    tester,
+  ) async {
+    final backend = _ControlledBackend();
+    final zapret = MemoryZapretManager()
+      ..installed = '1.10.4'
+      ..availableStrategies = ['general.bat'];
+    final repository = MemoryRepository()
+      ..policy = RoutingPolicy(
+        paths: [
+          createPath(
+            name: 'Cancel after starting Zapret',
+            conditions: const [
+              Condition(ConditionKind.domainSuffix, 'example.com'),
+            ],
+            exit: ExitKind.direct,
+            zapret: true,
+            priority: 10,
+          ),
+        ],
+      );
+    final controller = AppController(
+      repository: repository,
+      backend: backend,
+      zapretManager: zapret,
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    final power = find.byKey(const Key('connectionButton'));
+    await tester.tap(power);
+    await tester.pump();
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(backend.starts, 1);
+    expect(zapret.startCount, 1);
+    await tester.tap(power);
+    await tester.pump();
+    expect(find.text('Cancelling connection'), findsOneWidget);
+    expect(backend.cancellations, 1);
+
+    backend.starting.complete();
+    await tester.pump();
+    expect(find.text('Connected'), findsNothing);
+    expect(find.text('Cancelling connection'), findsOneWidget);
+    expect(backend.stops, 1);
+    expect(zapret.stopCount, 0);
+    backend.stopping.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Disconnected'), findsOneWidget);
     expect(zapret.stopCount, 1);
     await tester.pumpWidget(const SizedBox.shrink());
   });

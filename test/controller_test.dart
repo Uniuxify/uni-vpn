@@ -165,6 +165,59 @@ Future<(AppController, MemoryZapretManager)> _setup(
 
 void main() {
   test(
+    'Cancelling during preparation prevents the network from starting',
+    () async {
+      final permission = Completer<void>();
+      final backend = _Backend();
+      final zapret = MemoryZapretManager();
+      final controller = AppController(
+        repository: MemoryRepository(),
+        backend: backend,
+        zapretManager: zapret,
+        verifyNetworkPrivileges: () => permission.future,
+      );
+      addTearDown(controller.dispose);
+      final states = <ConnectionStatus>[];
+      controller.addListener(() => states.add(controller.status));
+      final activation = controller.connect();
+      expect(controller.status, ConnectionStatus.preparing);
+      controller.cancelConnect();
+      expect(controller.status, ConnectionStatus.disconnecting);
+      permission.complete();
+      await activation;
+      expect(backend.connectCount, 0);
+      expect(zapret.startCount, 0);
+      expect(states, isNot(contains(ConnectionStatus.connecting)));
+      expect(controller.status, ConnectionStatus.disconnected);
+    },
+  );
+
+  test('Cancellation reports cleanup failure and supports retry', () async {
+    final startup = Completer<void>();
+    final backend = _Backend(connectGate: startup)..failDisconnect = true;
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: backend,
+      zapretManager: MemoryZapretManager(),
+    );
+    addTearDown(controller.dispose);
+    final activation = controller.connect();
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.status, ConnectionStatus.connecting);
+    controller.cancelConnect();
+    startup.complete();
+    await activation;
+    expect(controller.status, ConnectionStatus.error);
+    expect(
+      controller.error,
+      contains('Connection cancellation cleanup failed'),
+    );
+    backend.failDisconnect = false;
+    await controller.disconnect();
+    expect(controller.status, ConnectionStatus.disconnected);
+    expect(backend.disconnectCount, 2);
+  });
+  test(
     'Missing Windows privileges prevents starting either network component',
     () async {
       final backend = _Backend();

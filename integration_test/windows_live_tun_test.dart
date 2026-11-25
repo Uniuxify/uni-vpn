@@ -6,6 +6,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
     show
         DropdownButtonFormField,
+        Key,
         ListView,
         NavigationBar,
         Scrollable,
@@ -397,6 +398,9 @@ void main() {
   final testReferenceGraph =
       appOrder &&
       Platform.environment['UNI_VPN_LIVE_REFERENCE_GRAPH_TEST'] == '1';
+  final testCancelConnect =
+      appOrder &&
+      Platform.environment['UNI_VPN_LIVE_CANCEL_CONNECT_TEST'] == '1';
   final physicalCapture =
       Platform.environment['UNI_VPN_LIVE_ZAPRET_PHYSICAL_INTERFACE'] == '1';
   final strategy =
@@ -802,6 +806,43 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
+            if (testCancelConnect) {
+              final power = find.byKey(const Key('connectionButton'));
+              await tester.tap(power);
+              await tester.pump();
+              try {
+                final deadline = DateTime.now().add(
+                  const Duration(seconds: 20),
+                );
+                var processStarted = false;
+                while (controller.canCancelConnect &&
+                    DateTime.now().isBefore(deadline)) {
+                  processStarted = await _runsInstalledXray(temp);
+                  if (processStarted) break;
+                  await tester.pump(const Duration(milliseconds: 100));
+                }
+                expect(processStarted, isTrue);
+                expect(find.text('Cancel'), findsOneWidget);
+                await tester.tap(power);
+                await tester.pumpAndSettle(
+                  const Duration(milliseconds: 100),
+                  EnginePhase.sendSemanticsUpdate,
+                  const Duration(seconds: 30),
+                );
+                expect(controller.status, ConnectionStatus.disconnected);
+                expect(await _runsInstalledXray(temp), isFalse);
+                expect(await _zapretProcessCount(), 0);
+                expect(await findWindowsPhysicalInterface(), baseRoute);
+                debugPrint(
+                  'Cancelling startup stopped both cores and restored the physical route.',
+                );
+              } finally {
+                if (controller.canCancelConnect) {
+                  controller.cancelConnect();
+                  await tester.pumpAndSettle();
+                }
+              }
+            }
             await tester.tap(find.text('Connect'));
             await tester.pumpAndSettle(
               const Duration(milliseconds: 100),

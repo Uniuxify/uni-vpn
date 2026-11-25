@@ -184,12 +184,23 @@ class _HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final connected = controller.status == ConnectionStatus.connected;
+    final canCancel = controller.canCancelConnect;
+    final action = canCancel
+        ? 'Cancel'
+        : controller.cancellingConnect
+        ? 'Cancelling…'
+        : connected
+        ? 'Disconnect'
+        : 'Connect';
     final label = switch (controller.status) {
       ConnectionStatus.disconnected => 'Disconnected',
       ConnectionStatus.preparing => 'Preparing',
       ConnectionStatus.connecting => 'Connecting',
       ConnectionStatus.connected => 'Connected',
-      ConnectionStatus.disconnecting => 'Disconnecting',
+      ConnectionStatus.disconnecting =>
+        controller.cancellingConnect
+            ? 'Cancelling connection'
+            : 'Disconnecting',
       ConnectionStatus.error => 'Connection error',
     };
     return LayoutBuilder(
@@ -228,13 +239,15 @@ class _HomeScreen extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: gap),
                   child: Center(
                     child: Semantics(
-                      label: connected ? 'Disconnect VPN' : 'Connect VPN',
+                      label: '$action VPN',
                       button: true,
                       child: InkWell(
                         key: const Key('connectionButton'),
                         customBorder: const CircleBorder(),
                         focusColor: const Color(0x55FFBF5D),
-                        onTap: controller.busy
+                        onTap: canCancel
+                            ? controller.cancelConnect
+                            : controller.busy
                             ? null
                             : () => connected
                                   ? controller.disconnect()
@@ -288,7 +301,7 @@ class _HomeScreen extends StatelessWidget {
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    connected ? 'Disconnect' : 'Connect',
+                                    action,
                                     style: const TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.bold,

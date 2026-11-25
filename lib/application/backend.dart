@@ -9,4 +9,8 @@ abstract interface class VpnBackend {
   Future<void> disconnect();
 }
 
+abstract interface class CancellableVpnBackend implements VpnBackend {
+  void cancelStartup();
+}
+
 VpnBackend createBackend() => implementation.createBackend();
