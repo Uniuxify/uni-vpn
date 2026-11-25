@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'process_shutdown_io.dart';
 import 'installer_process_io.dart';
+import 'tun_readiness_io.dart';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -207,6 +208,7 @@ class WindowsZapretManager implements ZapretManager {
     ZapretPlan plan, {
     required String version,
     required String strategy,
+    bool bindToPhysicalInterface = false,
   }) async {
     if (!Platform.isWindows) {
       throw StateError('Zapret is available on Windows only.');
@@ -217,6 +219,9 @@ class WindowsZapretManager implements ZapretManager {
     if (!(await strategies(version)).contains(strategy)) {
       throw StateError('Select an installed Zapret strategy.');
     }
+    final interfaceIndex = bindToPhysicalInterface
+        ? await findWindowsPhysicalInterface()
+        : captureInterfaceIndex;
     final root = await _root;
     final package = Directory(
       '${root.path}${Platform.pathSeparator}$version${Platform.pathSeparator}zapret-discord-youtube-$version',
@@ -255,7 +260,7 @@ class WindowsZapretManager implements ZapretManager {
         googleDomains: googleDomains,
       );
       final process = await Process.start(executable.path, [
-        if (captureInterfaceIndex case final index?) '--wf-iface=$index',
+        if (interfaceIndex != null) '--wf-iface=$interfaceIndex',
         ...arguments,
       ], workingDirectory: bin.path);
       _process = process;

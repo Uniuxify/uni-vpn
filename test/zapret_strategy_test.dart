@@ -40,8 +40,14 @@ class _FailingManager extends MemoryZapretManager {
     ZapretPlan plan, {
     required String version,
     required String strategy,
+    bool bindToPhysicalInterface = false,
   }) async {
-    await super.start(plan, version: version, strategy: strategy);
+    await super.start(
+      plan,
+      version: version,
+      strategy: strategy,
+      bindToPhysicalInterface: bindToPhysicalInterface,
+    );
     if (strategy == 'general (A).bat') throw StateError('Could not start.');
   }
 }

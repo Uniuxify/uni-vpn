@@ -21,6 +21,7 @@ class WebZapretManager implements ZapretManager {
     ZapretPlan plan, {
     required String version,
     required String strategy,
+    bool bindToPhysicalInterface = false,
   }) async => throw StateError('Zapret is available on Windows only.');
   @override
   Future<void> stop() async {}

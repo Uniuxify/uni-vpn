@@ -10,6 +10,7 @@ import 'package:uni_vpn_client/application/zapret_strategy_test.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
+import 'package:uni_vpn_client/domain/zapret_plan.dart';
 
 class _Backend implements VpnBackend {
   _Backend({this.fail = false, this.connectGate});
@@ -59,6 +60,19 @@ class _PendingRuleDataValidator implements RuleDataValidator {
   Future<void> validate(RoutingPolicy policy) => gate.future;
 }
 
+class _ZapretWithoutPhysicalRoute extends MemoryZapretManager {
+  @override
+  Future<void> start(
+    ZapretPlan plan, {
+    required String version,
+    required String strategy,
+    bool bindToPhysicalInterface = false,
+  }) async {
+    if (bindToPhysicalInterface) throw StateError('No physical IPv4 route.');
+    await super.start(plan, version: version, strategy: strategy);
+  }
+}
+
 class _StrategyProbe implements ZapretProbe {
   _StrategyProbe(this.manager);
   final MemoryZapretManager manager;
@@ -93,6 +107,7 @@ class _CancelOnFirstProbe implements ZapretProbe {
 Future<(AppController, MemoryZapretManager)> _setup(
   _Backend backend, {
   bool withStrategyTester = false,
+  MemoryZapretManager? zapretManager,
 }) async {
   final profile = parseVlessUri(
     'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=www.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd&fp=chrome&type=tcp#Home',
@@ -114,7 +129,7 @@ Future<(AppController, MemoryZapretManager)> _setup(
   final repository = MemoryRepository()
     ..policy = RoutingPolicy(paths: [proxy, discord])
     ..profiles = [profile];
-  final zapret = MemoryZapretManager()
+  final zapret = (zapretManager ?? MemoryZapretManager())
     ..installed = '1.10.4'
     ..availableStrategies = ['general.bat'];
   final controller = AppController(
@@ -608,6 +623,7 @@ void main() {
       await controller.connect();
       expect(controller.status, ConnectionStatus.connected);
       expect(zapret.lastPlan!.domains, ['discord.com']);
+      expect(zapret.lastBoundToPhysicalInterface, isTrue);
       expect(zapret.startCount, 1);
       await controller.disconnect();
       expect(controller.status, ConnectionStatus.disconnected);
@@ -622,5 +638,19 @@ void main() {
     expect(controller.status, ConnectionStatus.error);
     expect(zapret.startCount, 1);
     expect(zapret.stopCount, 1);
+  });
+
+  test('a missing physical route for Zapret prevents Xray startup', () async {
+    final backend = _Backend();
+    final (controller, zapret) = await _setup(
+      backend,
+      zapretManager: _ZapretWithoutPhysicalRoute(),
+    );
+    addTearDown(controller.dispose);
+    await controller.connect();
+    expect(controller.status, ConnectionStatus.error);
+    expect(controller.error, contains('physical IPv4 route'));
+    expect(backend.connectCount, 0);
+    expect(zapret.activeStrategy, isNull);
   });
 }

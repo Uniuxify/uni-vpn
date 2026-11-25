@@ -3,8 +3,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
+import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
+import 'package:uni_vpn_client/application/tun_readiness_io.dart';
 import 'package:uni_vpn_client/application/windows_privileges.dart';
 import 'package:uni_vpn_client/application/zapret_manager_io.dart';
 import 'package:uni_vpn_client/application/zapret_strategy_test.dart';
@@ -94,33 +97,6 @@ String? _readPublicIPv4(ProcessResult response) {
   return value;
 }
 
-// Only start on an ordinary physical route to avoid disturbing another tunnel.
-Future<String> _physicalRouteIndex() async {
-  const script = r'''
-$ErrorActionPreference = 'Stop'
-$best = Find-NetRoute -RemoteIPAddress '1.1.1.1' | Where-Object { $_.DestinationPrefix } | Select-Object -First 1
-if (-not $best) { exit 1 }
-$physical = @(Get-NetAdapter -Physical | Where-Object { $_.ifIndex -eq $best.InterfaceIndex -and $_.Status -eq 'Up' })
-if ($physical.Count -ne 1) { exit 1 }
-$best.InterfaceIndex
-''';
-  final result = await Process.run('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-WindowStyle',
-    'Hidden',
-    '-Command',
-    script,
-  ]);
-  final index = result.stdout.toString().trim();
-  if (result.exitCode != 0 || int.tryParse(index) == null) {
-    throw StateError(
-      'The IPv4 probe has no active physical route. Disconnect other VPNs and retry.',
-    );
-  }
-  return index;
-}
-
 Future<VlessProfile> _loadProfile(File fixture) async {
   final subscription = SubscriptionClient();
   try {
@@ -141,7 +117,7 @@ Future<bool> _checkStunPhase(
   InternetAddress server,
   String baseline,
   String phase,
-  String physicalIndex, {
+  int physicalIndex, {
   bool expectTun = true,
 }) async {
   final route = await Process.run('powershell.exe', [
@@ -184,8 +160,9 @@ Future<bool> _checkZapretPhase(
   String strategy,
   String phase,
   String directBaseline,
-  String proxyBaseline,
-) async {
+  String proxyBaseline, {
+  bool requireYouTube = false,
+}) async {
   final scoped = await _request(_directHost);
   final unrelated = await _request(_plainDirectHost);
   final sameIPv4 = _readPublicIPv4(scoped) == directBaseline;
@@ -205,13 +182,19 @@ Future<bool> _checkZapretPhase(
   debugPrint(
     'YouTube HTTPS ($strategy): $phase=${elapsed == null ? 'failed' : 'passed'}',
   );
-  return sameIPv4 && unrelated.exitCode == 0 && differentProxyIPv4;
+  return sameIPv4 &&
+      unrelated.exitCode == 0 &&
+      differentProxyIPv4 &&
+      (!requireYouTube || elapsed != null);
 }
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['UNI_VPN_LIVE_TUN_TEST'] == '1';
   final withZapret = Platform.environment['UNI_VPN_LIVE_ZAPRET_TEST'] == '1';
+  final appOrder =
+      withZapret &&
+      Platform.environment['UNI_VPN_LIVE_ZAPRET_APP_CONNECT'] == '1';
   final physicalCapture =
       Platform.environment['UNI_VPN_LIVE_ZAPRET_PHYSICAL_INTERFACE'] == '1';
   final strategy =
@@ -220,7 +203,7 @@ void main() {
     'Windows TUN enforces Direct, VLESS, and Block together and restores the original route',
     (tester) async {
       await verifyWindowsNetworkPrivileges();
-      final baseRoute = await _physicalRouteIndex();
+      final baseRoute = await findWindowsPhysicalInterface();
       if (withZapret && await _zapretProcessCount() != 0) {
         throw StateError(
           'Stop the other Zapret process before running the coexistence test.',
@@ -291,8 +274,20 @@ void main() {
       final backend = WindowsXrayBackend(supportDirectory: () async => temp);
       final zapret = WindowsZapretManager(
         supportDirectory: () async => temp,
-        captureInterfaceIndex: physicalCapture ? int.parse(baseRoute) : null,
+        captureInterfaceIndex: physicalCapture && !appOrder ? baseRoute : null,
       );
+      final controller = appOrder
+          ? (AppController(
+                repository: MemoryRepository(),
+                backend: backend,
+                zapretManager: zapret,
+                verifyNetworkPrivileges: verifyWindowsNetworkPrivileges,
+              )
+              ..policy = policy
+              ..profiles = [profile]
+              ..zapretInstalled = _zapretVersion
+              ..selectedZapretStrategy = strategy)
+          : null;
       try {
         if (withZapret) {
           await _copyVerifiedZapretFixture(temp);
@@ -303,16 +298,25 @@ void main() {
           }
         }
         expect(
-          await _physicalRouteIndex() == baseRoute,
+          await findWindowsPhysicalInterface() == baseRoute,
           isTrue,
           reason: 'The baseline route must stay selected until the TUN starts.',
         );
         try {
-          await backend.connect(configuration);
+          if (controller != null) {
+            await controller.connect();
+            expect(
+              controller.status,
+              ConnectionStatus.connected,
+              reason: controller.error,
+            );
+          } else {
+            await backend.connect(configuration);
+          }
           final zapretPhases = <String, bool>{};
           final stunPhases = <String, bool>{};
           final serviceProbe = createZapretProbe();
-          if (withZapret) {
+          if (withZapret && !appOrder) {
             zapretPhases['before'] = await _checkZapretPhase(
               serviceProbe,
               strategy,
@@ -331,7 +335,7 @@ void main() {
               version: _zapretVersion,
               strategy: strategy,
             );
-          } else {
+          } else if (!withZapret) {
             expect(
               await _publicIPv4(_directHost) == directBaseline,
               isTrue,
@@ -346,6 +350,7 @@ void main() {
                 'during',
                 directBaseline,
                 proxyBaseline,
+                requireYouTube: appOrder,
               );
             } else {
               expect(
@@ -373,7 +378,7 @@ void main() {
               );
             }
           } finally {
-            if (withZapret) {
+            if (withZapret && !appOrder) {
               await zapret.stop();
               zapretPhases['after'] = await _checkZapretPhase(
                 serviceProbe,
@@ -393,27 +398,40 @@ void main() {
           if (withZapret) {
             expect(
               zapretPhases,
-              {'before': true, 'during': true, 'after': true},
-              reason: 'The Direct and VLESS HTTPS controls must pass in all phases.',
+              {
+                if (!appOrder) 'before': true,
+                'during': true,
+                if (!appOrder) 'after': true,
+              },
+              reason: 'The HTTPS controls must pass, including YouTube with app startup.',
             );
           }
           expect(
             stunPhases,
             {
-              if (withZapret) 'before': true,
+              if (withZapret && !appOrder) 'before': true,
               'during': true,
-              if (withZapret) 'after': true,
+              if (withZapret && !appOrder) 'after': true,
             },
             reason: 'Windows must select TUN and STUN must observe a different IPv4 in each phase.',
           );
         } finally {
-          try {
-            await backend.disconnect();
-          } finally {
-            if (withZapret) await zapret.stop();
+          if (controller != null) {
+            await controller.disconnect();
+            expect(
+              controller.status,
+              ConnectionStatus.disconnected,
+              reason: controller.error,
+            );
+          } else {
+            try {
+              await backend.disconnect();
+            } finally {
+              if (withZapret) await zapret.stop();
+            }
           }
           expect(
-            await _physicalRouteIndex() == baseRoute,
+            await findWindowsPhysicalInterface() == baseRoute,
             isTrue,
             reason: 'Disconnect must restore the original physical route.',
           );
@@ -440,6 +458,7 @@ void main() {
           reason: 'Disconnect must restore the STUN route and public IPv4.',
         );
       } finally {
+        controller?.dispose();
         await temp.delete(recursive: true);
       }
       if (withZapret) expect(await _zapretProcessCount(), 0);

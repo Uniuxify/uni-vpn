@@ -91,6 +91,24 @@ class WindowsTunReadiness {
   }
 }
 
+Future<int> findWindowsPhysicalInterface() async {
+  const script = r'''
+$ErrorActionPreference = 'Stop'
+$best = Find-NetRoute -RemoteIPAddress '1.1.1.1' | Where-Object DestinationPrefix | Select-Object -First 1
+if (-not $best) { exit 1 }
+$physical = @(Get-NetAdapter -Physical | Where-Object { $_.ifIndex -eq $best.InterfaceIndex -and $_.Status -eq 'Up' })
+if ($physical.Count -ne 1) { exit 1 }
+$best.InterfaceIndex
+''';
+  final index = int.tryParse((await _queryWindowsRouting(script) ?? '').trim());
+  if (index == null || index <= 0) {
+    throw StateError(
+      'Zapret needs an active physical IPv4 route. Disconnect other VPNs or reconnect your network, then try again.',
+    );
+  }
+  return index;
+}
+
 Future<String> _readWindowsSnapshot(String interfaceName) async {
   final script =
       '''
@@ -111,6 +129,10 @@ if (-not \$adapter) {
   dnsServers = \$dns
 } | ConvertTo-Json -Compress
 ''';
+  return await _queryWindowsRouting(script) ?? '{}';
+}
+
+Future<String?> _queryWindowsRouting(String script) async {
   final process = await Process.start('powershell.exe', [
     '-NoProfile',
     '-NonInteractive',
@@ -130,6 +152,5 @@ if (-not \$adapter) {
     },
   );
   final text = await output;
-  if (exitCode != 0) return '{}';
-  return text;
+  return exitCode == 0 ? text : null;
 }

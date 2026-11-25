@@ -16,6 +16,7 @@ abstract interface class ZapretManager {
     ZapretPlan plan, {
     required String version,
     required String strategy,
+    bool bindToPhysicalInterface = false,
   });
   Future<void> stop();
 }
@@ -28,6 +29,7 @@ class MemoryZapretManager implements ZapretManager {
   String? installed;
   List<String> availableStrategies = [];
   ZapretPlan? lastPlan;
+  bool? lastBoundToPhysicalInterface;
   String? activeStrategy;
   int startCount = 0;
   int stopCount = 0;
@@ -54,8 +56,10 @@ class MemoryZapretManager implements ZapretManager {
     ZapretPlan plan, {
     required String version,
     required String strategy,
+    bool bindToPhysicalInterface = false,
   }) async {
     lastPlan = plan;
+    lastBoundToPhysicalInterface = bindToPhysicalInterface;
     activeStrategy = strategy;
     startCount++;
   }

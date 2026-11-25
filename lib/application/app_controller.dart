@@ -519,6 +519,7 @@ class AppController extends ChangeNotifier {
           zapretPlan,
           version: version,
           strategy: strategy,
+          bindToPhysicalInterface: true,
         );
       }
       try {
