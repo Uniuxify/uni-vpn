@@ -18,6 +18,8 @@ The automated check also sends a UDP binding request to [Cloudflare's STUN servi
 
 To run the same check with Zapret, install the pinned fixture using `scripts/install-zapret.ps1`, stop any existing Zapret process, and also set `UNI_VPN_LIVE_ZAPRET_TEST=1` in the administrator PowerShell. The test copies the verified fixture to temporary storage, starts the scoped `general.bat` strategy through the application adapter, and verifies that it stays active during the routing checks and stops at disconnect. It also checks that an unrelated Direct HTTPS destination remains reachable. Clear both environment variables when done. This confirms coexistence and cleanup. A service-level comparison is still needed to show a change in reachability caused by the strategy.
 
+The Zapret variant also runs the app's YouTube HTTPS probe before starting Zapret, while the strategy is active, and after stopping it. TUN stays connected for all three samples. The test prints only pass or fail for each phase. A single sample per phase does not prove sustained video playback or voice connectivity.
+
 ## Before starting
 
 1. Disconnect other VPN clients. Confirm that the effective route is your normal network adapter, not `xray_tun` or another VPN adapter:

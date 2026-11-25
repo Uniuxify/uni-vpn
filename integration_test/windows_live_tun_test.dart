@@ -1,11 +1,13 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/application/windows_privileges.dart';
 import 'package:uni_vpn_client/application/zapret_manager_io.dart';
+import 'package:uni_vpn_client/application/zapret_strategy_test.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
@@ -178,6 +180,16 @@ void main() {
             profileId: profile.id,
             priority: 20,
           ),
+          if (withZapret)
+            createPath(
+              name: 'YouTube HTTPS strategy check',
+              conditions: const [
+                Condition(ConditionKind.domainSuffix, 'youtube.com'),
+              ],
+              exit: ExitKind.direct,
+              zapret: true,
+              priority: 15,
+            ),
           createPath(
             name: 'VLESS STUN fixture',
             conditions: [Condition(ConditionKind.ip, stunServer.address)],
@@ -205,6 +217,9 @@ void main() {
           reason: 'The baseline route must stay selected until the TUN starts.',
         );
         try {
+          await backend.connect(configuration);
+          final serviceProbe = withZapret ? createZapretProbe() : null;
+          final serviceBefore = await serviceProbe?.check(ZapretTarget.youtube);
           if (withZapret) {
             await zapret.start(
               ZapretPlan.fromPolicy(policy)!,
@@ -212,7 +227,7 @@ void main() {
               strategy: 'general.bat',
             );
           }
-          await backend.connect(configuration);
+          final serviceDuring = await serviceProbe?.check(ZapretTarget.youtube);
           expect(
             await _publicIPv4(_directHost) == directBaseline,
             isTrue,
@@ -244,6 +259,17 @@ void main() {
               1,
               reason: 'Zapret must remain running while TUN checks traffic.',
             );
+            await zapret.stop();
+            final serviceAfter = await serviceProbe!.check(
+              ZapretTarget.youtube,
+            );
+            String outcome(Duration? time) =>
+                time == null ? 'failed' : 'passed';
+            // Emit outcomes only. A reachable baseline is a valid observation.
+            debugPrint(
+              'YouTube HTTPS: before=${outcome(serviceBefore)} '
+              'during=${outcome(serviceDuring)} after=${outcome(serviceAfter)}',
+            );
           }
         } finally {
           try {
@@ -273,6 +299,6 @@ void main() {
       if (withZapret) expect(await _zapretProcessCount(), 0);
     },
     skip: !Platform.isWindows || !enabled,
-    timeout: const Timeout(Duration(minutes: 3)),
+    timeout: const Timeout(Duration(minutes: 4)),
   );
 }
