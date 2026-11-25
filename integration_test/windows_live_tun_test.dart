@@ -137,6 +137,48 @@ Future<VlessProfile> _loadProfile(File fixture) async {
   }
 }
 
+Future<bool> _checkStunPhase(
+  InternetAddress server,
+  String baseline,
+  String phase,
+  String physicalIndex, {
+  bool expectTun = true,
+}) async {
+  final route = await Process.run('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-WindowStyle',
+    'Hidden',
+    '-Command',
+    '''
+\$ErrorActionPreference = 'Stop'
+\$best = Find-NetRoute -RemoteIPAddress '${server.address}' | Where-Object DestinationPrefix | Select-Object -First 1
+if (-not \$best) { exit 1 }
+if (\$best.InterfaceAlias -eq 'uni-vpn') { 'tun' }
+elseif (\$best.InterfaceIndex -eq $physicalIndex) { 'physical' }
+else { 'other' }
+''',
+  ]);
+  final adapter = route.exitCode == 0
+      ? route.stdout.toString().trim()
+      : 'unknown';
+  String? mapped;
+  try {
+    mapped = await probeStunIPv4(server);
+  } on StateError {
+    // A failed probe must still record the route and allow the other phases.
+  }
+  final result = mapped == null
+      ? 'no valid reply'
+      : mapped == baseline
+      ? 'baseline IPv4'
+      : 'different IPv4';
+  debugPrint('VLESS UDP STUN ($phase): Windows route=$adapter, $result');
+  return expectTun
+      ? adapter == 'tun' && mapped != null && mapped != baseline
+      : adapter == 'physical' && mapped == baseline;
+}
+
 Future<bool> _checkZapretPhase(
   ZapretProbe probe,
   String strategy,
@@ -268,6 +310,7 @@ void main() {
         try {
           await backend.connect(configuration);
           final zapretPhases = <String, bool>{};
+          final stunPhases = <String, bool>{};
           final serviceProbe = createZapretProbe();
           if (withZapret) {
             zapretPhases['before'] = await _checkZapretPhase(
@@ -276,6 +319,12 @@ void main() {
               'before',
               directBaseline,
               proxyBaseline,
+            );
+            stunPhases['before'] = await _checkStunPhase(
+              stunServer,
+              stunBaseline,
+              'before',
+              baseRoute,
             );
             await zapret.start(
               ZapretPlan.fromPolicy(policy)!,
@@ -305,10 +354,11 @@ void main() {
                 reason: 'The explicit VLESS path must change its public IPv4.',
               );
             }
-            expect(
-              await probeStunIPv4(stunServer) != stunBaseline,
-              isTrue,
-              reason: 'System UDP STUN must get a different public IPv4 through VLESS.',
+            stunPhases['during'] = await _checkStunPhase(
+              stunServer,
+              stunBaseline,
+              withZapret ? 'during' : 'TUN',
+              baseRoute,
             );
             expect(
               (await _request(_blockedHost)).exitCode,
@@ -332,6 +382,12 @@ void main() {
                 directBaseline,
                 proxyBaseline,
               );
+              stunPhases['after'] = await _checkStunPhase(
+                stunServer,
+                stunBaseline,
+                'after',
+                baseRoute,
+              );
             }
           }
           if (withZapret) {
@@ -341,6 +397,15 @@ void main() {
               reason: 'The Direct and VLESS HTTPS controls must pass in all phases.',
             );
           }
+          expect(
+            stunPhases,
+            {
+              if (withZapret) 'before': true,
+              'during': true,
+              if (withZapret) 'after': true,
+            },
+            reason: 'Windows must select TUN and STUN must observe a different IPv4 in each phase.',
+          );
         } finally {
           try {
             await backend.disconnect();
@@ -362,6 +427,17 @@ void main() {
           (await _request(_blockedHost)).exitCode,
           0,
           reason: 'The blocked destination must be reachable after disconnect.',
+        );
+        expect(
+          await _checkStunPhase(
+            stunServer,
+            stunBaseline,
+            'disconnected',
+            baseRoute,
+            expectTun: false,
+          ),
+          isTrue,
+          reason: 'Disconnect must restore the STUN route and public IPv4.',
         );
       } finally {
         await temp.delete(recursive: true);
