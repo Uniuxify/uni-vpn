@@ -24,6 +24,8 @@ Follow-up, 2026-11-25: inline `--hostlist-domains` entries are also scoped. For 
 
 This correction covers hostname include lists, not complete isolation of protocol-only UDP profiles. Discord/STUN filters contain no hostname and remain a separate validation concern. Domain matching alone also does not establish the route of voice UDP. Their coexistence with graph precedence and other applications must be resolved and verified before claiming complete selected-site processing.
 
+Follow-up, 2026-11-25: preserve the package's separate Google/YouTube profile by intersecting `list-google.txt` with the graph on DNS-label boundaries. Skip this profile when the intersection is empty. The general profile remains available for selected custom domains. The adapter reads the Google list from the verified installed package, and asks the user to reinstall if that file is missing.
+
 - The selected strategy keeps its packet manipulation flags but uses graph domains instead of the package's broad lists. Discord-only filters are included only for a Discord suffix path.
 - The app may need administrator rights to launch WinDivert. The current process does not elevate itself.
 - Release metadata and a matching digest from GitHub do not prove that a strategy works on a particular ISP. The UI must run behavioral tests and present results before recommending a strategy.

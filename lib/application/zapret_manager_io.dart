@@ -235,11 +235,22 @@ class WindowsZapretManager implements ZapretManager {
     _hostlist = hostlist;
     try {
       await hostlist.writeAsString('${plan.domains.join('\n')}\n', flush: true);
+      final googleList = File('${package.path}/lists/list-google.txt');
+      if (await FileSystemEntity.type(googleList.path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        throw StateError(
+          'Zapret domain list is missing. Reinstall the verified release.',
+        );
+      }
+      final googleDomains = (await googleList.readAsLines())
+          .map((line) => line.trim())
+          .where((line) => line.isNotEmpty && !line.startsWith('#'));
       final arguments = compileZapretStrategy(
         await strategyFile.readAsString(),
         plan,
         binDirectory: bin.path,
         hostlistPath: hostlist.path,
+        googleDomains: googleDomains,
       );
       final process = await Process.start(
         executable.path,

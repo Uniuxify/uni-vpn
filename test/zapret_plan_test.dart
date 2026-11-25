@@ -6,12 +6,46 @@ const strategy = '''
 @echo off
 start "zapret: general" /min "%BIN%winws.exe" --wf-tcp=80,443,%GameFilterTCP% --wf-udp=443,%GameFilterUDP% ^
 --filter-udp=443 --hostlist="%LISTS%list-general.txt" --dpi-desync=fake --new ^
---filter-tcp=443 --hostlist="%LISTS%list-google.txt" --hostlist-exclude="%LISTS%list-exclude.txt" --dpi-desync=multisplit --dpi-desync-split-seqovl-pattern="%BIN%fake.bin" --new ^
+--filter-tcp=443 --hostlist="%LISTS%list-general.txt" --hostlist-exclude="%LISTS%list-exclude.txt" --dpi-desync=multisplit --dpi-desync-split-seqovl-pattern="%BIN%fake.bin" --new ^
 --filter-tcp=443 --hostlist="%LISTS%list-general.txt" --ipset="%LISTS%ipset-all.txt" --dpi-desync=fake --new ^
 --filter-tcp=%GameFilterTCP% --ipset="%LISTS%ipset-all.txt" --dpi-desync=fake
 ''';
 
 void main() {
+  test(
+    'Zapret keeps the Google TCP profile within its original host scope',
+    () {
+      const batch = '''
+start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
+--filter-tcp=443 --hostlist="%LISTS%list-google.txt" --ip-id=zero --new ^
+--filter-tcp=80,443 --hostlist="%LISTS%list-general.txt" --dpi-desync=fake
+''';
+      List<String> compile(List<String> domains) => compileZapretStrategy(
+        batch,
+        ZapretPlan(domains),
+        binDirectory: r'C:\Zapret\bin',
+        hostlistPath: r'C:\App\selected.txt',
+        googleDomains: ['youtube.com', 'googlevideo.com'],
+      );
+      expect(compile(['api.ipify.org']), [
+        '--wf-tcp=443',
+        '--filter-tcp=80,443',
+        r'--hostlist=C:\App\selected.txt',
+        '--dpi-desync=fake',
+      ]);
+      expect(compile(['api.ipify.org', 'www.youtube.com']), [
+        '--wf-tcp=443',
+        '--filter-tcp=443',
+        '--hostlist-domains=www.youtube.com',
+        '--ip-id=zero',
+        '--new',
+        '--filter-tcp=80,443',
+        r'--hostlist=C:\App\selected.txt',
+        '--dpi-desync=fake',
+      ]);
+    },
+  );
+
   test('Zapret inline domains cannot add an unselected Discord endpoint', () {
     const batch = '''
 start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^

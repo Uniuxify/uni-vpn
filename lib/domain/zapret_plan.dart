@@ -35,6 +35,7 @@ List<String> compileZapretStrategy(
   ZapretPlan plan, {
   required String binDirectory,
   required String hostlistPath,
+  Iterable<String> googleDomains = const [],
 }) {
   final lines = batch.split(RegExp(r'\r?\n'));
   final start = lines.indexWhere(
@@ -92,14 +93,28 @@ List<String> compileZapretStrategy(
     )) {
       continue;
     }
-    final usesHostlist = group.any((token) => token.startsWith('--hostlist='));
+    final fileLists = group.where((token) => token.startsWith('--hostlist='));
+    final usesGoogleList = fileLists.contains(
+      '--hostlist=%LISTS%list-google.txt',
+    );
+    if (usesGoogleList && fileLists.length != 1) {
+      throw const FormatException(
+        'Zapret strategy mixes incompatible domain lists.',
+      );
+    }
+    final usesHostlist = fileLists.isNotEmpty && !usesGoogleList;
     final inlineLists = group
         .where((token) => token.startsWith('--hostlist-domains='))
         .toList();
     final inlineDomains = usesHostlist
         ? const <String>[]
-        : _scopedInlineDomains(inlineLists, plan.domains);
-    if (!usesHostlist && inlineLists.isNotEmpty && inlineDomains.isEmpty) {
+        : _intersectHostSuffixes([
+            if (usesGoogleList) ...googleDomains,
+            for (final token in inlineLists)
+              ...token.substring('--hostlist-domains='.length).split(','),
+          ], plan.domains);
+    if ((usesGoogleList || (!usesHostlist && inlineLists.isNotEmpty)) &&
+        inlineDomains.isEmpty) {
       continue;
     }
     final discordOnly = group.any(
@@ -153,27 +168,27 @@ List<String> compileZapretStrategy(
   return result;
 }
 
-List<String> _scopedInlineDomains(List<String> tokens, List<String> selected) {
+List<String> _intersectHostSuffixes(
+  Iterable<String> domains,
+  List<String> selected,
+) {
   final scoped = <String>{};
   final label = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
-  for (final token in tokens) {
-    for (final value
-        in token.substring('--hostlist-domains='.length).split(',')) {
-      final domain = value.toLowerCase();
-      final labels = domain.split('.');
-      if (domain.length > 253 ||
-          labels.length < 2 ||
-          labels.any((part) => !label.hasMatch(part))) {
-        throw const FormatException(
-          'Zapret strategy has an unsupported inline host selector.',
-        );
-      }
-      for (final chosen in selected) {
-        if (chosen == domain || chosen.endsWith('.$domain')) {
-          scoped.add(chosen);
-        } else if (domain.endsWith('.$chosen')) {
-          scoped.add(domain);
-        }
+  for (final value in domains) {
+    final domain = value.toLowerCase();
+    final labels = domain.split('.');
+    if (domain.length > 253 ||
+        labels.length < 2 ||
+        labels.any((part) => !label.hasMatch(part))) {
+      throw const FormatException(
+        'Zapret strategy has an unsupported host selector.',
+      );
+    }
+    for (final chosen in selected) {
+      if (chosen == domain || chosen.endsWith('.$domain')) {
+        scoped.add(chosen);
+      } else if (domain.endsWith('.$chosen')) {
+        scoped.add(domain);
       }
     }
   }
