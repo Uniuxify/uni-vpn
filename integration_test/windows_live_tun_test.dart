@@ -82,7 +82,7 @@ Future<String> _publicIPv4(String host) async {
   if (response.exitCode != 0 ||
       InternetAddress.tryParse(value)?.type != InternetAddressType.IPv4) {
     throw StateError(
-      'Could not obtain the public IPv4 for the TUN smoke test.',
+      'Could not obtain the public IPv4 from $host (curl exit ${response.exitCode}).',
     );
   }
   return value;
@@ -131,10 +131,23 @@ Future<VlessProfile> _loadProfile(File fixture) async {
   }
 }
 
+Future<void> _reportYouTubeProbe(
+  ZapretProbe probe,
+  String strategy,
+  String phase,
+) async {
+  final elapsed = await probe.check(ZapretTarget.youtube);
+  debugPrint(
+    'YouTube HTTPS ($strategy): $phase=${elapsed == null ? 'failed' : 'passed'}',
+  );
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['UNI_VPN_LIVE_TUN_TEST'] == '1';
   final withZapret = Platform.environment['UNI_VPN_LIVE_ZAPRET_TEST'] == '1';
+  final strategy =
+      Platform.environment['UNI_VPN_LIVE_ZAPRET_STRATEGY'] ?? 'general.bat';
   testWidgets(
     'Windows TUN enforces Direct, VLESS, and Block together and restores the original route',
     (tester) async {
@@ -210,7 +223,14 @@ void main() {
       final backend = WindowsXrayBackend(supportDirectory: () async => temp);
       final zapret = WindowsZapretManager(supportDirectory: () async => temp);
       try {
-        if (withZapret) await _copyVerifiedZapretFixture(temp);
+        if (withZapret) {
+          await _copyVerifiedZapretFixture(temp);
+          if (!(await zapret.strategies(_zapretVersion)).contains(strategy)) {
+            throw StateError(
+              'Choose a strategy from the verified Zapret fixture.',
+            );
+          }
+        }
         expect(
           await _physicalRouteIndex() == baseRoute,
           isTrue,
@@ -219,15 +239,15 @@ void main() {
         try {
           await backend.connect(configuration);
           final serviceProbe = withZapret ? createZapretProbe() : null;
-          final serviceBefore = await serviceProbe?.check(ZapretTarget.youtube);
           if (withZapret) {
+            await _reportYouTubeProbe(serviceProbe!, strategy, 'before');
             await zapret.start(
               ZapretPlan.fromPolicy(policy)!,
               version: _zapretVersion,
-              strategy: 'general.bat',
+              strategy: strategy,
             );
+            await _reportYouTubeProbe(serviceProbe, strategy, 'during');
           }
-          final serviceDuring = await serviceProbe?.check(ZapretTarget.youtube);
           expect(
             await _publicIPv4(_directHost) == directBaseline,
             isTrue,
@@ -260,16 +280,7 @@ void main() {
               reason: 'Zapret must remain running while TUN checks traffic.',
             );
             await zapret.stop();
-            final serviceAfter = await serviceProbe!.check(
-              ZapretTarget.youtube,
-            );
-            String outcome(Duration? time) =>
-                time == null ? 'failed' : 'passed';
-            // Emit outcomes only. A reachable baseline is a valid observation.
-            debugPrint(
-              'YouTube HTTPS: before=${outcome(serviceBefore)} '
-              'during=${outcome(serviceDuring)} after=${outcome(serviceAfter)}',
-            );
+            await _reportYouTubeProbe(serviceProbe!, strategy, 'after');
           }
         } finally {
           try {

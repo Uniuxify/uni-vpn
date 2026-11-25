@@ -20,6 +20,8 @@ To run the same check with Zapret, install the pinned fixture using `scripts/ins
 
 The Zapret variant also runs the app's YouTube HTTPS probe before starting Zapret, while the strategy is active, and after stopping it. TUN stays connected for all three samples. The test prints only pass or fail for each phase. A single sample per phase does not prove sustained video playback or voice connectivity.
 
+To compare a different strategy, also set `$env:UNI_VPN_LIVE_ZAPRET_STRATEGY = 'general (ALT).bat'`. The name must appear in the verified package. Separate phase results are printed as soon as each probe finishes, so a failing control later in the run cannot hide an earlier observation. Clear `UNI_VPN_LIVE_ZAPRET_STRATEGY` to return to the default strategy.
+
 ## Before starting
 
 1. Disconnect other VPN clients. Confirm that the effective route is your normal network adapter, not `xray_tun` or another VPN adapter:
