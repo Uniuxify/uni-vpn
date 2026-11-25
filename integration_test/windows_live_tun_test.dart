@@ -4,7 +4,13 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
-    show DropdownButtonFormField, NavigationBar, SizedBox, TextField;
+    show
+        DropdownButtonFormField,
+        ListView,
+        NavigationBar,
+        Scrollable,
+        SizedBox,
+        TextField;
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
 import 'package:uni_vpn_client/application/repository.dart';
@@ -200,6 +206,9 @@ void main() {
   final appOrder =
       withZapret &&
       Platform.environment['UNI_VPN_LIVE_ZAPRET_APP_CONNECT'] == '1';
+  final testSettingsStrategy =
+      appOrder &&
+      Platform.environment['UNI_VPN_LIVE_ZAPRET_SETTINGS_TEST'] == '1';
   final physicalCapture =
       Platform.environment['UNI_VPN_LIVE_ZAPRET_PHYSICAL_INTERFACE'] == '1';
   final strategy =
@@ -340,6 +349,7 @@ void main() {
           final RoutingPolicy policy;
           if (controller != null) {
             await controller.initialize();
+            if (testSettingsStrategy) controller.zapretStrategies = [strategy];
             await tester.pumpWidget(UniVpnApp(controller: controller));
             expect(find.text('Disconnected'), findsOneWidget);
             await tester.tap(
@@ -353,6 +363,58 @@ void main() {
               TextField,
               'HTTPS subscription URL',
             );
+            if (testSettingsStrategy) {
+              final settingsList = find
+                  .descendant(
+                    of: find.byType(ListView),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first;
+              final testStrategies = find.text('Test all strategies');
+              await tester.scrollUntilVisible(
+                testStrategies,
+                250,
+                scrollable: settingsList,
+              );
+              await tester.pumpAndSettle();
+              await Scrollable.ensureVisible(
+                tester.element(testStrategies),
+                alignment: 0.4,
+              );
+              await tester.pumpAndSettle();
+              expect(testStrategies.hitTestable(), findsOneWidget);
+              await tester.tap(testStrategies);
+              await tester.pump();
+              for (
+                var attempt = 0;
+                controller.zapretBusy && attempt < 600;
+                attempt++
+              ) {
+                await tester.pump(const Duration(milliseconds: 100));
+              }
+              expect(controller.zapretBusy, isFalse);
+              final report = controller.zapretTestReport;
+              expect(report, isNotNull);
+              final result = report!.results.single;
+              expect(result.strategy, strategy);
+              expect(result.error, isNull);
+              expect(result.checks.keys, unorderedEquals(ZapretTarget.values));
+              expect(
+                find.textContaining('Direct baseline: Discord'),
+                findsOneWidget,
+              );
+              expect(find.textContaining('$strategy: Discord'), findsOneWidget);
+              expect(await _zapretProcessCount(), 0);
+              expect(await findWindowsPhysicalInterface(), baseRoute);
+              debugPrint(
+                'Settings strategy checks: ${result.successes}/${ZapretTarget.values.length} HTTPS targets passed.',
+              );
+              await tester.scrollUntilVisible(
+                input,
+                -250,
+                scrollable: settingsList,
+              );
+            }
             await tester.ensureVisible(input);
             await tester.enterText(
               input,

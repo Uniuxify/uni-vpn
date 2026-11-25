@@ -26,7 +26,7 @@ This correction covers hostname include lists, not complete isolation of protoco
 
 Follow-up, 2026-11-25: preserve the package's separate Google/YouTube profile by intersecting `list-google.txt` with the graph on DNS-label boundaries. Skip this profile when the intersection is empty. The general profile remains available for selected custom domains. The adapter reads the Google list from the verified installed package, and asks the user to reinstall if that file is missing.
 
-Follow-up, 2026-11-26: bind graph-started WinDivert capture to the active physical IPv4 interface selected before TUN startup. For the initial Windows release, a connection with Zapret paths requires this physical route. The app reports a connection error if it cannot determine the interface. A connected strategy keeps that interface until disconnect. Standalone strategy tests continue to use their existing capture behavior.
+Follow-up, 2026-11-26: bind WinDivert capture to the active physical IPv4 interface selected before TUN startup. Both graph connections and standalone Settings strategy tests use this binding. The app reports an error if it cannot determine the interface. A connected strategy keeps that interface until disconnect. Settings tests run with the Uni VPN tunnel disconnected and measure HTTPS over the current Windows routes.
 
 Zapret scope generation uses the graph's precedence analysis to skip completely shadowed paths and any fully shadowed suffix in a named group. Earlier routes with an IP condition do not erase a whole group suffix. A graph with only shadowed Zapret paths can connect without starting Zapret. Overlaps within a retained suffix and selectors that require IP or category data still require separate validation.
 

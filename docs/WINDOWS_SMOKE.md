@@ -26,6 +26,8 @@ Set `UNI_VPN_LIVE_ZAPRET_PHYSICAL_INTERFACE=1` to constrain WinDivert to the phy
 
 Set `UNI_VPN_LIVE_ZAPRET_APP_CONNECT=1` with `UNI_VPN_LIVE_ZAPRET_TEST=1` to exercise subscription import, graph editing, and the main power button in the native Windows test runner. The test imports the local fixture through Settings, uses the first imported VLESS profile in a temporary routing policy, and creates a Block path with both a domain and an IPv4 condition through the graph editor. It keeps the HTTPS destination IP fixed across baseline, Block, and disconnect checks. It presses Connect, checks the displayed Connected state, and requires YouTube HTTPS, the Direct and VLESS controls, UDP STUN, and Block to pass. The same button must disconnect and restore the previous routes and egress. Use `general (ALT11).bat` for the local comparison and choose a working strategy on other networks. Playback, voice, and switching network adapters remain separate checks. Clear the added variables after the run.
 
+Add `UNI_VPN_LIVE_ZAPRET_SETTINGS_TEST=1` to drive **Test all strategies** with the selected strategy as its only candidate. The test confirms that Settings renders the baseline and both HTTPS outcomes, stops Zapret, and preserves the physical route before continuing to Connect. The one-candidate run exercises the UI and adapter without waiting for every strategy in the installed package. Clear the variable to skip this step.
+
 ## Before starting
 
 1. Disconnect other VPN clients. Confirm that the effective route is your normal network adapter, not `xray_tun` or another VPN adapter:

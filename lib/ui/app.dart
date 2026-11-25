@@ -1555,7 +1555,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
             ],
             const SizedBox(height: 6),
             const Text(
-              'HTTPS probes use the current network route. Another VPN can affect the results. Discord voice and YouTube playback need separate checks.',
+              'Zapret uses the physical IPv4 interface. HTTPS probes follow Windows routes. Disconnect other VPNs before testing. Discord voice and YouTube playback need separate checks.',
               style: TextStyle(color: _muted, fontSize: 12),
             ),
           ],

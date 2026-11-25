@@ -127,6 +127,7 @@ void main() {
         'youtube.com',
         'ytimg.com',
       ]);
+      expect(manager.lastBoundToPhysicalInterface, isTrue);
     },
   );
 

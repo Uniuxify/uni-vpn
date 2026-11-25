@@ -85,7 +85,7 @@ class ZapretStrategyTester {
     final plan = ZapretPlan(
       {
         for (final target in ZapretTarget.values)
-        ...serviceGroupById(target.name)!.domainSuffixes,
+          ...serviceGroupById(target.name)!.domainSuffixes,
       }.toList()..sort(),
     );
     for (var index = 0; index < strategies.length; index++) {
@@ -99,7 +99,12 @@ class ZapretStrategyTester {
         unexpectedExit = message;
       });
       try {
-        await manager.start(plan, version: version, strategy: strategy);
+        await manager.start(
+          plan,
+          version: version,
+          strategy: strategy,
+          bindToPhysicalInterface: true,
+        );
         for (final target in ZapretTarget.values) {
           outcomes[target] = await probe.check(target);
         }
