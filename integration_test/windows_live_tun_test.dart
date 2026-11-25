@@ -13,11 +13,16 @@ import 'package:material_ui/material_ui.dart'
         TextField;
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
+import 'package:uni_vpn_client/application/geodata_loader_io.dart';
 import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/repository_io.dart';
+import 'package:uni_vpn_client/application/rule_data_validator_io.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/application/tun_readiness_io.dart';
 import 'package:uni_vpn_client/application/windows_privileges.dart';
+import 'package:uni_vpn_client/application/xray_executable_io.dart';
+import 'package:uni_vpn_client/application/xray_installer.dart';
+import 'package:uni_vpn_client/application/xray_installer_io.dart';
 import 'package:uni_vpn_client/application/zapret_manager_io.dart';
 import 'package:uni_vpn_client/application/zapret_strategy_test.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
@@ -126,6 +131,45 @@ Future<int> _zapretProcessCount() async {
     throw StateError('Could not verify the Windows Zapret process state.');
   }
   return count;
+}
+
+Future<void> _copyVerifiedXrayFixture(Directory support) async {
+  final fixture = WindowsXrayInstaller(
+    supportDirectory: () async => Directory('runtime').absolute,
+  );
+  final executable = await fixture.verifiedExecutable();
+  if (executable == null) {
+    throw StateError(
+      'Install the pinned Xray fixture with scripts/install-xray.ps1.',
+    );
+  }
+  final target = await Directory('${support.path}/xray/$xrayVersion')
+      .create(recursive: true);
+  for (final name in [
+    'xray.exe',
+    'wintun.dll',
+    'geoip.dat',
+    'geosite.dat',
+    '.verified-release',
+  ]) {
+    await File('${executable.parent.path}/$name').copy('${target.path}/$name');
+  }
+}
+
+Future<bool> _runsInstalledXray(Directory support) async {
+  final process = await Process.run('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-WindowStyle',
+    'Hidden',
+    '-Command',
+    'Get-CimInstance Win32_Process -Filter "ParentProcessId = $pid AND Name = \'xray.exe\'" '
+        '| Select-Object -ExpandProperty ExecutablePath',
+  ]);
+  final expected = File('${support.path}/xray/$xrayVersion/xray.exe').uri
+      .toFilePath(windows: true);
+  return process.exitCode == 0 &&
+      process.stdout.toString().trim().toLowerCase() == expected.toLowerCase();
 }
 
 Future<void> _copyVerifiedZapretFixture(
@@ -512,7 +556,10 @@ void main() {
           ? await Directory.systemTemp.createTemp('uni-vpn-tun-smoke-')
           : await Directory('${File(crashMarker).parent.path}/support')
                 .create();
-      final backend = WindowsXrayBackend(supportDirectory: () async => temp);
+      Future<Directory> supportDirectory() async => temp;
+      Future<File> findExecutable() =>
+          findXrayExecutable(supportDirectory: supportDirectory);
+      final backend = WindowsXrayBackend(supportDirectory: supportDirectory);
       final zapret = WindowsZapretManager(
         supportDirectory: () async => temp,
         captureInterfaceIndex: physicalCapture && !appOrder ? baseRoute : null,
@@ -526,10 +573,25 @@ void main() {
                     ..zapretStrategy = strategy,
               backend: backend,
               zapretManager: zapret,
+              xrayInstaller: WindowsXrayInstaller(
+                supportDirectory: supportDirectory,
+              ),
+              ruleDataValidator: WindowsRuleDataValidator(
+                findExecutable: findExecutable,
+              ),
+              geoDataLoader: WindowsGeoDataLoader(
+                findExecutable: findExecutable,
+              ),
               verifyNetworkPrivileges: verifyWindowsNetworkPrivileges,
             )
           : null;
       try {
+        await _copyVerifiedXrayFixture(temp);
+        expect(
+          Platform.environment['UNI_VPN_XRAY_PATH'],
+          isNull,
+          reason: 'Unset the developer override before testing installed Xray.',
+        );
         if (withZapret) {
           await _copyVerifiedZapretFixture(temp);
           if (testRollback) {
@@ -769,6 +831,13 @@ void main() {
             policy = policyFor(profile);
             await backend.connect(compileXrayConfig(policy, [profile]));
           }
+          expect(
+            await _runsInstalledXray(temp),
+            isTrue,
+            reason:
+                'Connect must start Xray from the verified support directory.',
+          );
+          debugPrint('The verified Xray process is running from app storage.');
           expect(
             await _ipv6ProbeRoute() == 'uni-vpn',
             isTrue,

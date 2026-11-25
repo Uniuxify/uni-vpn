@@ -15,7 +15,7 @@ if (-not $destination.StartsWith($rootPrefix, [System.StringComparison]::Ordinal
     throw 'Xray installation paths must stay within the selected root.'
 }
 $marker = Join-Path $destination '.verified-release'
-$requiredFiles = @('xray.exe', 'geoip.dat', 'geosite.dat')
+$requiredFiles = @('xray.exe', 'wintun.dll', 'geoip.dat', 'geosite.dat')
 
 if (Test-Path -LiteralPath $destination) {
     $verified = (Test-Path -LiteralPath $marker) -and

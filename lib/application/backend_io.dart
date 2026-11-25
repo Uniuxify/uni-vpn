@@ -66,7 +66,9 @@ class WindowsXrayBackend implements VpnBackend, CoreDiagnosticSource {
     await prepare();
     _ready = false;
     _earlyExitCode = null;
-    final executable = await findXrayExecutable();
+    final executable = await findXrayExecutable(
+      supportDirectory: _supportDirectory,
+    );
     final probePort = await _reserveProbePort();
     final effectiveConfiguration = addHealthProbe(
       configuration,
@@ -83,20 +85,21 @@ class WindowsXrayBackend implements VpnBackend, CoreDiagnosticSource {
     final environment = {'XRAY_LOCATION_ASSET': executable.parent.path};
     try {
       await activeConfig.use(jsonEncode(effectiveConfiguration), (path) async {
-        final validation = await Process.run(executable.path, [
-          'run',
-          '-test',
-          '-c',
-          path,
-        ], environment: environment);
+        final validation = await Process.run(
+          executable.path,
+          ['run', '-test', '-c', path],
+          workingDirectory: executable.parent.path,
+          environment: environment,
+        );
         if (validation.exitCode != 0) {
           throw StateError('Xray rejected the generated configuration.');
         }
-        final process = await Process.start(executable.path, [
-          'run',
-          '-c',
-          path,
-        ], environment: environment);
+        final process = await Process.start(
+          executable.path,
+          ['run', '-c', path],
+          workingDirectory: executable.parent.path,
+          environment: environment,
+        );
         _process = process;
         process.exitCode.then((code) {
           if (!identical(_process, process)) return;

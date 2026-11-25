@@ -62,6 +62,7 @@ class WindowsRuleDataValidator implements RuleDataValidator {
       final process = await Process.start(
         executable.path,
         ['run', '-test', '-c', config.path],
+        workingDirectory: executable.parent.path,
         environment: {'XRAY_LOCATION_ASSET': executable.parent.path},
       );
       process.stdout.drain<void>();

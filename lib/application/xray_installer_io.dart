@@ -20,7 +20,9 @@ class WindowsXrayInstaller implements XrayInstaller {
   }
 
   @override
-  Future<bool> isInstalled() async {
+  Future<bool> isInstalled() async => await verifiedExecutable() != null;
+
+  Future<File?> verifiedExecutable() async {
     final root = await _root;
     final version = Directory(
       '${root.path}${Platform.pathSeparator}$xrayVersion',
@@ -31,15 +33,15 @@ class WindowsXrayInstaller implements XrayInstaller {
     if (!await marker.exists() ||
         (await marker.readAsString()).trim() !=
             '$xrayVersion $xrayArchiveSha256') {
-      return false;
+      return null;
     }
-    for (final name in ['xray.exe', 'geoip.dat', 'geosite.dat']) {
+    for (final name in ['xray.exe', 'wintun.dll', 'geoip.dat', 'geosite.dat']) {
       if (!await File('${version.path}${Platform.pathSeparator}$name')
           .exists()) {
-        return false;
+        return null;
       }
     }
-    return true;
+    return File('${version.path}${Platform.pathSeparator}xray.exe');
   }
 
   @override

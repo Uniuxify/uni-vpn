@@ -24,7 +24,7 @@ Remove-Item Env:UNI_VPN_LIVE_ZAPRET_INSTALL_TEST
 
 ## Automated IPv4 TUN check
 
-Close Uni VPN, disconnect other VPNs, and open an administrator PowerShell in the repository. Install the pinned Xray core and provide the ignored `secrets/subscription-url.txt` fixture. Run:
+Close Uni VPN, disconnect other VPNs, and open an administrator PowerShell in the repository. Use `scripts/install-xray.ps1` to install the pinned fixture under `runtime/xray` and provide the ignored `secrets/subscription-url.txt` fixture. The test copies the verified core into temporary app storage and checks the running process path. Clear `UNI_VPN_XRAY_PATH` before this run. Then run:
 
 ```powershell
 $env:UNI_VPN_LIVE_TUN_TEST = '1'

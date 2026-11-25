@@ -15,9 +15,9 @@ While connected, a monitor samples connection health every 30 seconds without ov
 1. Install Flutter 3.50.1 or a compatible Flutter release with Dart 3.14.
 2. Install Visual Studio Build Tools 2022 with **Desktop development with C++**, including MSVC, CMake tools, a Windows SDK, and **C++ ATL for latest v143 build tools**. The secure storage plugin needs ATL. The native release build passed with these components on 2026-11-23.
 3. Run `flutter pub get`.
-4. Run `flutter run -d windows` once `flutter doctor -v` reports the Windows toolchain ready. In Settings, use **Install verified Xray core** to download the pinned release and verify its SHA-256. Developers may instead run `powershell -ExecutionPolicy Bypass -File scripts/install-xray.ps1` into ignored `runtime/`.
+4. Run `flutter run -d windows` once `flutter doctor -v` reports the Windows toolchain ready. In Settings, use **Install verified Xray core** to download the pinned release and verify its SHA-256. The script `powershell -ExecutionPolicy Bypass -File scripts/install-xray.ps1` prepares the ignored `runtime/` fixture for repository tests.
 
-The app uses its verified Xray installation in the application support directory. For development, it also accepts `UNI_VPN_XRAY_PATH` or `runtime/xray/v26.10.31/xray.exe` relative to the working directory. The current TUN setup may require administrator rights. Native connection behavior has not yet passed a real Windows smoke test; follow [the Windows system tunnel smoke procedure](docs/WINDOWS_SMOKE.md) to verify it.
+The app launches its verified Xray installation from the application support directory. For controlled developer comparisons, `UNI_VPN_XRAY_PATH` accepts the absolute path to an existing trusted core, including the fixture under `runtime/`. TUN requires administrator rights. Follow the documented procedure to verify native routing on another Windows machine. [Windows system tunnel smoke test](docs/WINDOWS_SMOKE.md)
 
 Saving a `geosite` or `geoip` path checks its category against the selected Xray executable and its installed data files. Install the verified core before adding these rules. This check does not change system routing or establish that a category contains a particular destination.
 
