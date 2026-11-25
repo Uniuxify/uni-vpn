@@ -23,6 +23,8 @@ Settings can add or edit VLESS + REALITY fields without a link and delete profil
 
 ## Verification
 
+The Graph path list warns when a single earlier enabled rule provably covers every match of a later rule. This supports explicit domains, suffixes, bounded service groups, IPv4 networks, and identical conditions. No warning does not prove absence of overlap: category membership, partial overlaps, and coverage by combinations of rules are not fully analyzed. Warnings never reorder or disable saved paths.
+
 The [Windows CI workflow](docs/CI.md) uses a pinned Flutter revision and runs analysis, tests, native build, and preview packaging. Its first hosted execution is still pending.
 
 After building Windows, run `powershell -NoProfile -File scripts/package-windows.ps1`. It creates a development ZIP, a SHA-256 sidecar, and a per-file manifest under ignored `artifacts/`. Existing output is not overwritten. Use `-OutputDirectory <empty directory>` for another package. See [portable preview instructions](docs/PORTABLE_WINDOWS.md). The archive is unsigned and release gates and source-license selection are still pending.

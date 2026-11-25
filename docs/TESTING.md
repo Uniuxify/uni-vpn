@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+Rule-shadow diagnostics prove containment by a single earlier enabled path. Tests cover priority, disabled paths, suffix boundaries, IPv4 CIDRs, service groups, and AND requirements; the widget test checks the named warning without modifying saved policy. Temporarily returning no shadow results made both the containment test and visible-warning test fail. Changing every-condition containment to any-condition containment made the AND test fail. Sources were restored. This conservative check does not detect every partial overlap, collective coverage by several rules, or unknown geodata membership.
+
 The Windows packaging contract creates a synthetic runner with extra unrelated files, packages and extracts it, verifies required binaries/notices and native-asset metadata, independently recomputes file and archive hashes, checks exclusion of unrelated files, and confirms overwrite refusal. Omitting the DLL-copy step made its required-file assertion fail; the script was restored before the full suite. This does not replace launching the real packaged app on a clean Windows machine.
 
 Connection-monitor tests feed controlled ticks and probe results to verify consecutive failure counting, reset after success, one notification, no concurrent probes, and suppression of a pending third failure after stop. Temporarily starting/resetting the failure count at one triggered a premature notification. Removing the stopped-state guard independently made the late-completion test report a failure after disconnect. Both mutations were restored. Live periodic monitoring through the user's TUN still needs verification.

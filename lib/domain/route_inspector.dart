@@ -111,3 +111,63 @@ int? _ipv4(String value) {
   }
   return result;
 }
+
+/// Returns only proven containment by a single earlier enabled path.
+/// Absence from this map does not prove that paths never overlap.
+Map<String, RoutePath> shadowedPaths(RoutingPolicy policy) {
+  validatePolicy(policy);
+  final ordered = policy.paths.where((path) => path.enabled).toList()
+    ..sort((a, b) => a.priority.compareTo(b.priority));
+  final result = <String, RoutePath>{};
+  for (var index = 0; index < ordered.length; index++) {
+    final later = analyzePath(ordered[index]).selector.conditions;
+    for (final earlier in ordered.take(index)) {
+      final conditions = analyzePath(earlier).selector.conditions;
+      if (conditions.every(
+        (broad) => later.any((narrow) => _covers(broad, narrow)),
+      )) {
+        result[ordered[index].id] = earlier;
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+bool _covers(Condition broad, Condition narrow) {
+  final a = broad.value.toLowerCase();
+  final b = narrow.value.toLowerCase();
+  if (broad.kind == narrow.kind && a == b) return true;
+  List<String>? domains(Condition condition) => switch (condition.kind) {
+    ConditionKind.domainSuffix => [condition.value.toLowerCase()],
+    ConditionKind.serviceGroup => serviceGroupById(
+      condition.value.toLowerCase(),
+    )!.domainSuffixes,
+    _ => null,
+  };
+  final suffixes = domains(broad);
+  if (suffixes != null) {
+    final candidates = narrow.kind == ConditionKind.domain
+        ? [b]
+        : domains(narrow);
+    return candidates != null &&
+        candidates.every(
+          (candidate) => suffixes.any(
+            (suffix) => candidate == suffix || candidate.endsWith('.$suffix'),
+          ),
+        );
+  }
+  if (broad.kind == ConditionKind.cidr) {
+    if (narrow.kind == ConditionKind.ip) {
+      return _matches(broad, null, b) == RouteMatch.yes;
+    }
+    if (narrow.kind == ConditionKind.cidr) {
+      final first = a.split('/');
+      final second = b.split('/');
+      if (_ipv4(first[0]) == null || _ipv4(second[0]) == null) return false;
+      return int.parse(first[1]) <= int.parse(second[1]) &&
+          _matches(broad, null, second[0]) == RouteMatch.yes;
+    }
+  }
+  return false;
+}

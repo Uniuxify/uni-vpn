@@ -62,6 +62,50 @@ class _StrategyTesterStub extends ZapretStrategyTester {
 }
 
 void main() {
+  testWidgets('Graph explains a shadowed path without changing policy', (
+    tester,
+  ) async {
+    final broad = createPath(
+      name: 'Broad',
+      conditions: [const Condition(ConditionKind.domainSuffix, 'example.com')],
+      exit: ExitKind.block,
+      priority: 0,
+    );
+    final narrow = createPath(
+      name: 'Narrow',
+      conditions: [const Condition(ConditionKind.domain, 'www.example.com')],
+      exit: ExitKind.direct,
+      priority: 1,
+    );
+    final repository = MemoryRepository()
+      ..policy = RoutingPolicy(paths: [broad, narrow]);
+    final controller = AppController(
+      repository: repository,
+      backend: FakeBackend(),
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Graph'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.dragFrom(
+      tester.getTopLeft(find.byType(ListView).last) + const Offset(5, 50),
+      const Offset(0, -700),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Shadowed by Broad: this path cannot win.'),
+      findsOneWidget,
+    );
+    expect(repository.policy.paths.map((p) => p.id), [broad.id, narrow.id]);
+  });
   testWidgets('Connection error offers cleanup without reconnecting', (
     tester,
   ) async {

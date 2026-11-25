@@ -563,6 +563,7 @@ class _GraphScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final paths = [...controller.policy.paths]
       ..sort((a, b) => a.priority.compareTo(b.priority));
+    final shadowed = shadowedPaths(controller.policy);
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -620,7 +621,7 @@ class _GraphScreen extends StatelessWidget {
             child: ListTile(
               title: Text(path.name),
               subtitle: Text(
-                '${analyzePath(path).processor == null ? '' : 'Zapret → '}${analyzePath(path).exit.exit!.name} · priority ${path.priority}',
+                '${analyzePath(path).processor == null ? '' : 'Zapret → '}${analyzePath(path).exit.exit!.name} · priority ${path.priority}${shadowed.containsKey(path.id) ? '\nShadowed by ${shadowed[path.id]!.name}: this path cannot win.' : ''}',
               ),
               onTap: () => _edit(context, path),
               trailing: Row(
