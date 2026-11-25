@@ -93,12 +93,20 @@ List<String> compileZapretStrategy(
       continue;
     }
     final usesHostlist = group.any((token) => token.startsWith('--hostlist='));
+    final inlineLists = group
+        .where((token) => token.startsWith('--hostlist-domains='))
+        .toList();
+    final inlineDomains = usesHostlist
+        ? const <String>[]
+        : _scopedInlineDomains(inlineLists, plan.domains);
+    if (!usesHostlist && inlineLists.isNotEmpty && inlineDomains.isEmpty) {
+      continue;
+    }
     final discordOnly = group.any(
-      (token) =>
-          token.startsWith('--filter-l7=discord') ||
-          token.startsWith('--hostlist-domains=discord.media'),
+      (token) => token.startsWith('--filter-l7=discord'),
     );
     if (!usesHostlist &&
+        inlineDomains.isEmpty &&
         !(discordOnly &&
             plan.domains.any(
               (domain) =>
@@ -113,8 +121,15 @@ List<String> compileZapretStrategy(
           token.startsWith('--ipset-exclude=')) {
         continue;
       }
-      if (token.startsWith('--hostlist=')) {
-        if (!addedHostlist) filtered.add('--hostlist=$hostlistPath');
+      if (token.startsWith('--hostlist=') ||
+          token.startsWith('--hostlist-domains=')) {
+        if (!addedHostlist) {
+          filtered.add(
+            usesHostlist
+                ? '--hostlist=$hostlistPath'
+                : '--hostlist-domains=${inlineDomains.join(',')}',
+          );
+        }
         addedHostlist = true;
         continue;
       }
@@ -136,6 +151,33 @@ List<String> compileZapretStrategy(
     throw const FormatException('Zapret strategy uses unsupported variables.');
   }
   return result;
+}
+
+List<String> _scopedInlineDomains(List<String> tokens, List<String> selected) {
+  final scoped = <String>{};
+  final label = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
+  for (final token in tokens) {
+    for (final value
+        in token.substring('--hostlist-domains='.length).split(',')) {
+      final domain = value.toLowerCase();
+      final labels = domain.split('.');
+      if (domain.length > 253 ||
+          labels.length < 2 ||
+          labels.any((part) => !label.hasMatch(part))) {
+        throw const FormatException(
+          'Zapret strategy has an unsupported inline host selector.',
+        );
+      }
+      for (final chosen in selected) {
+        if (chosen == domain || chosen.endsWith('.$domain')) {
+          scoped.add(chosen);
+        } else if (domain.endsWith('.$chosen')) {
+          scoped.add(domain);
+        }
+      }
+    }
+  }
+  return scoped.toList()..sort();
 }
 
 String _expand(String token, String binDirectory) => token

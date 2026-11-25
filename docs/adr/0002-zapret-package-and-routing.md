@@ -18,6 +18,10 @@ For now, a Zapret path must contain exactly one domain suffix condition and a di
 
 ## Consequences
 
+Follow-up, 2026-11-25: inline `--hostlist-domains` entries are also scoped. For an inline-only profile, intersect the package suffixes with graph suffixes on DNS-label boundaries and omit a profile with no overlap. For a profile combining file and inline lists, replace the combined include lists with one generated graph hostlist. Reject inline selector forms whose semantics are not implemented. Selecting only `discord.com` must not implicitly select `discord.media`; selecting the complete Discord service group retains its media profile. The pinned 1.10.4 package contains 22 strategies, 21 with an inline media profile.
+
+This correction covers hostname include lists, not complete isolation of protocol-only UDP profiles. Discord/STUN filters contain no hostname and remain a separate validation concern. Domain matching alone also does not establish the route of voice UDP. Their coexistence with graph precedence and other applications must be resolved and verified before claiming complete selected-site processing.
+
 - The selected strategy keeps its packet manipulation flags but uses graph domains instead of the package's broad lists. Discord-only filters are included only for a Discord suffix path.
 - The app may need administrator rights to launch WinDivert. The current process does not elevate itself.
 - Release metadata and a matching digest from GitHub do not prove that a strategy works on a particular ISP. The UI must run behavioral tests and present results before recommending a strategy.

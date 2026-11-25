@@ -2,6 +2,16 @@
 
 ## Deterministic checks
 
+### Zapret inline host scope, 2026-11-25
+
+Four new compiler tests cover disjoint inline suffixes, intersections in both containment directions, DNS-label boundaries, mixed file/inline include lists, and unsupported selector syntax. The package contract now checks all 22 pinned strategies with a `discord.com`-only plan and verifies that the 21 strategies containing an inline media profile retain it for the complete Discord service group.
+
+Mutation evidence: unconditionally adding a package inline domain made the disjoint-suffix and intersection tests fail and exposed the unwanted media domain in the package test. Leaving inline tokens untouched in mixed profiles made the no-inline assertion fail. Bypassing selector validation returned a wildcard selector instead of throwing and failed the syntax test. Returning no inline intersection made the package's selected-media preservation assertion fail. All defects were restored before the passing focused suite. An initial malformed validation mutation failed to compile and was not counted as evidence; the corrected mutation produced the expected assertion failure.
+
+The scope fix does not prove packet-level behavior, Discord voice routing, or isolation of hostname-free Discord/STUN UDP profiles. Those remain release gates. The previously built diagnostic executable was intentionally not rebuilt or replaced while the user compares Xray cores.
+
+After restoration, `flutter analyze` passed and `flutter test` completed with 122 passed and five optional cases skipped.
+
 ### Safe core diagnostics, 2026-11-25
 
 The managed Xray output is now projected onto fixed categories in Settings. No captured text, endpoint, profile identifier, or subscription URL is retained in diagnostic entries. Collection survives Disconnect for inspection, resets at the next attempt, and ignores stale output from older attempts. See [ADR 0012](adr/0012-private-core-diagnostics.md).

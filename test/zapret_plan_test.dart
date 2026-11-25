@@ -12,6 +12,94 @@ start "zapret: general" /min "%BIN%winws.exe" --wf-tcp=80,443,%GameFilterTCP% --
 ''';
 
 void main() {
+  test('Zapret inline domains cannot add an unselected Discord endpoint', () {
+    const batch = '''
+start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
+--filter-tcp=443 --hostlist="%LISTS%general.txt" --dpi-desync=fake --new ^
+--filter-tcp=8443 --hostlist-domains=discord.media --dpi-desync=multisplit
+''';
+    final args = compileZapretStrategy(
+      batch,
+      const ZapretPlan(['discord.com']),
+      binDirectory: r'C:\Zapret\bin',
+      hostlistPath: r'C:\App\selected.txt',
+    );
+    expect(args, contains('--hostlist=${r'C:\App\selected.txt'}'));
+    expect(args.any((arg) => arg.contains('discord.media')), isFalse);
+    expect(args, isNot(contains('--filter-tcp=8443')));
+    expect(args, isNot(contains('--new')));
+  });
+
+  test('Zapret inline scopes intersect suffixes on label boundaries', () {
+    const batch = '''
+start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
+--filter-tcp=443 --hostlist-domains=DISCORD.MEDIA,example.com,notdiscord.media,unselected.test --dpi-desync=fake
+''';
+    final args = compileZapretStrategy(
+      batch,
+      const ZapretPlan(['voice.discord.media', 'api.example.com']),
+      binDirectory: r'C:\Zapret\bin',
+      hostlistPath: r'C:\App\selected.txt',
+    );
+    expect(
+      args,
+      contains('--hostlist-domains=api.example.com,voice.discord.media'),
+    );
+    expect(
+      args.any(
+        (arg) =>
+            arg.contains('notdiscord.media') || arg.contains('unselected.test'),
+      ),
+      isFalse,
+    );
+    final broader = compileZapretStrategy(
+      batch.replaceFirst('DISCORD.MEDIA', 'VOICE.DISCORD.MEDIA'),
+      const ZapretPlan(['discord.media']),
+      binDirectory: r'C:\Zapret\bin',
+      hostlistPath: r'C:\App\selected.txt',
+    );
+    expect(broader, contains('--hostlist-domains=voice.discord.media'));
+  });
+
+  test('Zapret mixed file and inline lists use only one graph hostlist', () {
+    const batch = '''
+start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
+--filter-tcp=443 --hostlist-domains=outside.test --hostlist="%LISTS%general.txt" --hostlist-domains=also-outside.test --dpi-desync=fake
+''';
+    final args = compileZapretStrategy(
+      batch,
+      const ZapretPlan(['youtube.com']),
+      binDirectory: r'C:\Zapret\bin',
+      hostlistPath: r'C:\App\selected.txt',
+    );
+    expect(args.where((arg) => arg.startsWith('--hostlist=')), [
+      '--hostlist=${r'C:\App\selected.txt'}',
+    ]);
+    expect(args.any((arg) => arg.startsWith('--hostlist-domains=')), isFalse);
+    expect(args, contains('--dpi-desync=fake'));
+  });
+
+  test('Zapret inline selector syntax that cannot be scoped is rejected', () {
+    for (final selector in [
+      '^discord.media',
+      '*.discord.media',
+      'discord..media',
+      'discord.media,',
+    ]) {
+      final batch =
+          'start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 --filter-tcp=443 --hostlist-domains=$selector --dpi-desync=fake';
+      expect(
+        () => compileZapretStrategy(
+          batch,
+          const ZapretPlan(['discord.media']),
+          binDirectory: r'C:\Zapret\bin',
+          hostlistPath: r'C:\App\selected.txt',
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('Zapret expands a service group into its graph hostlist', () {
     final path = createPath(
       name: 'Discord',
