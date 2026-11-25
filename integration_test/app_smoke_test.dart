@@ -444,7 +444,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),
-          matching: find.text('Graph'),
+          matching: find.text('Routing'),
         ),
       );
       await tester.pumpAndSettle();
@@ -463,6 +463,7 @@ void main() {
       final extraCondition = find.widgetWithText(TextField, 'Value').last;
       await tester.ensureVisible(extraCondition);
       await tester.enterText(extraCondition, '192.0.2.1');
+      await tester.pumpAndSettle();
       final save = find.text('Save path');
       await tester.ensureVisible(save);
       await tester.tap(save);
@@ -542,7 +543,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),
-          matching: find.text('Graph'),
+          matching: find.text('Routing'),
         ),
       );
       await tester.pumpAndSettle();

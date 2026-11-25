@@ -138,6 +138,8 @@ class RoutePath {
   );
 }
 
+const otherRoutingNodeId = 'fallback:other';
+
 class RoutingPolicy {
   const RoutingPolicy({
     this.version = 1,
@@ -328,7 +330,7 @@ bool _validIp(String input) {
   return parseIpAddress(input) != null;
 }
 
-bool _validCondition(Condition condition) {
+bool isValidCondition(Condition condition) {
   final value = condition.value.trim();
   switch (condition.kind) {
     case ConditionKind.domain:
@@ -384,7 +386,7 @@ RouteAnalysis analyzePath(RoutePath path) {
   final processor = processors.isEmpty ? null : processors.single;
   final exit = exits.single;
   if (selector.conditions.isEmpty ||
-      selector.conditions.any((condition) => !_validCondition(condition))) {
+      selector.conditions.any((condition) => !isValidCondition(condition))) {
     throw FormatException('Path ${path.name} has an invalid selector.');
   }
   final domainCount = selector.conditions

@@ -1,6 +1,6 @@
 # Product Specification
 
-Status: Revised graph and routing requirements, 2026-11-22.
+Status: Revised routing profiles and graph requirements, 2026-11-26.
 
 ## 1. Purpose
 
@@ -14,10 +14,11 @@ Build an open-source Windows desktop client that makes traffic routing understan
 2. Capture application traffic in a Windows system-wide mode and apply domain and IP routing rules. Provide clear status and failure recovery.
 3. Build and edit routing paths in a visual graph. Provide an accessible list/editor for the same paths and show the effective path for a selected destination.
 4. Support selectors for exact domains, domain suffixes, IPs, CIDRs, named service groups, `geosite` categories, and `geoip` categories. A selector contains a simple list of conditions joined by AND; an OR editor is outside Version 1.
-5. Support `direct`, `block`, and `vless_proxy` exits, plus the local `zapret` processing stage followed by `direct`. The UI must distinguish selectors, processing stages, and exits.
+5. Support `direct`, `block`, and `vless_proxy` exits and reusable Zapret processing nodes. Each Zapret node can lead to Direct or a named VLESS proxy. The UI distinguishes selectors, processors, and exits.
 6. Install, check for updates, update, start, stop, and test the Windows Zapret package from its official release source. Preserve user data and the last working version on update failure.
 7. Provide diagnostics and automated tests for the core journeys, including a release smoke test on Windows.
-8. Use a phone-first interface on Windows. The main screen centers one prominent connection control that starts and stops the configured routing system as a whole.
+8. Use a phone-first interface on Windows. The main screen centers one prominent connection control that starts, cancels startup, and stops the configured routing system as a whole.
+9. Save multiple named routing profiles. Each has its own graph, positions, and Other exit. Keep proxy connection profiles and credentials shared.
 
 ### Later phases, outside Version 1
 
@@ -43,13 +44,17 @@ Build an open-source Windows desktop client that makes traffic routing understan
 - Put one large, clearly labeled Connect/Disconnect control at the visual center of the main screen. Show the current state next to it: disconnected, preparing, connecting, connected, disconnecting, or error. Do not indicate success until the required components are active and connectivity has been checked.
 - Place user-supplied artwork at the center of the main connection control. Use `assets/images/connect-off.png` for the disconnected state and `assets/images/connect-on.png` for the connected state. Do not make the control depend on artwork availability: keep an accessible label and a simple fallback icon. Show a separate in-progress state while connecting or disconnecting; swap to the connected image only after connection succeeds.
 - One press of Connect activates the saved policy as one operation: validate it, start the required Xray/TUN components and any selected Zapret strategy, install the effective routes, and report failures. A missing profile, Zapret installation, permission, or other required dependency leads to a guided setup or actionable error, never a false connected state.
+- A second press during startup cancels that attempt and cleans up any processes or routes already started. Keep the control in a cleanup state until cancellation is complete and report any cleanup failure.
 - One press of Disconnect stops the app-managed tunnel and Zapret processes, removes app-managed routing/DNS changes, and returns the machine to its prior network behavior. Graph rules remain saved but are not enforced while disconnected. The app must show when cleanup fails.
 - Keep graph editing, profiles, Zapret tests/updates, and diagnostics accessible through secondary navigation. These are not separate main power buttons. The graph must support pan/zoom or a focused path view on a narrow screen, with the equivalent list/editor available for accessibility.
 - Keep labels, status, errors, and onboarding in English as required by `AGENTS.md`. Avoid a decorative phone frame that consumes usable space; the portrait window itself contains the application interface.
 
 ## 4. Typed graph and routing policy
 
-- Provide a real interactive canvas with a PC source and multiple visible exit endpoints: Direct, Block, and named VLESS proxy profiles. Multiple destination paths can converge on the same exit. Zapret remains a processor leading to Direct. A single default-exit selector or a row of chips alone does not satisfy the graph editor requirement.
+- Provide a real interactive canvas in **Routing** with a PC source and multiple visible exit endpoints: Direct, Block, and named VLESS proxy profiles. Multiple destinations can converge on the same exit or Zapret processor.
+- Every graph includes a permanent **Other** node. It represents every connection that matches no enabled path and can be connected to an exit from the canvas or accessible editor. Other cannot be deleted.
+- Users can create multiple named Zapret nodes once the verified package is installed. A site can connect to a Zapret node, and the node has one shared exit of Direct or a named VLESS proxy. Reject connections to Block. Editing a processor's exit changes the route for every selector connected to it. Version 1 does not require separate running strategies for different nodes.
+- A Zapret-to-proxy chain routes via the selected VLESS proxy. Windows can apply Zapret to the outer connection made locally; website traffic encrypted inside the proxy is unavailable to Zapret. Validate the implemented chain in a live Windows test.
 - Users can drag nodes to arrange the canvas, select a node to edit its destination conditions or settings, and reconnect a path to a compatible exit through its connection handles. Reconnecting changes the saved routing policy after validation; dragging a node changes only saved presentation coordinates, never priority or traffic behavior. Invalid connections show an actionable explanation and preserve the previous policy.
 - Share exit endpoints in the canvas without introducing ambiguous routing forks. The domain/compiler may represent each route as its own validated chain, provided endpoint identity, profile choice, and edits remain consistent across all displayed paths. Selecting a different proxy for one path must not silently change other paths.
 - Persist canvas positions across restart. Support pan, zoom, and fit-to-content in the narrow portrait window. Keep equivalent editing and reconnection controls available through the keyboard-accessible path list. The supplied graph image illustrates interaction and topology, not a required color scheme or wide window layout.
@@ -57,13 +62,20 @@ Build an open-source Windows desktop client that makes traffic routing understan
 - The graph is the primary editor for a versioned, application-owned policy. Its logical nodes and edges are persisted; screen coordinates are presentation metadata. The accessible list/editor must operate on the same policy. The policy remains independent of generated Xray JSON and can be migrated between schema versions.
 - Node types are **source** (the Windows PC in Version 1), **destination or selector** (a site, service, domain/IP predicate, or named rule set), **processor** (local Zapret in Version 1), and **exit** (`direct`, `block`, or a named VLESS proxy profile). A route connects the source, one selector expression, zero or more compatible processors, and exactly one exit. The UI may place a destination at the end (`PC -> proxy -> chatgpt.com`) or a rule-set selector before an exit (`PC -> geosite:category-ads-all -> block`). The compiler treats both as destination matching plus a processing/exit path; visual placement does not change packet processing order.
 - A selector supports exact domain, domain suffix, IP, CIDR, named service group, `geosite:<category>`, and `geoip:<category>`. Multiple conditions in one selector form an AND list: every condition must match the same connection. For example, `geosite:category-ru AND geoip:ru` requires both a matching domain and a matching destination IP. The compiler must preserve this meaning; Xray treats its `domain` and `ip` rule fields conjunctively, but multiple values within one field have different matching semantics. Reject an AND combination that the backend cannot faithfully express. Validate categories against the installed rule data.
-- Every path has a stable identifier, enabled state, name, and explicit priority. The first matching enabled path wins. Show the default path, overlaps, shadowed paths, and unavailable dependencies. The user must be able to reorder paths without rearranging graph coordinates.
+- Every path has a stable identifier, enabled state, name, and explicit priority. The first matching enabled path wins. Show Other, overlaps, shadowed paths, and unavailable dependencies. The user must be able to reorder paths without rearranging graph coordinates.
 - Validate graph structure before applying it: no cycles, dangling edges, ambiguous forks, multiple exits on one path, incompatible node orders, unsupported processors, or missing proxy profiles. An unsupported chain must be rejected with a clear explanation; it must never be silently simplified.
-- In Version 1, valid route semantics include selector to `direct`, `block`, or VLESS proxy, and selector to `Zapret -> direct`. The graph may abbreviate `Zapret -> direct` as `PC -> Zapret -> discord`; the UI must reveal the implied direct exit on inspection. Zapret is a local traffic-processing stage, not a destination or remote proxy. Its compatibility with system-wide capture and chosen strategies must be proven on Windows.
+- In Version 1, a selector can lead to Direct, Block, a VLESS proxy, or a Zapret node with a compatible exit. Show the complete chain in the inspector. Verify Windows system capture and chosen Zapret strategies.
 - For a graph with enabled Zapret paths, select an active physical IPv4 interface before starting TUN and restrict WinDivert to that interface. If no physical route is available, show an actionable error before starting TUN. Reconnect after changing the uplink to bind Zapret to the new interface.
 - A graph edge describes an intended policy relationship. The effective path is evaluated per connection; a web page can contact multiple domains and therefore use multiple paths. Show the difference between intended and observed behavior when diagnostics are available.
 - DNS, IPv4/IPv6, sniffing, QUIC/UDP, and applications using their own encrypted DNS can affect matching. The application must show limitations rather than imply perfect domain identification.
-- Apply only policies that pass graph, schema, rule-data, and backend validation. Keep the previous working policy available for rollback.
+- Apply only policies that pass graph, schema, rule-data, and backend validation. The Routing screen uses named profiles and has no manual previous-policy restore action.
+- The route editor shows local validation errors below the relevant field when it loses focus, uses grey placeholder text, and uses Path name as the empty name label. Selecting VLESS proxy initially selects the most recently added available proxy profile. Zapret is selected by connecting to a processor node.
+
+### Standard routing profile
+
+Base the initial profile on the supplied v2rayN routing example. Send YouTube and Discord through Zapret to Direct once Zapret is installed. Block the advertising geosite. Preserve the separate direct matches for Twitch, DeepSeek, the specified IPv4 address, private domains and addresses, and Russian domains and addresses. Split source OR alternatives into parallel routes when the editor's AND list cannot express them. Send Other through a proxy and require a profile selection when no proxy is available.
+
+The source example also has a BitTorrent direct rule, process matches for Battle.net and Hearthstone, and DNS rules for v2rayN-specific inbounds. Preserve their intent where the Windows backend can identify the traffic. Do not silently translate process or DNS selectors into broader domain rules. Document and surface any unsupported source rules explicitly.
 
 ### Reference graph
 

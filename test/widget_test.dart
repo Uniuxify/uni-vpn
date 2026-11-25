@@ -123,7 +123,7 @@ void main() {
 
     final graph = find.descendant(
       of: find.byType(NavigationBar),
-      matching: find.text('Graph'),
+      matching: find.text('Routing'),
     );
     await tester.tap(graph);
     await tester.pumpAndSettle();
@@ -216,11 +216,15 @@ void main() {
     },
   );
   testWidgets(
-    'Restoring a policy requires confirmation and replaces saved routing',
+    'Routing validates fields on blur and selects the latest proxy profile',
     (tester) async {
-      final repository = MemoryRepository()
-        ..policy = const RoutingPolicy(defaultExit: ExitKind.block)
-        ..previousPolicy = const RoutingPolicy();
+      final first = parseVlessUri(
+        'vless://00000000-0000-4000-8000-000000000001@first.example:443?security=reality&pbk=first&sni=first.example#First',
+      );
+      final latest = parseVlessUri(
+        'vless://00000000-0000-4000-8000-000000000002@latest.example:443?security=reality&pbk=latest&sni=latest.example#Latest',
+      );
+      final repository = MemoryRepository()..profiles = [first, latest];
       final controller = AppController(
         repository: repository,
         backend: FakeBackend(),
@@ -233,26 +237,56 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),
-          matching: find.text('Graph'),
+          matching: find.text('Routing'),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.dragFrom(
-        tester.getTopLeft(find.byType(ListView).last) + const Offset(5, 50),
-        const Offset(0, -700),
+      expect(find.text('Restore previous policy'), findsNothing);
+      await tester.ensureVisible(find.text('Add path'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add path'));
+      await tester.pumpAndSettle();
+      final name = find.widgetWithText(TextField, 'Path name');
+      final value = find.widgetWithText(TextField, 'Value');
+      final save = find.widgetWithText(FilledButton, 'Save path');
+      expect(tester.widget<TextField>(name).decoration!.hintText, isNull);
+      await tester.enterText(name, 'My proxy route');
+      await tester.enterText(value, 'https://');
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid exact domain.'), findsNothing);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.tap(name);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid exact domain.'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      await tester.enterText(value, 'example.com');
+      await tester.tap(name);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid exact domain.'), findsNothing);
+      final exit = find.widgetWithText(
+        DropdownButtonFormField<ExitKind>,
+        'Exit',
       );
+      await tester.ensureVisible(exit);
+      await tester.tap(exit);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Restore previous policy'));
+      await tester.tap(find.text('VLESS proxy').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
+      final profile = find.widgetWithText(
+        DropdownButtonFormField<String>,
+        'Proxy profile',
+      );
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(profile).initialValue,
+        latest.id,
+      );
+      await tester.ensureVisible(save);
+      await tester.tap(save);
       await tester.pumpAndSettle();
-      expect(repository.policy.defaultExit, ExitKind.block);
-      await tester.tap(find.text('Restore previous policy'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Restore'));
-      await tester.pumpAndSettle();
-      expect(repository.policy.defaultExit, ExitKind.direct);
-      expect(repository.previousPolicy!.defaultExit, ExitKind.block);
+      expect(
+        analyzePath(repository.policy.paths.single).exit.profileId,
+        latest.id,
+      );
     },
   );
   testWidgets('Graph explains a shadowed path without changing policy', (
@@ -284,7 +318,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Graph'),
+        matching: find.text('Routing'),
       ),
     );
     await tester.pumpAndSettle();
@@ -334,7 +368,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),
-          matching: find.text('Graph'),
+          matching: find.text('Routing'),
         ),
       );
       await tester.pumpAndSettle();
@@ -522,7 +556,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Graph'),
+        matching: find.text('Routing'),
       ),
     );
     await tester.pumpAndSettle();
@@ -610,7 +644,7 @@ void main() {
     expect(find.text('Verified Xray v26.10.31 installed'), findsOneWidget);
   });
 
-  testWidgets('default VLESS route saves the chosen profile', (tester) async {
+  testWidgets('Other saves the chosen proxy profile', (tester) async {
     final first = parseVlessUri(
       'vless://123e4567-e89b-12d3-a456-426614174000@one.example.com:443?security=reality&sni=front.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd&fp=chrome&type=tcp#First',
     );
@@ -629,11 +663,11 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Graph'),
+        matching: find.text('Routing'),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Default: direct'));
+    await tester.tap(find.text('Edit Other exit'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Direct').last);
     await tester.pumpAndSettle();
@@ -649,7 +683,9 @@ void main() {
     expect(repository.policy.defaultProfileId, second.id);
   });
 
-  testWidgets('default exit changes through the graph editor', (tester) async {
+  testWidgets('Other reconnects on the canvas with no explicit paths', (
+    tester,
+  ) async {
     final repository = MemoryRepository();
     final controller = AppController(
       repository: repository,
@@ -662,20 +698,23 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Graph'),
+        matching: find.text('Routing'),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Default: direct'));
+    expect(find.text('Default: direct'), findsNothing);
+    await tester.tap(find.byTooltip('Expand graph'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Direct').last);
+    await tester.tap(find.byTooltip('Fit graph'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Block').last);
+    expect(find.text('Other'), findsOneWidget);
+    await tester.tap(find.byTooltip('Reconnect Other'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.byTooltip('Connect to Block'));
     await tester.pumpAndSettle();
     expect(repository.policy.defaultExit, ExitKind.block);
-    expect(find.text('Default: block'), findsOneWidget);
+    expect(repository.policy.paths, isEmpty);
+    expect(find.text('Other'), findsOneWidget);
   });
 
   testWidgets('editing a disabled path keeps it disabled', (tester) async {
@@ -698,7 +737,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Graph'),
+        matching: find.text('Routing'),
       ),
     );
     await tester.pumpAndSettle();
@@ -739,7 +778,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Graph'),
+        matching: find.text('Routing'),
       ),
     );
     await tester.pumpAndSettle();
@@ -850,7 +889,7 @@ void main() {
     );
     await tester.tap(find.text('Inspect route'));
     await tester.pumpAndSettle();
-    expect(find.text('Default → vless'), findsOneWidget);
+    expect(find.text('Other → vless'), findsOneWidget);
     expect(find.text('Proxy profile: Diagnostic VPS'), findsOneWidget);
   });
 
@@ -943,7 +982,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Graph'),
+        matching: find.text('Routing'),
       ),
     );
     await tester.pumpAndSettle();
@@ -957,6 +996,7 @@ void main() {
       find.widgetWithText(TextField, 'Value'),
       'example.com',
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save path'));
     await tester.pumpAndSettle();
     expect(find.text('Example site'), findsWidgets);

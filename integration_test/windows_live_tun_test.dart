@@ -748,7 +748,7 @@ void main() {
             await tester.tap(
               find.descendant(
                 of: find.byType(NavigationBar),
-                matching: find.text('Graph'),
+                matching: find.text('Routing'),
               ),
             );
             await tester.pumpAndSettle();

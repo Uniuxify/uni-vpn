@@ -45,6 +45,7 @@ class UniVpnApp extends StatelessWidget {
         onSurface: Colors.white,
       ),
       inputDecorationTheme: InputDecorationTheme(
+        hintStyle: const TextStyle(color: Color(0xFF9E9E9E)),
         filled: true,
         fillColor: const Color(0xFF11100D),
         border: OutlineInputBorder(
@@ -135,7 +136,7 @@ class _AppShellState extends State<AppShell> {
             NavigationDestination(
               icon: Icon(Icons.account_tree_outlined),
               selectedIcon: Icon(Icons.account_tree),
-              label: 'Graph',
+              label: 'Routing',
             ),
             NavigationDestination(
               icon: Icon(Icons.settings_outlined),
@@ -314,7 +315,7 @@ class _HomeScreen extends StatelessWidget {
                 const SizedBox(height: 9),
                 _InfoCard(
                   icon: Icons.account_tree_outlined,
-                  title: 'Routing graph',
+                  title: 'Routing',
                   detail:
                       '${controller.policy.paths.where((path) => path.enabled).length} active paths',
                   onTap: () => onNavigate(1),
@@ -396,39 +397,11 @@ class _GraphScreen extends StatelessWidget {
   const _GraphScreen({required this.controller});
   final AppController controller;
 
-  Future<void> _restore(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Restore previous policy?'),
-        content: const Text(
-          'Replace routing rules and layout with the previous saved policy. Profiles and credentials are unchanged. The policy will be validated before saving.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Restore'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    try {
-      await controller.restorePreviousPolicy();
-    } catch (error) {
-      if (context.mounted) _showError(context, error);
-    }
-  }
-
   Future<void> _expand(BuildContext context) =>
       Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (context) => Scaffold(
-            appBar: AppBar(title: const Text('Routing graph')),
+            appBar: AppBar(title: const Text('Routing')),
             body: SafeArea(
               child: AnimatedBuilder(
                 animation: controller,
@@ -440,6 +413,7 @@ class _GraphScreen extends StatelessWidget {
                     onMove: controller.moveCanvasNode,
                     onReconnect: controller.reconnectCanvasPath,
                     onEdit: (path) => _edit(context, path),
+                    onEditOther: () => _editOther(context),
                   ),
                 ),
               ),
@@ -505,14 +479,14 @@ class _GraphScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _editDefault(BuildContext context) async {
+  Future<void> _editOther(BuildContext context) async {
     var exit = controller.policy.defaultExit;
     String? profileId = controller.policy.defaultProfileId;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('Default route'),
+          title: const Text('Other'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -534,7 +508,12 @@ class _GraphScreen extends StatelessWidget {
                     child: Text('VLESS proxy'),
                   ),
                 ],
-                onChanged: (value) => setDialogState(() => exit = value!),
+                onChanged: (value) => setDialogState(() {
+                  exit = value!;
+                  if (exit == ExitKind.vless) {
+                    profileId ??= controller.profiles.lastOrNull?.id;
+                  }
+                }),
               ),
               if (exit == ExitKind.vless) ...[
                 const SizedBox(height: 12),
@@ -564,19 +543,22 @@ class _GraphScreen extends StatelessWidget {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () async {
-                try {
-                  await controller.savePolicy(
-                    controller.policy.withDefaultExit(
-                      exit,
-                      profileId: profileId,
-                    ),
-                  );
-                  if (dialogContext.mounted) Navigator.pop(dialogContext);
-                } catch (error) {
-                  if (dialogContext.mounted) _showError(dialogContext, error);
-                }
-              },
+              onPressed: exit == ExitKind.vless && profileId == null
+                  ? null
+                  : () async {
+                      try {
+                        await controller.reconnectCanvasPath(
+                          otherRoutingNodeId,
+                          exit,
+                          profileId,
+                        );
+                        if (dialogContext.mounted) Navigator.pop(dialogContext);
+                      } catch (error) {
+                        if (dialogContext.mounted) {
+                          _showError(dialogContext, error);
+                        }
+                      }
+                    },
               child: const Text('Save'),
             ),
           ],
@@ -604,7 +586,7 @@ class _GraphScreen extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         const Text(
-          'Routing graph',
+          'Routing',
           style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
@@ -619,6 +601,7 @@ class _GraphScreen extends StatelessWidget {
           onMove: controller.moveCanvasNode,
           onReconnect: controller.reconnectCanvasPath,
           onEdit: (path) => _edit(context, path),
+          onEditOther: () => _editOther(context),
           onExpand: () => _expand(context),
         ),
         const SizedBox(height: 14),
@@ -633,8 +616,8 @@ class _GraphScreen extends StatelessWidget {
               label: const Text('Add path'),
             ),
             TextButton(
-              onPressed: () => _editDefault(context),
-              child: Text('Default: ${controller.policy.defaultExit.name}'),
+              onPressed: () => _editOther(context),
+              child: const Text('Edit Other exit'),
             ),
           ],
         ),
@@ -642,13 +625,6 @@ class _GraphScreen extends StatelessWidget {
         const Text(
           'Paths',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-        ),
-        TextButton(
-          onPressed:
-              controller.busy || controller.status == ConnectionStatus.connected
-              ? null
-              : () => _restore(context),
-          child: const Text('Restore previous policy'),
         ),
         for (final path in paths)
           Card(
@@ -729,6 +705,30 @@ class _PathEditorState extends State<_PathEditor> {
   late ExitKind exit;
   late bool zapret;
   String? profileId;
+  bool saving = false;
+  String? saveError;
+  final conditionErrors = <TextEditingController, String>{};
+
+  String? _valueError(int index, String value) {
+    if (value.trim().isEmpty) return 'Enter a value.';
+    return isValidCondition(Condition(kinds[index], value))
+        ? null
+        : 'Enter a valid ${_conditionLabel(kinds[index]).toLowerCase()}.';
+  }
+
+  bool get canSave =>
+      !saving &&
+      name.text.trim().isNotEmpty &&
+      List.generate(
+        values.length,
+        (i) => _valueError(i, values[i].text),
+      ).every((error) => error == null) &&
+      (exit != ExitKind.vless || profileId != null);
+
+  void _fieldChanged([TextEditingController? field]) => setState(() {
+    conditionErrors.remove(field);
+    saveError = null;
+  });
 
   @override
   void initState() {
@@ -759,6 +759,11 @@ class _PathEditorState extends State<_PathEditor> {
   }
 
   Future<void> save() async {
+    if (!canSave) return;
+    setState(() {
+      saving = true;
+      saveError = null;
+    });
     try {
       final policy = widget.controller.policy;
       final priority =
@@ -793,7 +798,22 @@ class _PathEditorState extends State<_PathEditor> {
       await widget.controller.savePolicy(policy.copyWith(paths: paths));
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
-      if (mounted) _showError(context, error);
+      if (!mounted) return;
+      setState(() {
+        final message = error is FormatException ? error.message : '$error';
+        final field = RegExp(r'^Xray rule data rejected ([^ ]+)\.')
+            .firstMatch(message);
+        for (var i = 0; i < values.length; i++) {
+          if (field?.group(1) ==
+              '${kinds[i].name}:${values[i].text.trim().toLowerCase()}') {
+            conditionErrors[values[i]] = message;
+            return;
+          }
+        }
+        saveError = message;
+      });
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
@@ -815,12 +835,13 @@ class _PathEditorState extends State<_PathEditor> {
             style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 14),
-          TextField(
+          TextFormField(
             controller: name,
-            decoration: const InputDecoration(
-              labelText: 'Path name',
-              hintText: 'Discord',
-            ),
+            autovalidateMode: AutovalidateMode.onUnfocus,
+            validator: (value) =>
+                value!.trim().isEmpty ? 'Enter a path name.' : null,
+            onChanged: (_) => _fieldChanged(),
+            decoration: const InputDecoration(labelText: 'Path name'),
           ),
           const SizedBox(height: 15),
           const Text(
@@ -852,6 +873,8 @@ class _PathEditorState extends State<_PathEditor> {
                           ),
                       ],
                       onChanged: (kind) => setState(() {
+                        conditionErrors.remove(values[i]);
+                        saveError = null;
                         kinds[i] = kind!;
                         values[i].text = kind == ConditionKind.serviceGroup
                             ? serviceGroups.first.id
@@ -878,18 +901,27 @@ class _PathEditorState extends State<_PathEditor> {
                             ],
                             onChanged: (id) => values[i].text = id!,
                           )
-                        : TextField(
+                        : TextFormField(
+                            key: ObjectKey(values[i]),
                             controller: values[i],
+                            autovalidateMode: AutovalidateMode.onUnfocus,
+                            validator: (value) => _valueError(i, value ?? ''),
+                            forceErrorText: conditionErrors[values[i]],
+                            onChanged: (_) => _fieldChanged(values[i]),
                             decoration: const InputDecoration(
                               labelText: 'Value',
+                              errorMaxLines: 3,
                             ),
                           ),
                   ),
                   if (values.length > 1)
                     IconButton(
                       onPressed: () => setState(() {
-                        values.removeAt(i).dispose();
+                        final removed = values.removeAt(i);
+                        conditionErrors.remove(removed);
+                        removed.dispose();
                         kinds.removeAt(i);
+                        saveError = null;
                       }),
                       icon: const Icon(Icons.close),
                     ),
@@ -920,6 +952,10 @@ class _PathEditorState extends State<_PathEditor> {
             ],
             onChanged: (value) => setState(() {
               exit = value!;
+              saveError = null;
+              if (exit == ExitKind.vless) {
+                profileId = widget.controller.profiles.lastOrNull?.id;
+              }
               if (exit != ExitKind.direct) zapret = false;
             }),
           ),
@@ -929,7 +965,6 @@ class _PathEditorState extends State<_PathEditor> {
               child: DropdownButtonFormField<String>(
                 initialValue: profileId,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Proxy profile'),
                 items: [
                   for (final profile in widget.controller.profiles)
                     DropdownMenuItem(
@@ -937,7 +972,16 @@ class _PathEditorState extends State<_PathEditor> {
                       child: Text(profile.name),
                     ),
                 ],
-                onChanged: (value) => setState(() => profileId = value),
+                onChanged: (value) => setState(() {
+                  profileId = value;
+                  saveError = null;
+                }),
+                decoration: InputDecoration(
+                  labelText: 'Proxy profile',
+                  errorText: widget.controller.profiles.isEmpty
+                      ? 'Import a proxy profile in Settings.'
+                      : null,
+                ),
               ),
             ),
           if (exit == ExitKind.direct)
@@ -953,7 +997,15 @@ class _PathEditorState extends State<_PathEditor> {
               style: TextStyle(color: _muted, fontSize: 12),
             ),
           const SizedBox(height: 10),
-          FilledButton(onPressed: save, child: const Text('Save path')),
+          if (saveError case final message?)
+            Text(
+              message,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          FilledButton(
+            onPressed: canSave ? save : null,
+            child: const Text('Save path'),
+          ),
         ],
       ),
     ),
@@ -1169,7 +1221,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
       (profile) => profile.id == profileId,
     );
     final candidate = winner == null
-        ? 'Default → ${inspection.defaultExit.name}'
+        ? 'Other → ${inspection.defaultExit.name}'
         : '${winner.name} → ${analyzePath(winner).processor == null ? '' : 'Zapret → '}${analyzePath(winner).exit.exit!.name} · priority ${winner.priority}';
     final warning = inspection.uncertain.isEmpty
         ? ''

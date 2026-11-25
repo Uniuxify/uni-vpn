@@ -12,6 +12,7 @@ class RoutingCanvas extends StatefulWidget {
     required this.onMove,
     required this.onEdit,
     required this.onReconnect,
+    this.onEditOther,
     this.onExpand,
     this.canvasHeight = 190,
   });
@@ -20,6 +21,7 @@ class RoutingCanvas extends StatefulWidget {
   final Future<void> Function(String, NodePosition) onMove;
   final void Function(RoutePath) onEdit;
   final Future<void> Function(String, ExitKind, String?) onReconnect;
+  final VoidCallback? onEditOther;
   final VoidCallback? onExpand;
   final double canvasHeight;
 
@@ -106,6 +108,12 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
     }
     final paths = [...widget.policy.paths]
       ..sort((a, b) => a.priority.compareTo(b.priority));
+    add(otherRoutingNodeId, 'Other', Offset(230, 30 + paths.length * 150));
+    links.add(('pc', otherRoutingNodeId));
+    final fallback = widget.policy.defaultExit == ExitKind.vless
+        ? 'exit:vless:${widget.policy.defaultProfileId}'
+        : 'exit:${widget.policy.defaultExit.name}';
+    if (nodes.containsKey(fallback)) links.add((otherRoutingNodeId, fallback));
     for (var i = 0; i < paths.length; i++) {
       final path = paths[i];
       final analysis = analyzePath(path);
@@ -256,7 +264,9 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                                   0xFFFFBF5D,
                                 ),
                               ),
-                              onPressed: entry.value.path == null
+                              onPressed: entry.key == otherRoutingNodeId
+                                  ? widget.onEditOther
+                                  : entry.value.path == null
                                   ? null
                                   : () => widget.onEdit(entry.value.path!),
                               child: Column(
@@ -307,20 +317,25 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                                 ),
                           ),
                         )
-                      else if (entry.value.path != null &&
-                          (analyzePath(entry.value.path!).processor?.id ??
-                                  analyzePath(entry.value.path!).selector.id) ==
-                              entry.key)
+                      else if (entry.key == otherRoutingNodeId ||
+                          (entry.value.path != null &&
+                              (analyzePath(entry.value.path!).processor?.id ??
+                                      analyzePath(entry.value.path!)
+                                          .selector
+                                          .id) ==
+                                  entry.key))
                         Positioned(
                           left: entry.value.position.dx + 150,
                           top: entry.value.position.dy + 14,
                           child: Draggable<String>(
-                            data: entry.value.path!.id,
+                            data: entry.value.path?.id ?? otherRoutingNodeId,
                             feedback: const Material(child: Icon(Icons.link)),
                             child: IconButton(
-                              tooltip: 'Reconnect ${entry.value.path!.name}',
+                              tooltip:
+                                  'Reconnect ${entry.value.path?.name ?? 'Other'}',
                               onPressed: () => setState(
-                                () => _connectingPath = entry.value.path!.id,
+                                () => _connectingPath =
+                                    entry.value.path?.id ?? otherRoutingNodeId,
                               ),
                               icon: const Icon(Icons.link),
                             ),

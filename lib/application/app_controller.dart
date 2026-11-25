@@ -543,6 +543,10 @@ class AppController extends ChangeNotifier {
     String? profileId,
   ) async {
     if (busy) throw StateError('Wait for the current operation to finish.');
+    if (pathId == otherRoutingNodeId) {
+      await savePolicy(policy.withDefaultExit(exit, profileId: profileId));
+      return;
+    }
     await savePolicy(reconnectPath(policy, pathId, exit, profileId: profileId));
   }
 
