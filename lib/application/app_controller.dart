@@ -326,7 +326,9 @@ class AppController extends ChangeNotifier {
       final copy = List<VlessProfile>.of(profiles);
       final existing = copy.indexWhere(
         (item) =>
-            item.address == profile.address && item.userId == profile.userId,
+            item.address == profile.address &&
+            item.port == profile.port &&
+            item.userId == profile.userId,
       );
       final saved = existing < 0
           ? profile

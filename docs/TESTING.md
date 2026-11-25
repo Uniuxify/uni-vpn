@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The URI-import identity regression creates a routed profile, imports the same address/user on another port, and confirms both profiles remain separate and existing routing references retain the original endpoint. Reimporting the second endpoint updates only its own stable ID. Removing port comparison made the expected two-profile assertion fail; source was restored.
+
 Run `flutter test integration_test/app_smoke_test.dart -d windows` separately for a real Flutter Windows runner. It uses test-only prefixed Windows secure-storage keys and a temporary pointer file, then deletes only those keys. The encrypted round trip covers complete VLESS profile snapshots and a larger profile list. Its offline UI journey creates a route through Graph, verifies saved state and visible nodes, expands/Fits the canvas, and returns. No production repository is loaded and no network backend starts. A deliberate secure-write mismatch failed the native storage test; omitting policy persistence failed the UI test. Both restored tests passed on 2026-11-25. This does not simulate a crash during encryption or prove clean-machine installation or live TUN routing.
 
 Credential snapshot tests use a fault-injected secure-store callback and a real pointer file. They cover legacy loading, partial writes, readback mismatch, failed pointer replacement, restart reads, and a non-secret pointer. Overwriting the active slot made the preserved-state load fail. Replacing the controller's snapshot commit with split profile/URL writes made the commit-failure regression test incorrectly succeed. Sources were restored. Actual Windows secure-storage durability and process-interruption behavior remain native gates.

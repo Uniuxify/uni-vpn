@@ -129,6 +129,37 @@ Future<(AppController, MemoryZapretManager)> _setup(
 }
 
 void main() {
+  test('URI imports keep different ports separate and preserve routed profile identity', () async {
+    final repository = MemoryRepository();
+    final controller = AppController(
+      repository: repository,
+      backend: _Backend(),
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    String link(int port, String name) =>
+        'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:$port?security=reality&sni=front.example.com&pbk=public-key&sid=abcd&type=tcp#$name';
+    await controller.importProfile(link(443, 'First'));
+    final originalId = controller.profiles.single.id;
+    await controller.savePolicy(
+      const RoutingPolicy().withDefaultExit(
+        ExitKind.vless,
+        profileId: originalId,
+      ),
+    );
+    await controller.importProfile(link(8443, 'Second'));
+    expect(controller.profiles.length, 2);
+    expect(controller.profiles.first.id, originalId);
+    expect(controller.profiles.first.port, 443);
+    expect(controller.policy.defaultProfileId, originalId);
+    final secondId = controller.profiles.last.id;
+    await controller.importProfile(link(8443, 'Updated'));
+    expect(controller.profiles.length, 2);
+    expect(controller.profiles.last.id, secondId);
+    expect(controller.profiles.last.name, 'Updated');
+    expect(repository.profiles.first.name, 'First');
+  });
   test(
     'Pending policy validation blocks overlapping edits and connection startup',
     () async {
