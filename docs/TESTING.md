@@ -167,6 +167,12 @@ Remove-Item Env:UNI_VPN_LIVE_TEST
 
 ## Gates still required for Version 1
 
+Further user comparison on 2026-11-25: changing the client flow to `xtls-rprx-vision-udp443` removed the recorded UDP/443 rejections but did not restore Discord voice. The follow-up Discord log still showed voice WebSocket reconnect errors. A read-only system check found the manual proxy disabled, no automatic proxy URL, and no Discord TCP attempts to the stopped local proxy at observation time. This does not establish earlier cached proxy behavior.
+
+The user also reported YouTube working here but failing in v2rayN. The current saved configurations differ: v2rayN has a `geosite:youtube` rule to Direct; this application's policy has no enabled explicit paths and defaults to VLESS. Effective traffic still needs observation, but comparing clients without controlling routing cannot isolate a core regression.
+
+The existing local v2rayN Xray 26.10.21 accepted a synthetic generated default-VLESS/TUN configuration with both Vision flow variants using `run -test`, without starting TUN. The broader category fixture initially failed because that executable's directory lacks `geosite.dat`; category compatibility was not established. A manual core-version comparison can use the existing `UNI_VPN_XRAY_PATH` developer override while keeping the application's no-category policy unchanged. No core, profile, route, or release executable was changed during these checks.
+
 On 2026-11-25, the user reported a successful elevated Windows IPv4 TUN check with the other VPN off: the effective default route moved to `uni-vpn`, the adapter advertised the configured DNS servers, the public exit changed to the VPS, and websites and YouTube playback worked. Disconnect removed the adapter/default route and restored the baseline route and public exit. An absent-adapter DNS query after disconnect is expected. This is user-reported evidence, not an automated DNS-leak or crash-recovery check.
 
 Discord voice remains a known failing gate: it stays at Connecting through this client, while the user reports success through v2rayN with the same server in both TUN and system-proxy modes. Read-only comparison found Xray 26.10.21 and IPv4-only TUN in the local v2rayN configuration, versus pinned 26.10.31 and dual-stack capture here. These differences are hypotheses, not established causes; system-proxy success does not establish which path carried voice UDP.
