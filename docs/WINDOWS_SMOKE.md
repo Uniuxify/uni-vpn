@@ -2,6 +2,18 @@
 
 Status: Manual release gate. Run on Windows with a working VLESS + REALITY subscription and administrator rights. Record the results without sharing credentials, subscription URLs, or public IP addresses.
 
+## Automated IPv4 TUN check
+
+Close Uni VPN, disconnect other VPNs, and open an administrator PowerShell in the repository. Install the pinned Xray core and provide the ignored `secrets/subscription-url.txt` fixture. Run:
+
+```powershell
+$env:UNI_VPN_LIVE_TUN_TEST = '1'
+flutter test integration_test/windows_live_tun_test.dart -d windows
+Remove-Item Env:UNI_VPN_LIVE_TUN_TEST
+```
+
+The test checks the Windows token and the selected physical IPv4 route before starting the app's Xray backend. It uses the first VLESS + REALITY profile in the fixture and temporary configuration storage. It checks that system HTTPS changes public IPv4 while connected, then disconnects and checks that both the original route and IPv4 return. It reports comparisons without printing the addresses. Browser traffic, Discord voice, IPv6, and Zapret coexistence require separate checks.
+
 ## Before starting
 
 1. Disconnect other VPN clients. Confirm that the effective route is your normal network adapter, not `xray_tun` or another VPN adapter:

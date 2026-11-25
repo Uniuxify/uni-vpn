@@ -183,6 +183,8 @@ Manual profile tests on 2026-11-24 cover field validation, repository persistenc
 
 ## Optional live gate
 
+The opt-in [Windows IPv4 TUN smoke](WINDOWS_SMOKE.md#automated-ipv4-tun-check) drives the production Xray backend using temporary support storage. The native runner built successfully. It skipped with the flag absent and failed at the administrator check with the flag enabled under a standard token. Static analysis passed. Those checks do not exercise network changes. The elevated run and mutation checks for the actual route restoration assertions are pending.
+
 On 2026-11-25, the user authorized a new live proxy check while v2rayN's TUN remained active with ChatGPT-only proxy routing. All four tests passed: private subscription, HTTPS over the app-generated VLESS + REALITY outbound, UDP DNS, and UDP STUN. A separate check verified that IPv4 HTTPS through our loopback proxy had a different public exit from the baseline request. Addresses and credentials were omitted. This verifies the independently launched VLESS outbound on the current system network. The app's own system TUN and Discord voice were not exercised in this run.
 
 Set `UNI_VPN_LIVE_TEST=1` and provide `secrets/subscription-url.txt` to fetch a real subscription and ask the pinned Xray executable to validate the resulting configuration. The URL and profile content must not appear in test output. This gate passed locally on 2026-11-22. Substituting an invalid TUN protocol made the live test fail; restoring it made the test pass again.

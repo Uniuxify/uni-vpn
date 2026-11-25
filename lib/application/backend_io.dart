@@ -16,6 +16,10 @@ import 'tun_readiness_io.dart';
 import 'xray_executable_io.dart';
 
 class WindowsXrayBackend implements VpnBackend, CoreDiagnosticSource {
+  WindowsXrayBackend({Future<Directory> Function()? supportDirectory})
+    : _supportDirectory = supportDirectory ?? getApplicationSupportDirectory;
+
+  final Future<Directory> Function() _supportDirectory;
   @override
   final coreDiagnostics = CoreDiagnostics();
   Process? _process;
@@ -29,7 +33,7 @@ class WindowsXrayBackend implements VpnBackend, CoreDiagnosticSource {
   Stream<String> get unexpectedExits => _unexpectedExits.stream;
 
   Future<ActiveConfigFile> _activeConfig() async {
-    final support = await getApplicationSupportDirectory();
+    final support = await _supportDirectory();
     await support.create(recursive: true);
     final protected = PrivateConfigDirectory(
       Directory('${support.path}${Platform.pathSeparator}private'),
