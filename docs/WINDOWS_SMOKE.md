@@ -2,6 +2,16 @@
 
 Status: Manual release gate. Run on Windows with a working VLESS + REALITY subscription and administrator rights. Record the results without sharing credentials, subscription URLs, or public IP addresses.
 
+## Install Xray from Settings
+
+The opt-in native smoke uses a temporary support directory and downloads the pinned official Xray archive from GitHub. It exercises the Settings button, validates the installed state and verification marker, and runs the installed binary with `version`. It does not require administrator rights, a subscription, or a TUN connection.
+
+```powershell
+$env:UNI_VPN_LIVE_XRAY_INSTALL_TEST = '1'
+flutter test integration_test/app_smoke_test.dart -d windows --plain-name 'Windows Settings installs and launches the pinned Xray release'
+Remove-Item Env:UNI_VPN_LIVE_XRAY_INSTALL_TEST
+```
+
 ## Automated IPv4 TUN check
 
 Close Uni VPN, disconnect other VPNs, and open an administrator PowerShell in the repository. Install the pinned Xray core and provide the ignored `secrets/subscription-url.txt` fixture. Run:

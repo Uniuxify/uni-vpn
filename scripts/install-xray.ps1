@@ -33,6 +33,10 @@ if (Test-Path -LiteralPath $staging) {
     throw 'A previous Xray download directory already exists. Remove it manually before installing.'
 }
 
+# Use the modules for this PowerShell host even when launched from another PowerShell edition.
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1') -Force
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Archive/Microsoft.PowerShell.Archive.psd1') -Force
+
 New-Item -ItemType Directory -Path $root -Force | Out-Null
 New-Item -ItemType Directory -Path $staging | Out-Null
 $archive = Join-Path $staging 'Xray-windows-64.zip'

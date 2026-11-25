@@ -13,6 +13,7 @@ import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/application/windows_privileges.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
+import 'package:uni_vpn_client/application/xray_installer_io.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
@@ -64,6 +65,103 @@ class _ControlledBackend extends _OfflineBackend {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'Windows Settings installs and launches the pinned Xray release',
+    (tester) async {
+      final support = await Directory.systemTemp.createTemp(
+        'uni-vpn-xray-install-smoke-',
+      );
+      final installer = WindowsXrayInstaller(
+        supportDirectory: () async => support,
+      );
+      final controller = AppController(
+        repository: MemoryRepository(),
+        backend: _OfflineBackend(),
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: installer,
+      );
+      try {
+        await controller.initialize();
+        await tester.pumpWidget(UniVpnApp(controller: controller));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text('Settings'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final settingsList = find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final install = find.text('Install verified Xray core');
+        await tester.scrollUntilVisible(install, 220, scrollable: settingsList);
+        await Scrollable.ensureVisible(tester.element(install), alignment: 0.4);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Verified Xray core is not installed'),
+          findsOneWidget,
+        );
+        await tester.tap(install.hitTestable());
+        await tester.pump();
+        expect(find.text('Installing…'), findsOneWidget);
+        final timeout = DateTime.now().add(
+          const Duration(minutes: 3, seconds: 20),
+        );
+        while (controller.xrayBusy && DateTime.now().isBefore(timeout)) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(controller.xrayBusy, isFalse);
+        await tester.pump();
+        final downloadFailed = find
+            .textContaining('download or checksum validation failed')
+            .evaluate()
+            .isNotEmpty;
+        expect(
+          controller.xrayInstalled,
+          isTrue,
+          reason: downloadFailed
+              ? 'The installer reported a download or checksum failure.'
+              : 'The installer must report a verified installed release.',
+        );
+        expect(
+          find.text('Verified Xray $xrayVersion installed'),
+          findsOneWidget,
+          reason:
+              'Settings must confirm the pinned release after verification.',
+        );
+        expect(install, findsNothing);
+
+        final release = Directory('${support.path}/xray/$xrayVersion');
+        final marker = File('${release.path}/.verified-release');
+        expect(
+          (await marker.readAsString()).trim(),
+          '$xrayVersion $xrayArchiveSha256',
+        );
+        final report = await Process.run('${release.path}/xray.exe', [
+          'version',
+        ]);
+        expect(report.exitCode, 0);
+        expect(report.stdout, startsWith('Xray ${xrayVersion.substring(1)} '));
+        expect(
+          await File('${support.path}/install-xray.ps1').exists(),
+          isFalse,
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.subscriptionClient.close();
+        controller.dispose();
+        await support.delete(recursive: true);
+      }
+    },
+    skip:
+        !Platform.isWindows ||
+        Platform.environment['UNI_VPN_LIVE_XRAY_INSTALL_TEST'] != '1',
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 
   testWidgets('Native power control waits for connection and cleanup', (
     tester,

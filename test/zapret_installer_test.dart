@@ -32,6 +32,7 @@ $root = Join-Path $work 'install'
 $previous = Join-Path $root '1.10.3'
 $destination = Join-Path $root '1.10.4'
 $archive = Join-Path $work 'fixture.zip'
+$invalidArchive = Join-Path $work 'invalid.zip'
 $package = Join-Path $work 'zapret-discord-youtube-1.10.4'
 $bin = Join-Path $package 'bin'
 New-Item -ItemType Directory -Path $previous,$bin -Force | Out-Null
@@ -41,32 +42,25 @@ foreach ($name in @('winws.exe', 'WinDivert.dll', 'WinDivert64.sys')) {
 }
 Set-Content -LiteralPath (Join-Path $package 'general.bat') -Value 'synthetic fixture'
 Compress-Archive -LiteralPath $package -DestinationPath $archive
-$global:zapretFixtureArchive = $archive
-$global:zapretInterrupt = $true
-$global:zapretPublishedDuringExtraction = $false
+$fixtureArchive = $invalidArchive
+Set-Content -LiteralPath $invalidArchive -Value 'This file is not a ZIP archive.'
 function Invoke-WebRequest($Uri, $OutFile) {
-    Copy-Item -LiteralPath $global:zapretFixtureArchive -Destination $OutFile
+    if (Test-Path -LiteralPath $destination) { throw 'The final version appeared before download.' }
+    Copy-Item -LiteralPath $fixtureArchive -Destination $OutFile
 }
-function Expand-Archive($LiteralPath, $DestinationPath) {
-    if (Test-Path -LiteralPath $destination) { $global:zapretPublishedDuringExtraction = $true }
-    if ($global:zapretInterrupt) {
-        Set-Content -LiteralPath (Join-Path $DestinationPath 'partial.txt') -Value 'partial'
-        throw 'Simulated interrupted extraction'
-    }
-    Microsoft.PowerShell.Archive\Expand-Archive -LiteralPath $LiteralPath -DestinationPath $DestinationPath
-}
-$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+$hash = (Get-FileHash -LiteralPath $invalidArchive -Algorithm SHA256).Hash
 $failed = $false
 try {
     & $env:UNI_VPN_ZAPRET_TEST_SCRIPT -Version '1.10.4' -Sha256 $hash -DestinationRoot $root
 } catch {
-    if ($_.Exception.Message -ne 'Simulated interrupted extraction') { throw }
+    if ($_.Exception.GetBaseException() -isnot [System.IO.InvalidDataException]) { throw }
     $failed = $true
 }
 if (!$failed -or (Test-Path -LiteralPath $destination)) { throw 'Failed extraction published a version.' }
 if (@(Get-ChildItem -LiteralPath $root -Force).Count -ne 1) { throw 'Failed extraction left staging files.' }
 
-$global:zapretInterrupt = $false
+$fixtureArchive = $archive
+$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
 $failed = $false
 try {
     & $env:UNI_VPN_ZAPRET_TEST_SCRIPT -Version '1.10.4' -Sha256 $hash -DestinationRoot $root
@@ -86,7 +80,6 @@ $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
 $orphan = Join-Path $root '.zapret-1.10.4-test-orphan.staging'
 New-Item -ItemType Directory -Path $orphan | Out-Null
 & $env:UNI_VPN_ZAPRET_TEST_SCRIPT -Version '1.10.4' -Sha256 $hash -DestinationRoot $root
-if ($global:zapretPublishedDuringExtraction) { throw 'The final version appeared during extraction.' }
 if ((Get-Content -LiteralPath (Join-Path $destination '.verified-release') -Raw).Trim() -ne "1.10.4 $($hash.ToLowerInvariant())") {
     throw 'Expected verification marker was not published.'
 }

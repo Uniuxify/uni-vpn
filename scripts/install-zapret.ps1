@@ -35,6 +35,10 @@ if (Test-Path -LiteralPath $destination) {
     throw 'An existing Zapret directory is incomplete or unverified. Inspect it before retrying.'
 }
 
+# Use the modules for this PowerShell host even when launched from another PowerShell edition.
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1') -Force
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Archive/Microsoft.PowerShell.Archive.psd1') -Force
+
 New-Item -ItemType Directory -Path $root -Force | Out-Null
 $root = (Resolve-Path -LiteralPath $root).ProviderPath
 $destination = Join-Path $root $version
