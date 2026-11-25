@@ -29,22 +29,23 @@ import '../test/support/stun_probe.dart';
 
 const _directHost = 'api.ipify.org';
 const _proxyHost = 'api64.ipify.org';
+const _ipv6Host = 'api6.ipify.org';
 const _blockedHost = 'example.com';
 const _plainDirectHost = 'example.org';
 const _zapretVersion = '1.10.4';
 const _zapretMarker =
     '1.10.4 291af673bd0238506f9548e0e94ca0abf244000f4c9a06960544fb01c5f97b34';
 
-Future<String> _ipv6ProbeRoute() async {
+Future<String> _ipv6ProbeRoute([InternetAddress? address]) async {
   final result = await Process.run('powershell.exe', [
     '-NoProfile',
     '-NonInteractive',
     '-WindowStyle',
     'Hidden',
     '-Command',
-    r'''
-$best = Find-NetRoute -RemoteIPAddress '2606:4700:4700::1111' -ErrorAction SilentlyContinue | Where-Object DestinationPrefix | Select-Object -First 1
-if ($best) { $best.InterfaceAlias } else { 'no route' }
+    '''
+\$best = Find-NetRoute -RemoteIPAddress '${address?.address ?? '2606:4700:4700::1111'}' -ErrorAction SilentlyContinue | Where-Object DestinationPrefix | Select-Object -First 1
+if (\$best) { \$best.InterfaceAlias } else { 'no route' }
 ''',
   ]);
   final route = result.stdout.toString().trim();
@@ -95,19 +96,24 @@ Future<void> _copyVerifiedZapretFixture(Directory support) async {
 }
 
 // Use a separate process to exercise system routing without a proxy API.
-Future<ProcessResult> _request(String host, {InternetAddress? address}) =>
-    Process.run('curl.exe', [
-      '--disable',
-      '--ipv4',
-      '--noproxy',
-      '*',
-      '--fail',
-      '--silent',
-      '--max-time',
-      '12',
-      if (address != null) ...['--resolve', '$host:443:${address.address}'],
-      'https://$host/',
-    ]);
+Future<ProcessResult> _request(
+  String host, {
+  InternetAddress? address,
+}) => Process.run('curl.exe', [
+  '--disable',
+  if (address?.type == InternetAddressType.IPv6) '--ipv6' else '--ipv4',
+  '--noproxy',
+  '*',
+  '--fail',
+  '--silent',
+  '--max-time',
+  '12',
+  if (address != null) ...[
+    '--resolve',
+    '$host:443:${address.type == InternetAddressType.IPv6 ? '[${address.address}]' : address.address}',
+  ],
+  'https://$host/',
+]);
 
 Future<String> _publicIPv4(String host) async {
   final response = await _request(host);
@@ -125,6 +131,37 @@ String? _readPublicIPv4(ProcessResult response) {
     return null;
   }
   return value;
+}
+
+Future<InternetAddress?> _publicIPv6(
+  InternetAddress destination,
+  String phase,
+) async {
+  final response = await _request(_ipv6Host, address: destination);
+  final address = InternetAddress.tryParse(response.stdout.toString().trim());
+  final valid =
+      response.exitCode == 0 && address?.type == InternetAddressType.IPv6;
+  debugPrint(
+    'IPv6 HTTPS ($phase): ${valid ? 'passed' : 'failed'} (curl exit ${response.exitCode}).',
+  );
+  return valid ? address : null;
+}
+
+Future<InternetAddress> _resolveIPv6Destination() async {
+  // Ask DNS for AAAA records even when Windows has no usable IPv6 uplink yet.
+  final result = await Process.run('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-WindowStyle',
+    'Hidden',
+    '-Command',
+    "Resolve-DnsName -Name '$_ipv6Host' -Type AAAA -DnsOnly -ErrorAction Stop | Where-Object Type -eq 'AAAA' | Select-Object -ExpandProperty IPAddress -First 1",
+  ]);
+  final address = InternetAddress.tryParse(result.stdout.toString().trim());
+  if (result.exitCode != 0 || address?.type != InternetAddressType.IPv6) {
+    throw StateError('The IPv6 HTTPS endpoint returned no usable AAAA record.');
+  }
+  return address!;
 }
 
 Future<VlessProfile> _loadProfile(File fixture) async {
@@ -221,6 +258,7 @@ Future<bool> _checkZapretPhase(
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['UNI_VPN_LIVE_TUN_TEST'] == '1';
+  final testIPv6 = Platform.environment['UNI_VPN_LIVE_IPV6_EGRESS_TEST'] == '1';
   final withZapret = Platform.environment['UNI_VPN_LIVE_ZAPRET_TEST'] == '1';
   final appOrder =
       withZapret &&
@@ -250,6 +288,11 @@ void main() {
       }
       final directBaseline = await _publicIPv4(_directHost);
       final proxyBaseline = await _publicIPv4(_proxyHost);
+      final ipv6Destination = testIPv6 ? await _resolveIPv6Destination() : null;
+      final ipv6EgressBaseline = ipv6Destination == null
+          ? null
+          : await _publicIPv6(ipv6Destination, 'baseline');
+      InternetAddress? connectedIPv6;
       final stunServer = (await InternetAddress.lookup(
         'stun.cloudflare.com',
         type: InternetAddressType.IPv4,
@@ -329,6 +372,16 @@ void main() {
             profileId: profile.id,
             priority: 25,
           ),
+          if (ipv6Destination != null)
+            createPath(
+              name: 'VLESS IPv6 HTTPS fixture',
+              conditions: [
+                Condition(ConditionKind.ip, ipv6Destination.address),
+              ],
+              exit: ExitKind.vless,
+              profileId: profile.id,
+              priority: 26,
+            ),
           if (!appOrder)
             createPath(
               name: 'Blocked HTTPS fixture',
@@ -554,6 +607,14 @@ void main() {
             reason: 'The active TUN must own the selected IPv6 probe route.',
           );
           debugPrint('Windows IPv6 probe selects TUN.');
+          if (ipv6Destination != null) {
+            expect(
+              await _ipv6ProbeRoute(ipv6Destination) == 'uni-vpn',
+              isTrue,
+              reason: 'The IPv6 HTTPS endpoint must use TUN.',
+            );
+            connectedIPv6 = await _publicIPv6(ipv6Destination, 'through VLESS');
+          }
           final zapretPhases = <String, bool>{};
           final stunPhases = <String, bool>{};
           final serviceProbe = createZapretProbe();
@@ -720,6 +781,19 @@ void main() {
           isTrue,
           reason: 'Disconnect must restore the STUN route and public IPv4.',
         );
+        if (ipv6Destination != null) {
+          expect(
+            await _publicIPv6(ipv6Destination, 'disconnected') ==
+                ipv6EgressBaseline,
+            isTrue,
+            reason: 'Disconnect must restore the baseline IPv6 egress.',
+          );
+          expect(
+            connectedIPv6 != null && connectedIPv6 != ipv6EgressBaseline,
+            isTrue,
+            reason: 'An IPv6 HTTPS request through VLESS must return a different public IPv6.',
+          );
+        }
       } finally {
         if (controller != null) {
           await tester.pumpWidget(const SizedBox.shrink());

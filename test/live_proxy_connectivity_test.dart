@@ -7,13 +7,16 @@ import 'package:uni_vpn_client/domain/health_probe.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 
-Future<String> _publicIp({required int proxyPort}) async {
+Future<InternetAddress> _publicIp({
+  required int proxyPort,
+  required String host,
+}) async {
   final client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 8)
     ..findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
   try {
     final request = await client
-        .getUrl(Uri.parse('https://api.ipify.org'))
+        .getUrl(Uri.https(host))
         .timeout(const Duration(seconds: 12));
     final response = await request.close().timeout(const Duration(seconds: 12));
     if (response.statusCode != 200) {
@@ -23,8 +26,8 @@ Future<String> _publicIp({required int proxyPort}) async {
         .bind(response)
         .join()
         .timeout(const Duration(seconds: 12));
-    final address = value.trim();
-    if (InternetAddress.tryParse(address) == null) {
+    final address = InternetAddress.tryParse(value.trim());
+    if (address == null) {
       throw StateError('IP probe returned an invalid address.');
     }
     return address;
@@ -61,12 +64,14 @@ void main() {
   final fixture = File('secrets/subscription-url.txt');
   final executable = File('runtime/xray/v26.10.31/xray.exe');
   final enabled = Platform.environment['UNI_VPN_LIVE_TEST'] == '1';
+  final testIPv6 = Platform.environment['UNI_VPN_LIVE_PROXY_IPV6_TEST'] == '1';
   test(
     'private VLESS profile reaches HTTPS through the VPS',
     () async {
       final subscription = SubscriptionClient();
       Directory? directory;
       Process? process;
+      var stage = 'startup';
       try {
         final profiles = await subscription.fetch(
           (await fixture.readAsString()).trim(),
@@ -108,9 +113,24 @@ void main() {
         process.stdout.drain<void>();
         process.stderr.drain<void>();
         await _waitForProxy(port);
-        await _publicIp(proxyPort: port);
+        stage = 'IPv4 HTTPS';
+        await _publicIp(proxyPort: port, host: 'api.ipify.org');
+        if (testIPv6) {
+          stage = 'IPv6 HTTPS';
+          final address = await _publicIp(
+            proxyPort: port,
+            host: 'api6.ipify.org',
+          );
+          if (address.type != InternetAddressType.IPv6) {
+            throw StateError(
+              'The IPv6 endpoint did not report an IPv6 address.',
+            );
+          }
+        }
       } catch (error) {
-        fail('Live VLESS connectivity check failed (${error.runtimeType}).');
+        fail(
+          'Live VLESS connectivity check failed at $stage (${error.runtimeType}).',
+        );
       } finally {
         process?.kill();
         if (process != null) {
