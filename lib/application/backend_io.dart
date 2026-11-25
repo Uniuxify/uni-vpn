@@ -8,6 +8,7 @@ import '../domain/health_probe.dart';
 import 'active_config_file.dart';
 import 'backend.dart';
 import 'connection_health_io.dart';
+import 'private_config_directory.dart';
 import 'tun_readiness_io.dart';
 import 'xray_executable_io.dart';
 
@@ -24,9 +25,13 @@ class WindowsXrayBackend implements VpnBackend {
   Future<ActiveConfigFile> _activeConfig() async {
     final support = await getApplicationSupportDirectory();
     await support.create(recursive: true);
-    return ActiveConfigFile(
-      File('${support.path}${Platform.pathSeparator}active-config.json'),
+    final protected = PrivateConfigDirectory(
+      Directory('${support.path}${Platform.pathSeparator}private'),
+      legacyFile: File(
+        '${support.path}${Platform.pathSeparator}active-config.json',
+      ),
     );
+    return ActiveConfigFile(await protected.prepare());
   }
 
   @override
