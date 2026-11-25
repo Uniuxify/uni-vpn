@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -27,6 +28,75 @@ class _Backend implements VpnBackend {
 }
 
 void main() {
+  test(
+    'Subscription body errors redact credentials and cancel the response',
+    () async {
+      var cancelled = false;
+      final body = StreamController<List<int>>(
+        onCancel: () {
+          cancelled = true;
+          throw http.ClientException('private-stream-token');
+        },
+      );
+      final client = SubscriptionClient(
+        client: MockClient.streaming((request, _) async {
+          scheduleMicrotask(
+            () => body.addError(
+              http.ClientException('private-stream-token', request.url),
+            ),
+          );
+          return http.StreamedResponse(body.stream, 200);
+        }),
+      );
+      addTearDown(client.close);
+      addTearDown(body.close);
+      await expectLater(
+        client.fetch('https://example.com/sub?token=private-stream-token'),
+        throwsA(
+          predicate(
+            (error) =>
+                error is StateError &&
+                !error.toString().contains('private-stream-token'),
+          ),
+        ),
+      );
+      expect(cancelled, isTrue);
+    },
+  );
+  test(
+    'Subscription total deadline stops a continuously streaming response',
+    () async {
+      var cancelled = false;
+      Timer? timer;
+      final body = StreamController<List<int>>(
+        onCancel: () {
+          cancelled = true;
+          timer?.cancel();
+        },
+      );
+      final client = SubscriptionClient(
+        timeout: const Duration(milliseconds: 100),
+        client: MockClient.streaming((_, _) async {
+          timer = Timer.periodic(
+            const Duration(milliseconds: 5),
+            (_) => body.add([32]),
+          );
+          return http.StreamedResponse(body.stream, 200);
+        }),
+      );
+      addTearDown(client.close);
+      addTearDown(() async {
+        timer?.cancel();
+        await body.close();
+      });
+      await expectLater(
+        client.fetch('https://example.com/sub'),
+        throwsStateError,
+      );
+      expect(cancelled, isTrue);
+    },
+    timeout: const Timeout(Duration(seconds: 3)),
+  );
   test('subscription accepts plain and base64 VLESS lists', () {
     expect(
       parseSubscription('$link\n# comment').single.endpoint,
