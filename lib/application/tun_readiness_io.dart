@@ -8,6 +8,7 @@ class TunSnapshot {
     required this.up,
     required this.hasDefaultRoute,
     required this.bestRouteInterface,
+    required this.secondaryDnsRouteInterface,
     required this.hasIPv6DefaultRoute,
     required this.bestIPv6RouteInterface,
     required this.dnsServers,
@@ -17,6 +18,7 @@ class TunSnapshot {
   final bool up;
   final bool hasDefaultRoute;
   final String bestRouteInterface;
+  final String secondaryDnsRouteInterface;
   final bool hasIPv6DefaultRoute;
   final String bestIPv6RouteInterface;
   final List<String> dnsServers;
@@ -29,6 +31,9 @@ class TunSnapshot {
     }
     if (bestRouteInterface != interfaceName) {
       return 'Windows selected another adapter for the IPv4 DNS probe. Disconnect any other active VPN and retry.';
+    }
+    if (secondaryDnsRouteInterface != interfaceName) {
+      return 'Windows did not select the TUN adapter for secondary IPv4 DNS. Disconnect any other active VPN and retry.';
     }
     if (!hasIPv6DefaultRoute) {
       return 'The TUN adapter has no IPv6 default route.';
@@ -51,6 +56,7 @@ class TunSnapshot {
         data['up'] is! bool ||
         data['hasDefaultRoute'] is! bool ||
         data['bestRouteInterface'] is! String ||
+        data['secondaryDnsRouteInterface'] is! String ||
         data['hasIPv6DefaultRoute'] is! bool ||
         data['bestIPv6RouteInterface'] is! String ||
         data['dnsServers'] is! List ||
@@ -62,6 +68,7 @@ class TunSnapshot {
       up: data['up'] == true,
       hasDefaultRoute: data['hasDefaultRoute'] == true,
       bestRouteInterface: data['bestRouteInterface'] as String,
+      secondaryDnsRouteInterface: data['secondaryDnsRouteInterface'] as String,
       hasIPv6DefaultRoute: data['hasIPv6DefaultRoute'] as bool,
       bestIPv6RouteInterface: data['bestIPv6RouteInterface'] as String,
       dnsServers: (data['dnsServers'] as List).cast<String>(),
@@ -132,11 +139,12 @@ Future<String> _readWindowsSnapshot(String interfaceName) async {
 \$ErrorActionPreference = 'Stop'
 \$adapter = Get-NetAdapter -ErrorAction Stop | Where-Object { \$_.Name -eq '$interfaceName' }
 if (-not \$adapter) {
-  '{"up":false,"hasDefaultRoute":false,"bestRouteInterface":"","hasIPv6DefaultRoute":false,"bestIPv6RouteInterface":"","dnsServers":[]}'
+  '{"up":false,"hasDefaultRoute":false,"bestRouteInterface":"","secondaryDnsRouteInterface":"","hasIPv6DefaultRoute":false,"bestIPv6RouteInterface":"","dnsServers":[]}'
   exit 0
 }
 \$defaultRoutes = @(Get-NetRoute -InterfaceIndex \$adapter.ifIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)
 \$bestRoutes = @(Find-NetRoute -RemoteIPAddress '1.1.1.1' -ErrorAction SilentlyContinue | Where-Object { \$_.DestinationPrefix })
+\$secondaryDnsRoute = Find-NetRoute -RemoteIPAddress '8.8.8.8' -ErrorAction SilentlyContinue | Where-Object DestinationPrefix | Select-Object -First 1
 \$ipv6DefaultRoutes = @(Get-NetRoute -InterfaceIndex \$adapter.ifIndex -DestinationPrefix '::/0' -ErrorAction SilentlyContinue)
 \$ipv6BestRoutes = @(Find-NetRoute -RemoteIPAddress '2606:4700:4700::1111' -ErrorAction SilentlyContinue | Where-Object { \$_.DestinationPrefix })
 \$dns = @(Get-DnsClientServerAddress -InterfaceIndex \$adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop | ForEach-Object { \$_.ServerAddresses })
@@ -146,6 +154,7 @@ if (-not \$adapter) {
   up = \$adapter.Status -eq 'Up'
   hasDefaultRoute = \$defaultRoutes.Count -gt 0
   bestRouteInterface = \$bestName
+  secondaryDnsRouteInterface = [string]\$secondaryDnsRoute.InterfaceAlias
   hasIPv6DefaultRoute = \$ipv6DefaultRoutes.Count -gt 0
   bestIPv6RouteInterface = \$ipv6BestName
   dnsServers = \$dns

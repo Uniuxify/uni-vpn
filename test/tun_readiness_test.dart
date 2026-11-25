@@ -5,7 +5,7 @@ import 'package:uni_vpn_client/application/tun_readiness_io.dart';
 
 void main() {
   const ready =
-      '{"up":true,"hasDefaultRoute":true,"bestRouteInterface":"uni-vpn","hasIPv6DefaultRoute":true,"bestIPv6RouteInterface":"uni-vpn","dnsServers":["1.1.1.1","8.8.8.8"]}';
+      '{"up":true,"hasDefaultRoute":true,"bestRouteInterface":"uni-vpn","secondaryDnsRouteInterface":"uni-vpn","hasIPv6DefaultRoute":true,"bestIPv6RouteInterface":"uni-vpn","dnsServers":["1.1.1.1","8.8.8.8"]}';
 
   test(
     'TUN readiness requires its own selected default route and DNS',
@@ -105,6 +105,26 @@ void main() {
       }
     },
   );
+
+  test('TUN readiness rejects secondary DNS outside the adapter', () async {
+    final tunneledElsewhere = ready.replaceFirst(
+      '"secondaryDnsRouteInterface":"uni-vpn"',
+      '"secondaryDnsRouteInterface":"other-vpn"',
+    );
+    await expectLater(
+      WindowsTunReadiness(
+        attempts: 1,
+        readSnapshot: (_) async => tunneledElsewhere,
+      ).verify(),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('secondary IPv4 DNS'),
+        ),
+      ),
+    );
+  });
 
   test(
     'TUN readiness retries an invalid snapshot during adapter startup',

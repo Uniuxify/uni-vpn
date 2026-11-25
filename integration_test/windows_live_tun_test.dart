@@ -30,6 +30,7 @@ import '../test/support/stun_probe.dart';
 const _directHost = 'api.ipify.org';
 const _proxyHost = 'api64.ipify.org';
 const _ipv6Host = 'api6.ipify.org';
+const _dnsResolvers = ['1.1.1.1', '8.8.8.8'];
 const _blockedHost = 'example.com';
 const _plainDirectHost = 'example.org';
 const _zapretVersion = '1.10.4';
@@ -53,6 +54,43 @@ if (\$best) { \$best.InterfaceAlias } else { 'no route' }
     throw StateError('Could not check the selected Windows IPv6 route.');
   }
   return route;
+}
+
+Future<Map<String, bool>> _checkDns(String phase) async {
+  final outcomes = <String, bool>{};
+  for (final resolver in _dnsResolvers) {
+    for (final tcp in [false, true]) {
+      final result = await Process.run('nslookup.exe', [
+        if (tcp) '-vc' else '-novc',
+        '-type=A',
+        '-timeout=3',
+        '-retry=1',
+        'example.com.',
+        resolver,
+      ]);
+      final output = result.stdout.toString();
+      final name = RegExp(
+        r'^.*\bexample\.com\.?[ \t\r]*$',
+        multiLine: true,
+      ).firstMatch(output);
+      final answered =
+          result.exitCode == 0 &&
+          name != null &&
+          RegExp(r'\b(?:\d{1,3}\.){3}\d{1,3}\b')
+              .allMatches(output.substring(name.end))
+              .any(
+                (match) =>
+                    InternetAddress.tryParse(match[0]!)?.type ==
+                    InternetAddressType.IPv4,
+              );
+      final transport = tcp ? 'TCP' : 'UDP';
+      outcomes['$resolver $transport'] = answered;
+      debugPrint(
+        'DNS $transport $resolver ($phase): ${answered ? 'passed' : 'failed'}.',
+      );
+    }
+  }
+  return outcomes;
 }
 
 Future<int> _zapretProcessCount() async {
@@ -259,6 +297,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['UNI_VPN_LIVE_TUN_TEST'] == '1';
   final testIPv6 = Platform.environment['UNI_VPN_LIVE_IPV6_EGRESS_TEST'] == '1';
+  final testDns = Platform.environment['UNI_VPN_LIVE_DNS_TEST'] == '1';
   final withZapret = Platform.environment['UNI_VPN_LIVE_ZAPRET_TEST'] == '1';
   final appOrder =
       withZapret &&
@@ -276,6 +315,8 @@ void main() {
       await verifyWindowsNetworkPrivileges();
       final baseRoute = await findWindowsPhysicalInterface();
       final baseIPv6Route = await _ipv6ProbeRoute();
+      final dnsBaseline = testDns ? await _checkDns('baseline') : null;
+      Map<String, bool>? connectedDns;
       debugPrint('IPv6 baseline route present: ${baseIPv6Route != 'no route'}');
       if (withZapret && await _zapretProcessCount() != 0) {
         throw StateError(
@@ -607,6 +648,7 @@ void main() {
             reason: 'The active TUN must own the selected IPv6 probe route.',
           );
           debugPrint('Windows IPv6 probe selects TUN.');
+          if (testDns) connectedDns = await _checkDns('connected');
           if (ipv6Destination != null) {
             expect(
               await _ipv6ProbeRoute(ipv6Destination) == 'uni-vpn',
@@ -792,6 +834,18 @@ void main() {
             connectedIPv6 != null && connectedIPv6 != ipv6EgressBaseline,
             isTrue,
             reason: 'An IPv6 HTTPS request through VLESS must return a different public IPv6.',
+          );
+        }
+        if (testDns) {
+          expect(
+            await _checkDns('disconnected'),
+            dnsBaseline,
+            reason: 'Disconnect must restore baseline DNS reachability.',
+          );
+          expect(
+            connectedDns!.values,
+            everyElement(isTrue),
+            reason: 'Both configured resolvers must answer over UDP and TCP while connected.',
           );
         }
       } finally {
