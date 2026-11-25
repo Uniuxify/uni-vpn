@@ -16,6 +16,8 @@ The test checks the Windows token and the selected physical IPv4 route before st
 
 ## Before starting
 
+The automated check also sends a UDP binding request to [Cloudflare's STUN service](https://developers.cloudflare.com/realtime/turn/#service-address-and-ports). It checks that the reflected IPv4 over the explicit VLESS path differs from the direct baseline. This checks UDP through TUN independently of any Discord account or session.
+
 1. Disconnect other VPN clients. Confirm that the effective route is your normal network adapter, not `xray_tun` or another VPN adapter:
 
    ```powershell

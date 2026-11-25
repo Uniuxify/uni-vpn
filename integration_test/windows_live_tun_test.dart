@@ -9,6 +9,8 @@ import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 
+import '../test/support/stun_probe.dart';
+
 const _directHost = 'api.ipify.org';
 const _proxyHost = 'api64.ipify.org';
 const _blockedHost = 'example.com';
@@ -96,6 +98,11 @@ void main() {
       final profile = await _loadProfile(fixture);
       final directBaseline = await _publicIPv4(_directHost);
       final proxyBaseline = await _publicIPv4(_proxyHost);
+      final stunServer = (await InternetAddress.lookup(
+        'stun.cloudflare.com',
+        type: InternetAddressType.IPv4,
+      )).first;
+      final stunBaseline = await probeStunIPv4(stunServer);
       expect(
         (await _request(_blockedHost)).exitCode,
         0,
@@ -115,6 +122,13 @@ void main() {
             exit: ExitKind.vless,
             profileId: profile.id,
             priority: 20,
+          ),
+          createPath(
+            name: 'VLESS STUN fixture',
+            conditions: [Condition(ConditionKind.ip, stunServer.address)],
+            exit: ExitKind.vless,
+            profileId: profile.id,
+            priority: 25,
           ),
           createPath(
             name: 'Blocked HTTPS fixture',
@@ -144,6 +158,11 @@ void main() {
             await _publicIPv4(_proxyHost) != proxyBaseline,
             isTrue,
             reason: 'The explicit VLESS path must change its public IPv4.',
+          );
+          expect(
+            await probeStunIPv4(stunServer) != stunBaseline,
+            isTrue,
+            reason: 'System UDP STUN must get a different public IPv4 through VLESS.',
           );
           expect(
             (await _request(_blockedHost)).exitCode,
