@@ -51,6 +51,12 @@ class _RejectingRuleDataValidator implements RuleDataValidator {
   }
 }
 
+class _PendingRuleDataValidator implements RuleDataValidator {
+  final gate = Completer<void>();
+  @override
+  Future<void> validate(RoutingPolicy policy) => gate.future;
+}
+
 class _StrategyProbe implements ZapretProbe {
   _StrategyProbe(this.manager);
   final MemoryZapretManager manager;
@@ -123,6 +129,70 @@ Future<(AppController, MemoryZapretManager)> _setup(
 }
 
 void main() {
+  test(
+    'Pending policy validation blocks overlapping edits and connection startup',
+    () async {
+      final validator = _PendingRuleDataValidator();
+      final repository = MemoryRepository();
+      final controller = AppController(
+        repository: repository,
+        backend: _Backend(),
+        ruleDataValidator: validator,
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      final pending = controller.savePolicy(
+        const RoutingPolicy(defaultExit: ExitKind.block),
+      );
+      addTearDown(() async {
+        if (!validator.gate.isCompleted) validator.gate.complete();
+        await pending;
+        controller.dispose();
+      });
+      expect(controller.busy, isTrue);
+      await expectLater(
+        controller.savePolicy(const RoutingPolicy()),
+        throwsStateError,
+      );
+      await expectLater(
+        controller.moveCanvasNode('pc', const NodePosition(1, 2)),
+        throwsStateError,
+      );
+      await controller.connect();
+      expect(controller.status, ConnectionStatus.disconnected);
+      expect(repository.policy.defaultExit, ExitKind.direct);
+      validator.gate.complete();
+      await pending;
+      expect(controller.busy, isFalse);
+      expect(repository.policy.defaultExit, ExitKind.block);
+    },
+  );
+
+  test('Startup blocks policy edits and failed validation releases the policy lock', () async {
+    final gate = Completer<void>();
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: _Backend(connectGate: gate),
+      ruleDataValidator: _RejectingRuleDataValidator(),
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    final connecting = controller.connect();
+    await expectLater(
+      controller.savePolicy(const RoutingPolicy(defaultExit: ExitKind.block)),
+      throwsStateError,
+    );
+    gate.complete();
+    await connecting;
+    await controller.disconnect();
+    await expectLater(
+      controller.savePolicy(const RoutingPolicy(defaultExit: ExitKind.block)),
+      throwsFormatException,
+    );
+    expect(controller.busy, isFalse);
+    expect(controller.policy.defaultExit, ExitKind.direct);
+  });
   test(
     'Restore validates dependencies and refuses active or missing history',
     () async {

@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+Policy-operation concurrency tests hold rule-data validation on a controlled future, verify other edits are rejected and Connect cannot start, then release it and inspect the saved result. Another test rejects writes during startup and verifies the lock releases after validation failure. Disabling lock acquisition or retaining it after failure made busy-state assertions fail. Code was restored before the full suite. This guards application-controller policy operations; it is not an inter-process filesystem lock.
+
 Previous-policy tests persist two routing revisions, move nodes, reload from disk, and restore/swap revisions. UI tests cover cancellation and confirmed restoration; controller tests reject absent history, unavailable profiles, and active connections. Updating history on every layout write broke the saved-history assertion; saving the current policy instead of the previous one broke restoration assertions and dependency-rejection expectations. Sources were restored. A failed final replacement may leave a backup equal to the current revision; history is not a multi-file power-loss transaction.
 
 The real-file repository contract uses an isolated directory through an injected application-support-directory provider. It verifies default startup, raw JSON and reloaded policy/coordinates, validation failure, a temporary-file obstruction, successful replacement, and rejection of corrupt JSON. Truncating the destination before writing the temporary file made the preserved-content assertion fail. Source was restored before the full suite. This does not simulate power loss or prove secure-storage recovery.

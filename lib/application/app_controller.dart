@@ -76,7 +76,10 @@ class AppController extends ChangeNotifier {
   bool xrayBusy = false;
   ConnectionStatus status = ConnectionStatus.disconnected;
   String error = '';
-  bool busy = false;
+  bool _busy = false;
+  bool _policyBusy = false;
+  bool get busy => _busy || _policyBusy;
+  set busy(bool value) => _busy = value;
 
   Future<void> _onBackendExit(String message) async {
     if (status != ConnectionStatus.connected) return;
@@ -384,6 +387,22 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> savePolicy(RoutingPolicy next) async {
+    await _changePolicy(() => _savePolicy(next));
+  }
+
+  Future<void> _changePolicy(Future<void> Function() operation) async {
+    if (busy) throw StateError('Wait for the current operation to finish.');
+    _policyBusy = true;
+    notifyListeners();
+    try {
+      await operation();
+    } finally {
+      _policyBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _savePolicy(RoutingPolicy next) async {
     if (status == ConnectionStatus.connected) {
       throw StateError('Disconnect before changing the active policy.');
     }
@@ -400,19 +419,21 @@ class AppController extends ChangeNotifier {
     if (busy || status == ConnectionStatus.connected) {
       throw StateError('Disconnect before restoring a policy.');
     }
-    final previous = await repository.loadPreviousPolicy();
-    if (previous == null) {
-      throw StateError('No previous saved policy is available.');
-    }
-    await savePolicy(previous);
+    await _changePolicy(() async {
+      final previous = await repository.loadPreviousPolicy();
+      if (previous == null) {
+        throw StateError('No previous saved policy is available.');
+      }
+      await _savePolicy(previous);
+    });
   }
 
   Future<void> moveCanvasNode(String id, NodePosition position) async {
-    if (busy) throw StateError('Wait for the current operation to finish.');
-    final next = policy.withNodePosition(id, position);
-    await repository.savePolicy(next);
-    policy = next;
-    notifyListeners();
+    await _changePolicy(() async {
+      final next = policy.withNodePosition(id, position);
+      await repository.savePolicy(next);
+      policy = next;
+    });
   }
 
   Future<void> reconnectCanvasPath(
