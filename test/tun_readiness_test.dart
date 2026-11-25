@@ -5,7 +5,7 @@ import 'package:uni_vpn_client/application/tun_readiness_io.dart';
 
 void main() {
   const ready =
-      '{"up":true,"hasDefaultRoute":true,"bestRouteInterface":"uni-vpn","dnsServers":["1.1.1.1","8.8.8.8"]}';
+      '{"up":true,"hasDefaultRoute":true,"bestRouteInterface":"uni-vpn","hasIPv6DefaultRoute":true,"bestIPv6RouteInterface":"uni-vpn","dnsServers":["1.1.1.1","8.8.8.8"]}';
 
   test(
     'TUN readiness requires its own selected default route and DNS',
@@ -51,6 +51,49 @@ void main() {
         );
         await expectLater(
           failed.verify(),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains(message),
+            ),
+          ),
+        );
+      }
+    },
+  );
+
+  test(
+    'TUN readiness requires IPv6 capture and rejects a competing route',
+    () async {
+      for (final (snapshot, message) in [
+        (
+          ready.replaceFirst(
+            '"hasIPv6DefaultRoute":true',
+            '"hasIPv6DefaultRoute":false',
+          ),
+          'no IPv6 default route',
+        ),
+        (
+          ready.replaceFirst(
+            '"bestIPv6RouteInterface":"uni-vpn"',
+            '"bestIPv6RouteInterface":""',
+          ),
+          'no route to the IPv6',
+        ),
+        (
+          ready.replaceFirst(
+            '"bestIPv6RouteInterface":"uni-vpn"',
+            '"bestIPv6RouteInterface":"other-vpn"',
+          ),
+          'another adapter for the IPv6',
+        ),
+      ]) {
+        await expectLater(
+          WindowsTunReadiness(
+            attempts: 1,
+            readSnapshot: (_) async => snapshot,
+          ).verify(),
           throwsA(
             isA<StateError>().having(
               (error) => error.message,

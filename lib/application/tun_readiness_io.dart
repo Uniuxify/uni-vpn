@@ -8,6 +8,8 @@ class TunSnapshot {
     required this.up,
     required this.hasDefaultRoute,
     required this.bestRouteInterface,
+    required this.hasIPv6DefaultRoute,
+    required this.bestIPv6RouteInterface,
     required this.dnsServers,
   });
 
@@ -15,6 +17,8 @@ class TunSnapshot {
   final bool up;
   final bool hasDefaultRoute;
   final String bestRouteInterface;
+  final bool hasIPv6DefaultRoute;
+  final String bestIPv6RouteInterface;
   final List<String> dnsServers;
 
   String? get problem {
@@ -25,6 +29,15 @@ class TunSnapshot {
     }
     if (bestRouteInterface != interfaceName) {
       return 'Windows selected another adapter for the IPv4 DNS probe. Disconnect any other active VPN and retry.';
+    }
+    if (!hasIPv6DefaultRoute) {
+      return 'The TUN adapter has no IPv6 default route.';
+    }
+    if (bestIPv6RouteInterface.isEmpty) {
+      return 'Windows found no route to the IPv6 routing probe.';
+    }
+    if (bestIPv6RouteInterface != interfaceName) {
+      return 'Windows selected another adapter for the IPv6 routing probe. Disconnect any other active VPN and retry.';
     }
     if (!dnsServers.contains('1.1.1.1') || !dnsServers.contains('8.8.8.8')) {
       return 'The TUN adapter is missing its expected IPv4 DNS servers.';
@@ -38,6 +51,8 @@ class TunSnapshot {
         data['up'] is! bool ||
         data['hasDefaultRoute'] is! bool ||
         data['bestRouteInterface'] is! String ||
+        data['hasIPv6DefaultRoute'] is! bool ||
+        data['bestIPv6RouteInterface'] is! String ||
         data['dnsServers'] is! List ||
         (data['dnsServers'] as List).any((value) => value is! String)) {
       throw const FormatException('Invalid TUN snapshot.');
@@ -47,6 +62,8 @@ class TunSnapshot {
       up: data['up'] == true,
       hasDefaultRoute: data['hasDefaultRoute'] == true,
       bestRouteInterface: data['bestRouteInterface'] as String,
+      hasIPv6DefaultRoute: data['hasIPv6DefaultRoute'] as bool,
+      bestIPv6RouteInterface: data['bestIPv6RouteInterface'] as String,
       dnsServers: (data['dnsServers'] as List).cast<String>(),
     );
   }
@@ -115,17 +132,22 @@ Future<String> _readWindowsSnapshot(String interfaceName) async {
 \$ErrorActionPreference = 'Stop'
 \$adapter = Get-NetAdapter -ErrorAction Stop | Where-Object { \$_.Name -eq '$interfaceName' }
 if (-not \$adapter) {
-  '{"up":false,"hasDefaultRoute":false,"bestRouteInterface":"","dnsServers":[]}'
+  '{"up":false,"hasDefaultRoute":false,"bestRouteInterface":"","hasIPv6DefaultRoute":false,"bestIPv6RouteInterface":"","dnsServers":[]}'
   exit 0
 }
 \$defaultRoutes = @(Get-NetRoute -InterfaceIndex \$adapter.ifIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)
 \$bestRoutes = @(Find-NetRoute -RemoteIPAddress '1.1.1.1' -ErrorAction SilentlyContinue | Where-Object { \$_.DestinationPrefix })
+\$ipv6DefaultRoutes = @(Get-NetRoute -InterfaceIndex \$adapter.ifIndex -DestinationPrefix '::/0' -ErrorAction SilentlyContinue)
+\$ipv6BestRoutes = @(Find-NetRoute -RemoteIPAddress '2606:4700:4700::1111' -ErrorAction SilentlyContinue | Where-Object { \$_.DestinationPrefix })
 \$dns = @(Get-DnsClientServerAddress -InterfaceIndex \$adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop | ForEach-Object { \$_.ServerAddresses })
 \$bestName = if (\$bestRoutes.Count -gt 0) { [string]\$bestRoutes[0].InterfaceAlias } else { '' }
+\$ipv6BestName = if (\$ipv6BestRoutes.Count -gt 0) { [string]\$ipv6BestRoutes[0].InterfaceAlias } else { '' }
 [pscustomobject]@{
   up = \$adapter.Status -eq 'Up'
   hasDefaultRoute = \$defaultRoutes.Count -gt 0
   bestRouteInterface = \$bestName
+  hasIPv6DefaultRoute = \$ipv6DefaultRoutes.Count -gt 0
+  bestIPv6RouteInterface = \$ipv6BestName
   dnsServers = \$dns
 } | ConvertTo-Json -Compress
 ''';

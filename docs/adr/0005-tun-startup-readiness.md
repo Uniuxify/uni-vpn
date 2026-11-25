@@ -12,6 +12,8 @@ Keep the VLESS HTTPS health check when an active VLESS outbound exists. For a po
 
 Configure Xray's `autoSystemWfpBlockLeak` with `dns` and `misconfigtun` beside the existing automatic routes and DNS servers. Xray's [TUN documentation](https://xtls.github.io/en/config/inbounds/tun.html) describes these controls and the risk of DNS requests leaving through other interfaces.
 
+Follow-up, 2026-11-26: require the configured `::/0` route on `uni-vpn` and verify that Windows selects the same adapter for a public IPv6 routing probe. The query checks route selection without sending a probe packet. It applies at startup and to the periodic health check, including on a host whose physical network has no IPv6 default route.
+
 ## Consequences
 
 The status now requires evidence of a working health outbound and the application's system route. The Windows route query is read-only and uses built-in PowerShell networking commands. It does not start or stop another client's processes. A current `xray_tun` adapter was inspected read-only while developing this check; it was not treated as the application's `uni-vpn` adapter.

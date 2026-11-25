@@ -35,6 +35,25 @@ const _zapretVersion = '1.10.4';
 const _zapretMarker =
     '1.10.4 291af673bd0238506f9548e0e94ca0abf244000f4c9a06960544fb01c5f97b34';
 
+Future<String> _ipv6ProbeRoute() async {
+  final result = await Process.run('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-WindowStyle',
+    'Hidden',
+    '-Command',
+    r'''
+$best = Find-NetRoute -RemoteIPAddress '2606:4700:4700::1111' -ErrorAction SilentlyContinue | Where-Object DestinationPrefix | Select-Object -First 1
+if ($best) { $best.InterfaceAlias } else { 'no route' }
+''',
+  ]);
+  final route = result.stdout.toString().trim();
+  if (result.exitCode != 0 || route.isEmpty) {
+    throw StateError('Could not check the selected Windows IPv6 route.');
+  }
+  return route;
+}
+
 Future<int> _zapretProcessCount() async {
   final result = await Process.run('powershell.exe', [
     '-NoProfile',
@@ -218,6 +237,8 @@ void main() {
     (tester) async {
       await verifyWindowsNetworkPrivileges();
       final baseRoute = await findWindowsPhysicalInterface();
+      final baseIPv6Route = await _ipv6ProbeRoute();
+      debugPrint('IPv6 baseline route present: ${baseIPv6Route != 'no route'}');
       if (withZapret && await _zapretProcessCount() != 0) {
         throw StateError(
           'Stop the other Zapret process before running the coexistence test.',
@@ -527,6 +548,12 @@ void main() {
             policy = policyFor(profile);
             await backend.connect(compileXrayConfig(policy, [profile]));
           }
+          expect(
+            await _ipv6ProbeRoute() == 'uni-vpn',
+            isTrue,
+            reason: 'The active TUN must own the selected IPv6 probe route.',
+          );
+          debugPrint('Windows IPv6 probe selects TUN.');
           final zapretPhases = <String, bool>{};
           final stunPhases = <String, bool>{};
           final serviceProbe = createZapretProbe();
@@ -665,6 +692,12 @@ void main() {
             isTrue,
             reason: 'Disconnect must restore the original physical route.',
           );
+          expect(
+            await _ipv6ProbeRoute() == baseIPv6Route,
+            isTrue,
+            reason: 'Disconnect must restore the original IPv6 route state.',
+          );
+          debugPrint('Windows IPv6 probe route restored.');
         }
         expect(
           await _publicIPv4(_proxyHost) == proxyBaseline,
