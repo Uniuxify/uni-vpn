@@ -8,6 +8,7 @@ import '../domain/health_probe.dart';
 import 'active_config_file.dart';
 import 'backend.dart';
 import 'connection_health_io.dart';
+import 'connection_monitor.dart';
 import 'private_config_directory.dart';
 import 'process_shutdown_io.dart';
 import 'tun_readiness_io.dart';
@@ -15,6 +16,7 @@ import 'xray_executable_io.dart';
 
 class WindowsXrayBackend implements VpnBackend {
   Process? _process;
+  ConnectionMonitor? _monitor;
   File? _configFile;
   bool _ready = false;
   int? _earlyExitCode;
@@ -117,6 +119,19 @@ class WindowsXrayBackend implements VpnBackend {
         _ready = true;
       });
       _configFile = null;
+      _monitor = ConnectionMonitor(
+        probe: () async {
+          await checkConnectionHealth(probePort, useVless: useVless);
+          await WindowsTunReadiness().verify();
+        },
+        onFailure: () {
+          if (_ready) {
+            _unexpectedExits.add(
+              'Connection health checks failed three times. Check the network before reconnecting.',
+            );
+          }
+        },
+      );
     } catch (_) {
       await disconnect();
       rethrow;
@@ -126,6 +141,8 @@ class WindowsXrayBackend implements VpnBackend {
   @override
   Future<void> disconnect() async {
     _ready = false;
+    await _monitor?.stop();
+    _monitor = null;
     final process = _process;
     if (process != null) {
       await stopOwnedProcess(process, 'Xray');
