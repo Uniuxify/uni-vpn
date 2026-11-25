@@ -226,4 +226,14 @@ void main() {
     expect(rules[1]['ip'], ['geoip:ru']);
     expect(rules[2]['outboundTag'], 'direct');
   });
+
+  test('Windows TUN routes IPv4 and IPv6 and blocks DNS leaks', () {
+    final config = compileXrayConfig(const RoutingPolicy(), []);
+    final tun = (config['inbounds'] as List<Map<String, Object?>>).single;
+    final settings = tun['settings'] as Map<String, Object?>;
+    expect(settings['autoSystemRoutingTable'], ['0.0.0.0/0', '::/0']);
+    expect(settings['autoOutboundsInterface'], 'auto');
+    expect(settings['dns'], ['1.1.1.1', '8.8.8.8']);
+    expect(settings['autoSystemWfpBlockLeak'], ['dns', 'misconfigtun']);
+  });
 }

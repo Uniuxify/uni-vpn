@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import '../domain/health_probe.dart';
 import 'active_config_file.dart';
 import 'backend.dart';
+import 'connection_health_io.dart';
+import 'tun_readiness_io.dart';
 import 'xray_executable_io.dart';
 
 class WindowsXrayBackend implements VpnBackend {
@@ -39,30 +41,6 @@ class WindowsXrayBackend implements VpnBackend {
     return port;
   }
 
-  Future<void> _checkProxy(int port) async {
-    final client = HttpClient();
-    client.findProxy = (_) => 'PROXY 127.0.0.1:$port';
-    client.connectionTimeout = const Duration(seconds: 8);
-    try {
-      final request = await client
-          .getUrl(Uri.parse('https://www.gstatic.com/generate_204'))
-          .timeout(const Duration(seconds: 10));
-      final response = await request.close().timeout(
-        const Duration(seconds: 10),
-      );
-      await response.drain<void>();
-      if (response.statusCode != 204) {
-        throw StateError('VLESS health check returned an unexpected response.');
-      }
-    } catch (_) {
-      throw StateError(
-        'VLESS health check failed. Verify the profile and server.',
-      );
-    } finally {
-      client.close(force: true);
-    }
-  }
-
   @override
   Future<void> connect(Map<String, Object?> configuration) async {
     if (!Platform.isWindows) {
@@ -77,6 +55,12 @@ class WindowsXrayBackend implements VpnBackend {
     final effectiveConfiguration = addHealthProbe(
       configuration,
       port: probePort,
+    );
+    final healthRule =
+        (effectiveConfiguration['routing'] as Map<String, Object?>)['rules']
+            as List<Map<String, Object?>>;
+    final useVless = (healthRule.first['outboundTag'] as String).startsWith(
+      'vless:',
     );
     final activeConfig = await _activeConfig();
     _configFile = activeConfig.file;
@@ -119,7 +103,8 @@ class WindowsXrayBackend implements VpnBackend {
             'Xray stopped during startup. Check administrator rights and TUN availability.',
           );
         }
-        await _checkProxy(probePort);
+        await checkConnectionHealth(probePort, useVless: useVless);
+        await WindowsTunReadiness().verify();
         if (_earlyExitCode != null) {
           throw StateError('Xray stopped before connection became ready.');
         }

@@ -75,8 +75,14 @@ void main() {
     expect(rules.first['outboundTag'], 'vless:p1');
   });
 
-  test('health probe rejects a policy with no active VLESS exit', () {
+  test('health probe uses direct when the policy has no VLESS exit', () {
     final config = compileXrayConfig(const RoutingPolicy(), []);
-    expect(() => addHealthProbe(config, port: 18765), throwsFormatException);
+    final probed = addHealthProbe(config, port: 18765);
+    final rules =
+        (probed['routing'] as Map<String, Object?>)['rules']
+            as List<Map<String, Object?>>;
+    expect(rules.first['inboundTag'], ['health-http']);
+    expect(rules.first['outboundTag'], 'direct');
+    expect(rules.last['outboundTag'], 'direct');
   });
 }

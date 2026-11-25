@@ -23,8 +23,11 @@ Map<String, Object?> addHealthProbe(
             (preferredTag == null || outbound['tag'] == preferredTag),
       )
       .firstOrNull;
-  if (proxy == null) {
-    throw const FormatException('Add an active VLESS route before connecting.');
+  final healthOutbound =
+      proxy ??
+      outbounds.where((outbound) => outbound['tag'] == 'direct').firstOrNull;
+  if (healthOutbound == null) {
+    throw const FormatException('Connection needs a usable outbound.');
   }
   final inbounds = List<Map<String, Object?>>.of(
     configuration['inbounds'] as List<Map<String, Object?>>,
@@ -38,7 +41,7 @@ Map<String, Object?> addHealthProbe(
   rules.insert(0, {
     'type': 'field',
     'inboundTag': ['health-http'],
-    'outboundTag': proxy['tag'],
+    'outboundTag': healthOutbound['tag'],
   });
   routing['rules'] = rules;
   return {...configuration, 'inbounds': inbounds, 'routing': routing};

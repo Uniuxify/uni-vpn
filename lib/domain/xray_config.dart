@@ -130,6 +130,7 @@ Map<String, Object?> compileXrayConfig(
           'dns': ['1.1.1.1', '8.8.8.8'],
           'autoSystemRoutingTable': ['0.0.0.0/0', '::/0'],
           'autoOutboundsInterface': 'auto',
+          'autoSystemWfpBlockLeak': ['dns', 'misconfigtun'],
         },
         'sniffing': {
           'enabled': true,
