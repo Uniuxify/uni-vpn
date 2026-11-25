@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/credential_store_io.dart';
+import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/application/windows_privileges.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
@@ -40,8 +42,88 @@ class _PolicySmokeRepository extends WindowsRepository {
   Future<String?> loadSubscriptionUrl() async => null;
 }
 
+class _ControlledBackend extends _OfflineBackend {
+  final starting = Completer<void>();
+  final stopping = Completer<void>();
+  int starts = 0;
+  int stops = 0;
+
+  @override
+  Future<void> connect(Map<String, Object?> configuration) {
+    starts++;
+    return starting.future;
+  }
+
+  @override
+  Future<void> disconnect() {
+    stops++;
+    return stopping.future;
+  }
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Native power control waits for connection and cleanup', (
+    tester,
+  ) async {
+    final backend = _ControlledBackend();
+    final zapret = MemoryZapretManager()
+      ..installed = '1.10.4'
+      ..availableStrategies = ['general.bat'];
+    final repository = MemoryRepository()
+      ..policy = RoutingPolicy(
+        paths: [
+          createPath(
+            name: 'Test processor',
+            conditions: const [
+              Condition(ConditionKind.domainSuffix, 'example.com'),
+            ],
+            exit: ExitKind.direct,
+            zapret: true,
+            priority: 10,
+          ),
+        ],
+      );
+    final controller = AppController(
+      repository: repository,
+      backend: backend,
+      zapretManager: zapret,
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    expect(find.text('Disconnected'), findsOneWidget);
+    final connect = find.text('Connect');
+    await tester.tap(connect);
+    await tester.pump();
+    expect(find.text('Connecting'), findsOneWidget);
+    expect(find.text('Connected'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(zapret.startCount, 1);
+    await tester.tap(connect, warnIfMissed: false);
+    await tester.pump();
+    expect(backend.starts, 1);
+
+    backend.starting.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Connected'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.tap(find.text('Disconnect'));
+    await tester.pump();
+    expect(find.text('Disconnecting'), findsOneWidget);
+    expect(find.text('Disconnected'), findsNothing);
+    expect(backend.stops, 1);
+    expect(zapret.stopCount, 0);
+
+    backend.stopping.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Disconnected'), findsOneWidget);
+    expect(find.text('Connect'), findsOneWidget);
+    expect(zapret.stopCount, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'Windows privilege check agrees with the inherited administrator token',
