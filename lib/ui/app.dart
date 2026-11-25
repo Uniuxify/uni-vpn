@@ -420,6 +420,7 @@ class _GraphScreen extends StatelessWidget {
                 animation: controller,
                 builder: (context, _) => LayoutBuilder(
                   builder: (context, constraints) => RoutingCanvas(
+                    key: ValueKey(controller.activeRoutingProfileId),
                     policy: controller.policy,
                     profiles: controller.profiles,
                     canvasHeight: (constraints.maxHeight - 48).clamp(100, 2000),
@@ -444,6 +445,14 @@ class _GraphScreen extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 480),
       builder: (context) => _PathEditor(controller: controller, existing: path),
     );
+  }
+
+  Future<void> _selectProfile(BuildContext context, String id) async {
+    try {
+      await controller.selectRoutingProfile(id);
+    } catch (error) {
+      if (context.mounted) _showError(context, error);
+    }
   }
 
   Future<void> _move(
@@ -585,22 +594,53 @@ class _GraphScreen extends StatelessWidget {
     final paths = [...controller.policy.paths]
       ..sort((a, b) => a.priority.compareTo(b.priority));
     final shadowed = shadowedPaths(controller.policy);
+    final canSwitch =
+        !controller.busy && controller.status != ConnectionStatus.connected;
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
         const Text(
-          'TRAFFIC POLICY',
-          style: TextStyle(
-            color: _amber,
-            fontSize: 11,
-            letterSpacing: 2,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
           'Routing',
           style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: 'Routing profile',
+                child: DropdownButton<String>(
+                  value: controller.activeRoutingProfileId,
+                  isExpanded: true,
+                  items: [
+                    for (final profile in controller.routingProfiles)
+                      DropdownMenuItem(
+                        value: profile.id,
+                        child: Text(
+                          profile.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: canSwitch
+                      ? (id) {
+                          if (id != null) _selectProfile(context, id);
+                        }
+                      : null,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Add routing profile',
+              icon: const Icon(Icons.add),
+              onPressed: canSwitch
+                  ? () => showDialog<void>(
+                      context: context,
+                      builder: (_) =>
+                          _RoutingProfileEditor(controller: controller),
+                    )
+                  : null,
+            ),
+          ],
         ),
         const SizedBox(height: 4),
         const Text(
@@ -609,6 +649,7 @@ class _GraphScreen extends StatelessWidget {
         ),
         const SizedBox(height: 18),
         RoutingCanvas(
+          key: ValueKey(controller.activeRoutingProfileId),
           policy: controller.policy,
           profiles: controller.profiles,
           onMove: controller.moveCanvasNode,
@@ -701,6 +742,71 @@ class _GraphScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+class _RoutingProfileEditor extends StatefulWidget {
+  const _RoutingProfileEditor({required this.controller});
+  final AppController controller;
+
+  @override
+  State<_RoutingProfileEditor> createState() => _RoutingProfileEditorState();
+}
+
+class _RoutingProfileEditorState extends State<_RoutingProfileEditor> {
+  final name = TextEditingController();
+  bool saving = false;
+  String? error;
+
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    if (saving || name.text.trim().isEmpty) return;
+    setState(() => saving = true);
+    try {
+      await widget.controller.createRoutingProfile(name.text);
+      if (mounted) Navigator.pop(context);
+    } catch (failure) {
+      if (mounted) {
+        setState(() {
+          error = failure is FormatException ? failure.message : '$failure';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Add routing profile'),
+    content: TextField(
+      autofocus: true,
+      controller: name,
+      enabled: !saving,
+      maxLength: 60,
+      decoration: InputDecoration(
+        labelText: 'Routing profile name',
+        errorText: error,
+        errorMaxLines: 3,
+      ),
+      onChanged: (_) => setState(() => error = null),
+      onSubmitted: (_) => save(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: saving ? null : () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: saving || name.text.trim().isEmpty ? null : save,
+        child: const Text('Create'),
+      ),
+    ],
+  );
 }
 
 class _PathEditor extends StatefulWidget {

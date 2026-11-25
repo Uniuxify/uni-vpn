@@ -27,7 +27,9 @@ Settings can add or edit VLESS + REALITY fields without a link and delete profil
 
 Run `flutter test integration_test/app_smoke_test.dart -d windows` for the offline native UI and Windows secure-storage smoke checks. These use isolated test keys and in-memory routing state, leave existing credentials untouched, and do not connect a VPN. They complement the deterministic suite and manual system-routing gate.
 
-Routing shows **Other** for traffic that does not match an enabled path. Use its connection handle on the canvas or **Edit Other exit** to choose Direct, Block, or a proxy profile. The repository retains one internal routing revision in `policy.json.previous.json`. Layout-only edits preserve it.
+Routing shows **Other** for traffic that does not match an enabled path. Use its connection handle on the canvas or **Edit Other exit** to choose Direct, Block, or a proxy profile.
+
+Use the profile picker in Routing to switch graphs while disconnected. **Add routing profile** creates a blank graph and selects it. Each named profile keeps its own paths, node positions, and Other exit. Creating the first named profile carries the existing graph into **Current routing**. The app saves the graphs and selected profile together in `routing-profiles.json` and preserves the legacy files. Proxy credentials stay in Windows secure storage and are shared by all routing profiles.
 
 The Graph path list warns when a single earlier enabled rule provably covers every match of a later rule. This supports explicit domains, suffixes, bounded service groups, IPv4 networks, and identical conditions. No warning does not prove absence of overlap: category membership, partial overlaps, and coverage by combinations of rules are not fully analyzed. Warnings never reorder or disable saved paths.
 

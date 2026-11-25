@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../domain/policy.dart';
 import '../domain/profile.dart';
+import '../domain/routing_profiles.dart';
 import 'repository.dart';
 import 'credential_store_io.dart';
 
@@ -34,6 +35,38 @@ class WindowsRepository implements AppRepository {
     final directory = await _supportDirectory();
     await directory.create(recursive: true);
     return File('${directory.path}${Platform.pathSeparator}policy.json');
+  }
+
+  Future<File> get _routingProfilesFile async {
+    final directory = await _supportDirectory();
+    await directory.create(recursive: true);
+    return File(
+      '${directory.path}${Platform.pathSeparator}routing-profiles.json',
+    );
+  }
+
+  @override
+  Future<RoutingProfiles?> loadRoutingProfiles() async {
+    final file = await _routingProfilesFile;
+    if (!await file.exists()) return null;
+    if (await file.length() > 4000000) {
+      throw const FormatException('Routing profiles are too large.');
+    }
+    return RoutingProfiles.fromJson(
+      jsonDecode(await file.readAsString()) as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<void> saveRoutingProfiles(RoutingProfiles profiles) async {
+    final file = await _routingProfilesFile;
+    final content = utf8.encode(jsonEncode(profiles.toJson()));
+    if (content.length > 4000000) {
+      throw const FormatException('Routing profiles are too large.');
+    }
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsBytes(content, flush: true);
+    await temporary.rename(file.path);
   }
 
   Future<File> get _strategyFile async {

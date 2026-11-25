@@ -10,6 +10,7 @@ import 'package:uni_vpn_client/application/zapret_strategy_test.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
+import 'package:uni_vpn_client/domain/routing_profiles.dart';
 import 'package:uni_vpn_client/domain/zapret_plan.dart';
 import 'package:uni_vpn_client/domain/zapret_release.dart';
 
@@ -59,6 +60,13 @@ class _PendingRuleDataValidator implements RuleDataValidator {
   final gate = Completer<void>();
   @override
   Future<void> validate(RoutingPolicy policy) => gate.future;
+}
+
+class _CorruptRoutingRepository extends MemoryRepository {
+  @override
+  Future<RoutingProfiles?> loadRoutingProfiles() async {
+    throw const FormatException('Invalid routing catalog.');
+  }
 }
 
 class _ZapretWithoutPhysicalRoute extends MemoryZapretManager {
@@ -164,6 +172,66 @@ Future<(AppController, MemoryZapretManager)> _setup(
 }
 
 void main() {
+  test(
+    'An unreadable routing catalog blocks Connect and policy writes',
+    () async {
+      final repository = _CorruptRoutingRepository();
+      final backend = _Backend();
+      final controller = AppController(
+        repository: repository,
+        backend: backend,
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      addTearDown(controller.dispose);
+      await expectLater(controller.initialize(), throwsFormatException);
+      await controller.connect();
+      expect(controller.status, ConnectionStatus.error);
+      expect(backend.connectCount, 0);
+      await expectLater(
+        controller.createRoutingProfile('Replacement'),
+        throwsStateError,
+      );
+      expect(repository.routingProfiles, isNull);
+    },
+  );
+  test('Inactive routing profiles protect proxy references and cannot replace a live policy', () async {
+    final proxy = parseVlessUri(
+      'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=www.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA#Home',
+    );
+    final repository = MemoryRepository()
+      ..profiles = [proxy]
+      ..policy = const RoutingPolicy().withDefaultExit(
+        ExitKind.vless,
+        profileId: proxy.id,
+      );
+    final controller = AppController(
+      repository: repository,
+      backend: _Backend(),
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    final original = controller.activeRoutingProfileId;
+    await controller.createRoutingProfile('Secondary');
+    final secondary = controller.activeRoutingProfileId;
+    await expectLater(controller.deleteProfile(proxy.id), throwsStateError);
+    expect(await repository.loadProfiles(), [proxy]);
+
+    await controller.connect();
+    expect(controller.status, ConnectionStatus.connected);
+    await expectLater(
+      controller.selectRoutingProfile(original),
+      throwsStateError,
+    );
+    expect(controller.activeRoutingProfileId, secondary);
+    expect(controller.policy.defaultExit, ExitKind.direct);
+    await controller.disconnect();
+    await controller.selectRoutingProfile(original);
+    expect(controller.policy.defaultProfileId, proxy.id);
+  });
+
   test(
     'Cancelling during preparation prevents the network from starting',
     () async {

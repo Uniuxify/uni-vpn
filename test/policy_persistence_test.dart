@@ -4,8 +4,43 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
+import 'package:uni_vpn_client/domain/routing_profiles.dart';
 
 void main() {
+  test(
+    'A failed catalog write preserves every graph and the selected profile',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'uni-vpn-profile-catalog-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      WindowsRepository repository() =>
+          WindowsRepository(supportDirectory: () async => root);
+      final first = NamedRoutingProfile(
+        id: 'first',
+        name: 'First',
+        policy: const RoutingPolicy(defaultExit: ExitKind.block),
+      );
+      final before = RoutingProfiles(
+        activeId: first.id,
+        profiles: [first],
+      ).add('Second');
+      await repository().saveRoutingProfiles(before);
+      final file = File('${root.path}/routing-profiles.json');
+      final contents = await file.readAsString();
+      await Directory('${file.path}.tmp').create();
+      await expectLater(
+        repository().saveRoutingProfiles(before.select(first.id)),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await file.readAsString(), contents);
+      expect(
+        (await repository().loadRoutingProfiles())!.toJson(),
+        before.toJson(),
+      );
+      expect(() => before.add(' first '), throwsFormatException);
+    },
+  );
   test('Previous policy survives layout changes and can be swapped back after restart', () async {
     final root = await Directory.systemTemp.createTemp('uni-vpn-history-');
     addTearDown(() => root.delete(recursive: true));

@@ -14,6 +14,7 @@ import 'core_diagnostics.dart';
 import 'repository.dart';
 import 'geodata_loader.dart';
 import '../domain/route_inspector.dart';
+import '../domain/routing_profiles.dart';
 import 'rule_data_validator.dart';
 import 'subscription_client.dart';
 import 'zapret_manager.dart';
@@ -98,6 +99,19 @@ class AppController extends ChangeNotifier {
   late final StreamSubscription<String> _zapretSubscription;
   String? _componentFailure;
   RoutingPolicy policy = const RoutingPolicy();
+  RoutingProfiles? _routingProfiles;
+  bool _routingLoadFailed = false;
+  String get activeRoutingProfileId =>
+      _routingProfiles?.activeId ?? legacyRoutingProfileId;
+  List<NamedRoutingProfile> get routingProfiles =>
+      _routingProfiles?.profiles ??
+      [
+        NamedRoutingProfile(
+          id: legacyRoutingProfileId,
+          name: 'Current routing',
+          policy: policy,
+        ),
+      ];
   List<VlessProfile> profiles = [];
   String? subscriptionUrl;
   ZapretRelease? zapretLatest;
@@ -178,8 +192,11 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
+    _routingLoadFailed = true;
     await backend.prepare();
-    policy = await repository.loadPolicy();
+    _routingProfiles = await repository.loadRoutingProfiles();
+    policy = _routingProfiles?.active.policy ?? await repository.loadPolicy();
+    _routingLoadFailed = false;
     profiles = await repository.loadProfiles();
     subscriptionUrl = await repository.loadSubscriptionUrl();
     xrayInstalled = await xrayInstaller.isInstalled();
@@ -488,15 +505,14 @@ class AppController extends ChangeNotifier {
       throw StateError('Disconnect before changing profiles.');
     }
     await _changeSavedState(() async {
-      if (policy.defaultExit == ExitKind.vless &&
-              policy.defaultProfileId == id ||
-          policy.paths.any(
-            (path) =>
-                analyzePath(path).exit.exit == ExitKind.vless &&
-                analyzePath(path).exit.profileId == id,
-          )) {
+      _requireLoadedRouting();
+      if (routingProfiles.any((profile) {
+        final rules = profile.policy;
+        return rules.defaultProfileId == id ||
+            rules.paths.any((path) => analyzePath(path).exit.profileId == id);
+      })) {
         throw StateError(
-          'This profile is used by a routing path. Change the path before deleting it.',
+          'This profile is used by a routing path or Other. Change its routing profile before deleting it.',
         );
       }
       if (!profiles.any((profile) => profile.id == id)) {
@@ -511,6 +527,57 @@ class AppController extends ChangeNotifier {
 
   Future<void> savePolicy(RoutingPolicy next) async {
     await _changeSavedState(() => _savePolicy(next));
+  }
+
+  Future<void> createRoutingProfile(String name) =>
+      _changeRoutingProfiles((profiles) => profiles.add(name));
+
+  Future<void> selectRoutingProfile(String id) async {
+    if (id == activeRoutingProfileId) return;
+    await _changeRoutingProfiles((profiles) => profiles.select(id));
+  }
+
+  Future<void> _changeRoutingProfiles(
+    RoutingProfiles Function(RoutingProfiles) change,
+  ) async {
+    if (status == ConnectionStatus.connected) {
+      throw StateError('Disconnect before switching routing profiles.');
+    }
+    await _changeSavedState(() async {
+      _requireLoadedRouting();
+      final current =
+          _routingProfiles ??
+          RoutingProfiles(
+            activeId: activeRoutingProfileId,
+            profiles: routingProfiles,
+          );
+      await _storeRoutingProfiles(change(current));
+    });
+  }
+
+  Future<void> _storeRoutingProfiles(RoutingProfiles next) async {
+    await repository.saveRoutingProfiles(next);
+    _routingProfiles = next;
+    policy = next.active.policy;
+  }
+
+  Future<void> _storePolicy(RoutingPolicy next) async {
+    _requireLoadedRouting();
+    final profiles = _routingProfiles;
+    if (profiles != null) {
+      await _storeRoutingProfiles(profiles.replaceActive(next));
+    } else {
+      await repository.savePolicy(next);
+      policy = next;
+    }
+  }
+
+  void _requireLoadedRouting() {
+    if (_routingLoadFailed) {
+      throw StateError(
+        'Saved routing could not be loaded. Check the routing files and restart the app.',
+      );
+    }
   }
 
   Future<T> _changeSavedState<T>(Future<T> Function() operation) async {
@@ -533,8 +600,7 @@ class AppController extends ChangeNotifier {
     ZapretPlan.fromPolicy(next);
     compileXrayConfig(next, profiles);
     await ruleDataValidator.validate(next);
-    await repository.savePolicy(next);
-    policy = next;
+    await _storePolicy(next);
     notifyListeners();
   }
 
@@ -543,6 +609,9 @@ class AppController extends ChangeNotifier {
       throw StateError('Disconnect before restoring a policy.');
     }
     await _changeSavedState(() async {
+      if (_routingProfiles != null) {
+        throw StateError('The previous policy belongs to legacy routing.');
+      }
       final previous = await repository.loadPreviousPolicy();
       if (previous == null) {
         throw StateError('No previous saved policy is available.');
@@ -554,8 +623,7 @@ class AppController extends ChangeNotifier {
   Future<void> moveCanvasNode(String id, NodePosition position) async {
     await _changeSavedState(() async {
       final next = policy.withNodePosition(id, position);
-      await repository.savePolicy(next);
-      policy = next;
+      await _storePolicy(next);
     });
   }
 
@@ -580,6 +648,7 @@ class AppController extends ChangeNotifier {
     _componentFailure = null;
     notifyListeners();
     try {
+      _requireLoadedRouting();
       final configuration = compileXrayConfig(policy, profiles);
       final zapretPlan = ZapretPlan.fromPolicy(policy);
       await verifyNetworkPrivileges?.call();

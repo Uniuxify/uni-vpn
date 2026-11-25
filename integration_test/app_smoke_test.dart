@@ -76,6 +76,89 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
+    'Routing profiles keep separate graphs and survive a fresh controller',
+    (tester) async {
+      final root = await Directory.systemTemp.createTemp(
+        'uni-vpn-routing-profiles-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final repository = _PolicySmokeRepository(root);
+      final original = RoutingPolicy(
+        paths: [
+          createPath(
+            name: 'Legacy destination',
+            conditions: const [Condition(ConditionKind.domain, 'example.com')],
+            exit: ExitKind.block,
+            priority: 10,
+          ),
+        ],
+      ).withNodePosition('pc', const NodePosition(31, 42));
+      await repository.savePolicy(original);
+      AppController createController() => AppController(
+        repository: _PolicySmokeRepository(root),
+        backend: _OfflineBackend(),
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      final controller = createController();
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Routing'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add routing profile'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Routing profile name'),
+        'Secondary',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      expect(find.text('Secondary'), findsOneWidget);
+      expect(controller.policy.paths, isEmpty);
+      await controller.moveCanvasNode('pc', const NodePosition(9, 11));
+      await controller.reconnectCanvasPath(
+        otherRoutingNodeId,
+        ExitKind.block,
+        null,
+      );
+      await tester.pumpAndSettle();
+
+      final picker = find.byType(DropdownButton<String>);
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Current routing').last);
+      await tester.pumpAndSettle();
+      expect(controller.policy.toJson(), original.toJson());
+      expect(find.text('Legacy destination'), findsWidgets);
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Secondary').last);
+      await tester.pumpAndSettle();
+      expect(controller.policy.defaultExit, ExitKind.block);
+      expect(controller.policy.nodePositions['pc']?.x, 9);
+      expect(controller.policy.paths, isEmpty);
+
+      final restarted = createController();
+      addTearDown(restarted.dispose);
+      await restarted.initialize();
+      expect(
+        restarted.activeRoutingProfileId,
+        controller.activeRoutingProfileId,
+      );
+      expect(restarted.policy.toJson(), controller.policy.toJson());
+      expect((await repository.loadPolicy()).toJson(), original.toJson());
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'Windows Settings installs and launches the pinned Xray release',
     (tester) async {
       final support = await Directory.systemTemp.createTemp(
