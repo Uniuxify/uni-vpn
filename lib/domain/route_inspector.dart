@@ -1,5 +1,6 @@
 import 'policy.dart';
 import 'service_groups.dart';
+import 'ip_address.dart';
 
 enum RouteMatch { yes, no, unknown }
 
@@ -84,16 +85,15 @@ RouteMatch _matches(Condition condition, String? domain, String? ip) {
     case ConditionKind.ip:
       return ip == null
           ? RouteMatch.unknown
-          : (ip == value ? RouteMatch.yes : RouteMatch.no);
+          : (ipInNetwork(ip, value, value.contains(':') ? 128 : 32)
+                ? RouteMatch.yes
+                : RouteMatch.no);
     case ConditionKind.cidr:
       if (ip == null) return RouteMatch.unknown;
       final network = value.split('/');
       final bits = int.parse(network[1]);
-      final target = _ipv4(ip);
-      final base = _ipv4(network[0]);
-      if (target == null || base == null) return RouteMatch.unknown;
-      final mask = bits == 0 ? 0 : (0xffffffff << (32 - bits)) & 0xffffffff;
-      return (target & mask) == (base & mask) ? RouteMatch.yes : RouteMatch.no;
+      if (parseIpAddress(ip) == null) return RouteMatch.unknown;
+      return ipInNetwork(ip, network[0], bits) ? RouteMatch.yes : RouteMatch.no;
     case ConditionKind.geosite:
     case ConditionKind.geoip:
       return RouteMatch.unknown;

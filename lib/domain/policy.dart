@@ -1,4 +1,5 @@
 import 'service_groups.dart';
+import 'ip_address.dart';
 
 enum ConditionKind {
   domain,
@@ -315,19 +316,7 @@ bool _validDomain(String input) {
 }
 
 bool _validIp(String input) {
-  final parts = input.split('.');
-  if (parts.length == 4) {
-    return parts.every(
-      (part) => RegExp(r'^\d{1,3}$').hasMatch(part) && int.parse(part) <= 255,
-    );
-  }
-  if (!input.contains(':')) return false;
-  try {
-    Uri.parse('http://[$input]/');
-    return true;
-  } on FormatException {
-    return false;
-  }
+  return parseIpAddress(input) != null;
 }
 
 bool _validCondition(Condition condition) {
