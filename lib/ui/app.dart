@@ -1561,13 +1561,14 @@ class _SettingsScreenState extends State<_SettingsScreen> {
                   : testZapretStrategies,
               child: const Text('Test all strategies'),
             ),
-            if (widget.controller.zapretBusy) ...[
-              Text(widget.controller.zapretTestProgress ?? 'Preparing tests'),
+            if (widget.controller.zapretTestProgress case final progress?) ...[
+              Text(progress),
               TextButton(
                 onPressed: widget.controller.stopZapretTests,
                 child: const Text('Stop after current strategy'),
               ),
-            ],
+            ] else if (widget.controller.zapretBusy)
+              const Text('Working on Zapret…'),
             if (widget.controller.zapretTestReport case final report?) ...[
               Text(
                 'Direct baseline: Discord ${report.baseline[ZapretTarget.discord] == null ? 'failed' : 'passed'}, YouTube ${report.baseline[ZapretTarget.youtube] == null ? 'failed' : 'passed'}',

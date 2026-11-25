@@ -302,6 +302,7 @@ class AppController extends ChangeNotifier {
     _stopZapretTest = false;
     zapretTestReport = null;
     zapretTestApplied = false;
+    zapretTestProgress = 'Preparing tests';
     notifyListeners();
     try {
       await verifyNetworkPrivileges?.call();

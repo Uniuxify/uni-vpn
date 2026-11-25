@@ -12,6 +12,16 @@ flutter test integration_test/app_smoke_test.dart -d windows --plain-name 'Windo
 Remove-Item Env:UNI_VPN_LIVE_XRAY_INSTALL_TEST
 ```
 
+## Install Zapret from Settings
+
+The opt-in native smoke uses temporary app storage. It checks the official GitHub release metadata from Settings, downloads and verifies the reported release, and confirms that the installation exposes a strategy list and saves the selected version. It does not start WinDivert or change network routes.
+
+```powershell
+$env:UNI_VPN_LIVE_ZAPRET_INSTALL_TEST = '1'
+flutter test integration_test/app_smoke_test.dart -d windows --plain-name 'Windows Settings installs the latest verified Zapret release'
+Remove-Item Env:UNI_VPN_LIVE_ZAPRET_INSTALL_TEST
+```
+
 ## Automated IPv4 TUN check
 
 Close Uni VPN, disconnect other VPNs, and open an administrator PowerShell in the repository. Install the pinned Xray core and provide the ignored `secrets/subscription-url.txt` fixture. Run:

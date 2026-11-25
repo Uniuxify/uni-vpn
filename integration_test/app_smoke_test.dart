@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -15,6 +16,7 @@ import 'package:uni_vpn_client/application/windows_privileges.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/application/xray_installer_io.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
+import 'package:uni_vpn_client/application/zapret_manager_io.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
@@ -161,6 +163,130 @@ void main() {
         !Platform.isWindows ||
         Platform.environment['UNI_VPN_LIVE_XRAY_INSTALL_TEST'] != '1',
     timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  testWidgets(
+    'Windows Settings installs the latest verified Zapret release',
+    (tester) async {
+      final support = await Directory.systemTemp.createTemp(
+        'uni-vpn-zapret-install-smoke-',
+      );
+      final client = http.Client();
+      final controller = AppController(
+        repository: _PolicySmokeRepository(support),
+        backend: _OfflineBackend(),
+        zapretManager: WindowsZapretManager(
+          client: client,
+          supportDirectory: () async => support,
+        ),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      try {
+        await controller.initialize();
+        await tester.pumpWidget(UniVpnApp(controller: controller));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text('Settings'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final settingsList = find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final check = find.text('Check for updates');
+        await tester.scrollUntilVisible(check, 220, scrollable: settingsList);
+        await Scrollable.ensureVisible(tester.element(check), alignment: 0.4);
+        await tester.pumpAndSettle();
+        expect(controller.zapretInstalled, isNull);
+        await tester.tap(check.hitTestable());
+        await tester.pump();
+        final lookupDeadline = DateTime.now().add(const Duration(seconds: 40));
+        while (controller.zapretBusy &&
+            DateTime.now().isBefore(lookupDeadline)) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(controller.zapretBusy, isFalse);
+        await tester.pump();
+        final release = controller.zapretLatest;
+        expect(
+          release,
+          isNotNull,
+          reason: 'Settings must load GitHub metadata.',
+        );
+        expect(
+          find.text('Latest official release: ${release!.version}'),
+          findsOneWidget,
+        );
+        final install = find.text('Install verified release');
+        await Scrollable.ensureVisible(tester.element(install), alignment: 0.4);
+        await tester.pumpAndSettle();
+        await tester.tap(install.hitTestable());
+        await tester.pump();
+        final showedWork = find
+            .text('Working on Zapret…')
+            .evaluate()
+            .isNotEmpty;
+        final showedStop = find
+            .text('Stop after current strategy')
+            .evaluate()
+            .isNotEmpty;
+        final installDeadline = DateTime.now().add(
+          const Duration(minutes: 3, seconds: 20),
+        );
+        while (controller.zapretBusy &&
+            DateTime.now().isBefore(installDeadline)) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(controller.zapretBusy, isFalse);
+        await tester.pump();
+        expect(
+          showedStop,
+          isFalse,
+          reason: 'Installing is separate from testing strategies.',
+        );
+        expect(showedWork, isTrue);
+        expect(controller.zapretStrategies, isNotEmpty);
+        expect(
+          find.text(
+            'Installed: ${release.version} · ${controller.zapretStrategies.length} strategies',
+          ),
+          findsOneWidget,
+        );
+        final installed = Directory(
+          '${support.path}/zapret/${release.version}',
+        );
+        final marker = File('${installed.path}/.verified-release');
+        expect(
+          (await marker.readAsString()).trim(),
+          '${release.version} ${release.sha256}',
+        );
+        expect(
+          await File('${support.path}/install-zapret.ps1').exists(),
+          isFalse,
+        );
+        expect(
+          await _PolicySmokeRepository(support).loadZapretVersion(),
+          release.version,
+        );
+        debugPrint(
+          'Verified Zapret ${release.version} installed from Settings.',
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.subscriptionClient.close();
+        controller.dispose();
+        client.close();
+        await support.delete(recursive: true);
+      }
+    },
+    skip:
+        !Platform.isWindows ||
+        Platform.environment['UNI_VPN_LIVE_ZAPRET_INSTALL_TEST'] != '1',
+    timeout: const Timeout(Duration(minutes: 5)),
   );
 
   testWidgets('Native power control waits for connection and cleanup', (
