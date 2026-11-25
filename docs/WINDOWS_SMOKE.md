@@ -14,9 +14,11 @@ Remove-Item Env:UNI_VPN_LIVE_TUN_TEST
 
 The test checks the Windows token and the selected physical IPv4 route before starting the app's Xray backend. It uses the first VLESS + REALITY profile in the fixture and temporary configuration storage. In one connection, it verifies that the Direct path preserves the baseline public IPv4, the VLESS path changes its public IPv4, and the Block path prevents HTTPS to a destination that worked before the test. It then disconnects and verifies that the original route, public IPv4, and access to the blocked destination return. It reports comparisons without printing the addresses. Browser traffic, Discord voice, IPv6, and Zapret coexistence require separate checks.
 
-## Before starting
-
 The automated check also sends a UDP binding request to [Cloudflare's STUN service](https://developers.cloudflare.com/realtime/turn/#service-address-and-ports). It checks that the reflected IPv4 over the explicit VLESS path differs from the direct baseline. This checks UDP through TUN independently of any Discord account or session.
+
+To run the same check with Zapret, install the pinned fixture using `scripts/install-zapret.ps1`, stop any existing Zapret process, and also set `UNI_VPN_LIVE_ZAPRET_TEST=1` in the administrator PowerShell. The test copies the verified fixture to temporary storage, starts the scoped `general.bat` strategy through the application adapter, and verifies that it stays active during the routing checks and stops at disconnect. It also checks that an unrelated Direct HTTPS destination remains reachable. Clear both environment variables when done. This confirms coexistence and cleanup. A service-level comparison is still needed to show a change in reachability caused by the strategy.
+
+## Before starting
 
 1. Disconnect other VPN clients. Confirm that the effective route is your normal network adapter, not `xray_tun` or another VPN adapter:
 

@@ -5,15 +5,61 @@ import 'package:integration_test/integration_test.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/application/windows_privileges.dart';
+import 'package:uni_vpn_client/application/zapret_manager_io.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
+import 'package:uni_vpn_client/domain/zapret_plan.dart';
 
 import '../test/support/stun_probe.dart';
 
 const _directHost = 'api.ipify.org';
 const _proxyHost = 'api64.ipify.org';
 const _blockedHost = 'example.com';
+const _plainDirectHost = 'example.org';
+const _zapretVersion = '1.10.4';
+const _zapretMarker =
+    '1.10.4 291af673bd0238506f9548e0e94ca0abf244000f4c9a06960544fb01c5f97b34';
+
+Future<int> _zapretProcessCount() async {
+  final result = await Process.run('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-WindowStyle',
+    'Hidden',
+    '-Command',
+    r"@(Get-Process -Name winws,winws2 -ErrorAction SilentlyContinue).Count",
+  ]);
+  final count = int.tryParse(result.stdout.toString().trim());
+  if (result.exitCode != 0 || count == null) {
+    throw StateError('Could not verify the Windows Zapret process state.');
+  }
+  return count;
+}
+
+Future<void> _copyVerifiedZapretFixture(Directory support) async {
+  final source = Directory('runtime/zapret/$_zapretVersion').absolute;
+  final marker = File('${source.path}/.verified-release');
+  if (!await marker.exists() ||
+      (await marker.readAsString()).trim() != _zapretMarker) {
+    throw StateError(
+      'Install the pinned Zapret fixture with scripts/install-zapret.ps1 first.',
+    );
+  }
+  final output = Directory('${support.path}/zapret/$_zapretVersion');
+  await output.create(recursive: true);
+  await for (final entry in source.list(recursive: true, followLinks: false)) {
+    if (entry is Link) {
+      throw StateError('The verified Zapret fixture contains a link.');
+    }
+    if (entry is! File) continue;
+    final copy = File(
+      '${output.path}/${entry.path.substring(source.path.length + 1)}',
+    );
+    await copy.parent.create(recursive: true);
+    await entry.copy(copy.path);
+  }
+}
 
 // Use a separate process to exercise system routing without a proxy API.
 Future<ProcessResult> _request(String host) => Process.run('curl.exe', [
@@ -86,11 +132,17 @@ Future<VlessProfile> _loadProfile(File fixture) async {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['UNI_VPN_LIVE_TUN_TEST'] == '1';
+  final withZapret = Platform.environment['UNI_VPN_LIVE_ZAPRET_TEST'] == '1';
   testWidgets(
     'Windows TUN enforces Direct, VLESS, and Block together and restores the original route',
     (tester) async {
       await verifyWindowsNetworkPrivileges();
       final baseRoute = await _physicalRouteIndex();
+      if (withZapret && await _zapretProcessCount() != 0) {
+        throw StateError(
+          'Stop the other Zapret process before running the coexistence test.',
+        );
+      }
       final fixture = File('secrets/subscription-url.txt');
       if (!await fixture.exists()) {
         throw StateError('The private subscription fixture is missing.');
@@ -112,8 +164,11 @@ void main() {
         paths: [
           createPath(
             name: 'Direct HTTPS fixture',
-            conditions: const [Condition(ConditionKind.domain, _directHost)],
+            conditions: const [
+              Condition(ConditionKind.domainSuffix, _directHost),
+            ],
             exit: ExitKind.direct,
+            zapret: withZapret,
             priority: 10,
           ),
           createPath(
@@ -141,13 +196,22 @@ void main() {
       final configuration = compileXrayConfig(policy, [profile]);
       final temp = await Directory.systemTemp.createTemp('uni-vpn-tun-smoke-');
       final backend = WindowsXrayBackend(supportDirectory: () async => temp);
+      final zapret = WindowsZapretManager(supportDirectory: () async => temp);
       try {
+        if (withZapret) await _copyVerifiedZapretFixture(temp);
         expect(
           await _physicalRouteIndex() == baseRoute,
           isTrue,
           reason: 'The baseline route must stay selected until the TUN starts.',
         );
         try {
+          if (withZapret) {
+            await zapret.start(
+              ZapretPlan.fromPolicy(policy)!,
+              version: _zapretVersion,
+              strategy: 'general.bat',
+            );
+          }
           await backend.connect(configuration);
           expect(
             await _publicIPv4(_directHost) == directBaseline,
@@ -169,8 +233,24 @@ void main() {
             anyOf(7, 28, 35, 52, 56),
             reason: 'The Block path must prevent the HTTPS connection.',
           );
+          if (withZapret) {
+            expect(
+              (await _request(_plainDirectHost)).exitCode,
+              0,
+              reason: 'An unrelated Direct destination must remain reachable.',
+            );
+            expect(
+              await _zapretProcessCount(),
+              1,
+              reason: 'Zapret must remain running while TUN checks traffic.',
+            );
+          }
         } finally {
-          await backend.disconnect();
+          try {
+            await backend.disconnect();
+          } finally {
+            if (withZapret) await zapret.stop();
+          }
           expect(
             await _physicalRouteIndex() == baseRoute,
             isTrue,
@@ -190,6 +270,7 @@ void main() {
       } finally {
         await temp.delete(recursive: true);
       }
+      if (withZapret) expect(await _zapretProcessCount(), 0);
     },
     skip: !Platform.isWindows || !enabled,
     timeout: const Timeout(Duration(minutes: 3)),
