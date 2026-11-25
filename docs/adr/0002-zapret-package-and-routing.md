@@ -28,6 +28,8 @@ Follow-up, 2026-11-25: preserve the package's separate Google/YouTube profile by
 
 Follow-up, 2026-11-26: require `lists/list-google.txt` during staging validation and installed-version discovery. An archive without it is rejected before publication. The app continues to offer the newest complete version it can find. Discovery checks existing installations against the same requirement.
 
+Installing a release blocks concurrent Connect. The controller confirms that the downloaded release exposes strategies before changing the active release. It keeps a selected strategy when its name still exists. When an update removes that name, the selection remains empty across restart until the user selects a strategy or runs the strategy test. Older package files remain installed.
+
 Follow-up, 2026-11-26: bind WinDivert capture to the active physical IPv4 interface selected before TUN startup. Both graph connections and standalone Settings strategy tests use this binding. The app reports an error if it cannot determine the interface. A connected strategy keeps that interface until disconnect. Settings tests run with the Uni VPN tunnel disconnected and measure HTTPS over the current Windows routes.
 
 Zapret scope generation uses the graph's precedence analysis to skip completely shadowed paths and any fully shadowed suffix in a named group. Earlier routes with an IP condition do not erase a whole group suffix. A graph with only shadowed Zapret paths can connect without starting Zapret. Overlaps within a retained suffix and selectors that require IP or category data still require separate validation.

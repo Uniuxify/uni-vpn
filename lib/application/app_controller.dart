@@ -165,9 +165,11 @@ class AppController extends ChangeNotifier {
       zapretStrategies = await zapretManager.strategies(zapretInstalled!);
     }
     final savedStrategy = await repository.loadZapretStrategy();
-    selectedZapretStrategy = zapretStrategies.contains(savedStrategy)
+    selectedZapretStrategy = savedStrategy == null
+        ? zapretStrategies.firstOrNull
+        : zapretStrategies.contains(savedStrategy)
         ? savedStrategy
-        : (zapretStrategies.isEmpty ? null : zapretStrategies.first);
+        : null;
     notifyListeners();
   }
 
@@ -202,26 +204,34 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> installZapret() async {
-    if (zapretBusy || status == ConnectionStatus.connected) {
+    if (busy || zapretBusy || status == ConnectionStatus.connected) {
       throw StateError('Disconnect before changing Zapret.');
     }
+    busy = true;
     zapretBusy = true;
     notifyListeners();
     try {
       final release = zapretLatest ?? await zapretManager.checkLatest();
+      final savedStrategy = await repository.loadZapretStrategy();
+      final preferred = selectedZapretStrategy ?? savedStrategy;
+      if (preferred != null && savedStrategy == null) {
+        await repository.saveZapretStrategy(preferred);
+      }
       await zapretManager.install(release);
-      zapretInstalled = await zapretManager.installedVersion();
-      if (zapretInstalled == null) {
+      final strategies = await zapretManager.strategies(release.version);
+      if (strategies.isEmpty) {
         throw StateError('Zapret installation was not found after download.');
       }
-      zapretStrategies = await zapretManager.strategies(zapretInstalled!);
-      if (!zapretStrategies.contains(selectedZapretStrategy)) {
-        selectedZapretStrategy = zapretStrategies.isEmpty
-            ? null
-            : zapretStrategies.first;
-      }
+      zapretInstalled = release.version;
+      zapretStrategies = strategies;
+      selectedZapretStrategy = preferred == null
+          ? strategies.first
+          : strategies.contains(preferred)
+          ? preferred
+          : null;
     } finally {
       zapretBusy = false;
+      busy = false;
       notifyListeners();
     }
   }

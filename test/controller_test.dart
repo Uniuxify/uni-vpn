@@ -11,6 +11,7 @@ import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/zapret_plan.dart';
+import 'package:uni_vpn_client/domain/zapret_release.dart';
 
 class _Backend implements VpnBackend {
   _Backend({this.fail = false, this.connectGate});
@@ -70,6 +71,19 @@ class _ZapretWithoutPhysicalRoute extends MemoryZapretManager {
   }) async {
     if (bindToPhysicalInterface) throw StateError('No physical IPv4 route.');
     await super.start(plan, version: version, strategy: strategy);
+  }
+}
+
+class _PendingZapretUpdate extends MemoryZapretManager {
+  final started = Completer<void>();
+  final finish = Completer<void>();
+
+  @override
+  Future<void> install(ZapretRelease release) async {
+    started.complete();
+    await finish.future;
+    await super.install(release);
+    availableStrategies = ['general (New).bat'];
   }
 }
 
@@ -682,5 +696,49 @@ void main() {
     expect(controller.error, contains('physical IPv4 route'));
     expect(backend.connectCount, 0);
     expect(zapret.activeStrategy, isNull);
+  });
+
+  test('Zapret update serializes Connect and requires an explicit replacement strategy', () async {
+    final backend = _Backend();
+    final manager = _PendingZapretUpdate();
+    final (controller, _) = await _setup(backend, zapretManager: manager);
+    addTearDown(controller.dispose);
+    controller.zapretLatest = const ZapretRelease(
+      version: '1.11.0',
+      sha256:
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    final update = controller.installZapret();
+    await manager.started.future;
+    try {
+      expect(await controller.repository.loadZapretStrategy(), 'general.bat');
+      await controller.connect();
+      expect(backend.connectCount, 0);
+      expect(manager.startCount, 0);
+    } finally {
+      manager.finish.complete();
+      await update;
+    }
+
+    expect(controller.zapretInstalled, '1.11.0');
+    expect(controller.selectedZapretStrategy, isNull);
+    expect(await controller.repository.loadZapretStrategy(), 'general.bat');
+    final restarted = AppController(
+      repository: controller.repository,
+      backend: backend,
+      zapretManager: manager,
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(restarted.dispose);
+    await restarted.initialize();
+    expect(restarted.selectedZapretStrategy, isNull);
+    await restarted.connect();
+    expect(restarted.status, ConnectionStatus.error);
+    expect(backend.connectCount, 0);
+    await restarted.selectZapretStrategy('general (New).bat');
+    await restarted.connect();
+    expect(restarted.status, ConnectionStatus.connected);
+    expect(manager.activeStrategy, 'general (New).bat');
+    await restarted.disconnect();
   });
 }

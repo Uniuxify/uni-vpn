@@ -1305,7 +1305,13 @@ class _SettingsScreenState extends State<_SettingsScreen> {
       await widget.controller.installZapret();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Verified Zapret release installed.')),
+          SnackBar(
+            content: Text(
+              widget.controller.selectedZapretStrategy == null
+                  ? 'Zapret updated. Select a strategy for this release before connecting.'
+                  : 'Verified Zapret release installed.',
+            ),
+          ),
         );
       }
     } catch (error) {
