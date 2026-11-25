@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+Canvas presentation metadata tests cover JSON reload, preservation across policy edits, legacy policies without coordinates, and coordinate bounds. They compare generated Xray configuration before and after moving a node. On 2026-11-25, temporarily omitting serialized positions made the reload assertion fail; accepting a negative loaded Y coordinate made the bounds assertion fail. Both defects were restored. This tests the persistence model; interactive canvas UI verification remains required.
+
 Run `flutter analyze` and `flutter test`. The latter covers VLESS parsing, policy validation, route precedence, Xray configuration generation, subscription handling, the main UI journey, and an Xray configuration contract when the pinned executable is installed.
 
 On 2026-11-22, each of the following test cases was run after a temporary source mutation and again after restoring the source. Every mutated run failed and every restored run passed:

@@ -134,17 +134,20 @@ class RoutingPolicy {
     this.defaultExit = ExitKind.direct,
     this.defaultProfileId,
     this.paths = const [],
+    this.nodePositions = const {},
   });
   final int version;
   final ExitKind defaultExit;
   final String? defaultProfileId;
   final List<RoutePath> paths;
+  final Map<String, NodePosition> nodePositions;
 
   RoutingPolicy copyWith({List<RoutePath>? paths}) => RoutingPolicy(
     version: version,
     defaultExit: defaultExit,
     defaultProfileId: defaultProfileId,
     paths: paths ?? this.paths,
+    nodePositions: nodePositions,
   );
 
   RoutingPolicy withDefaultExit(ExitKind exit, {String? profileId}) =>
@@ -153,6 +156,7 @@ class RoutingPolicy {
         defaultExit: exit,
         defaultProfileId: exit == ExitKind.vless ? profileId : null,
         paths: paths,
+        nodePositions: nodePositions,
       );
 
   Map<String, Object?> toJson() => {
@@ -160,6 +164,9 @@ class RoutingPolicy {
     'defaultExit': defaultExit.name,
     'defaultProfileId': defaultProfileId,
     'paths': paths.map((path) => path.toJson()).toList(),
+    'nodePositions': nodePositions.map(
+      (id, point) => MapEntry(id, point.toJson()),
+    ),
   };
 
   factory RoutingPolicy.fromJson(Map<String, dynamic> json) => RoutingPolicy(
@@ -169,7 +176,53 @@ class RoutingPolicy {
     paths: (json['paths'] as List)
         .map((item) => RoutePath.fromJson(item as Map<String, dynamic>))
         .toList(),
+    nodePositions: ((json['nodePositions'] as Map<String, dynamic>?) ?? {}).map(
+      (id, point) =>
+          MapEntry(id, NodePosition.fromJson(point as Map<String, dynamic>)),
+    ),
   );
+
+  RoutingPolicy withNodePosition(String id, NodePosition position) {
+    if (id.isEmpty ||
+        !position.x.isFinite ||
+        !position.y.isFinite ||
+        position.x < 0 ||
+        position.y < 0 ||
+        position.x > 10000 ||
+        position.y > 10000) {
+      throw const FormatException('Invalid canvas position.');
+    }
+    return RoutingPolicy(
+      version: version,
+      defaultExit: defaultExit,
+      defaultProfileId: defaultProfileId,
+      paths: paths,
+      nodePositions: {...nodePositions, id: position},
+    );
+  }
+}
+
+class NodePosition {
+  const NodePosition(this.x, this.y);
+  final double x;
+  final double y;
+
+  Map<String, Object?> toJson() => {'x': x, 'y': y};
+  factory NodePosition.fromJson(Map<String, dynamic> json) {
+    final point = NodePosition(
+      (json['x'] as num).toDouble(),
+      (json['y'] as num).toDouble(),
+    );
+    if (!point.x.isFinite ||
+        !point.y.isFinite ||
+        point.x < 0 ||
+        point.y < 0 ||
+        point.x > 10000 ||
+        point.y > 10000) {
+      throw const FormatException('Invalid canvas position.');
+    }
+    return point;
+  }
 }
 
 RoutingPolicy movePath(RoutingPolicy policy, String pathId, int direction) {
