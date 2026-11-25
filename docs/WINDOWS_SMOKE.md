@@ -18,9 +18,11 @@ The automated check also sends a UDP binding request to [Cloudflare's STUN servi
 
 To run the same check with Zapret, install the pinned fixture using `scripts/install-zapret.ps1`, stop any existing Zapret process, and also set `UNI_VPN_LIVE_ZAPRET_TEST=1` in the administrator PowerShell. The test copies the verified fixture to temporary storage, starts the scoped `general.bat` strategy through the application adapter, and verifies that it stays active during the routing checks and stops at disconnect. It also checks that an unrelated Direct HTTPS destination remains reachable. Clear both environment variables when done. This confirms coexistence and cleanup. A service-level comparison is still needed to show a change in reachability caused by the strategy.
 
-With TUN connected, the Zapret variant samples three times: before Zapret starts, while the strategy is active, and after Zapret stops. Each sample records whether the scoped Direct request preserves its baseline IPv4, the curl exit codes for the scoped and unrelated Direct requests, and whether the application's YouTube HTTPS probe succeeds. The test reports a failed Direct control after collecting all three samples. It does not print IP addresses. A single sample per phase does not prove sustained video playback or voice connectivity.
+With TUN connected, the Zapret variant samples three times: before Zapret starts, while the strategy is active, and after Zapret stops. Each sample records whether scoped Direct preserves its baseline IPv4, VLESS uses a different IPv4, and unrelated Direct and the application's YouTube HTTPS probe succeed. The test checks the HTTPS controls after collecting all three samples. It does not print IP addresses. A single sample per phase does not prove sustained video playback or voice connectivity.
 
 To compare a different strategy, also set `$env:UNI_VPN_LIVE_ZAPRET_STRATEGY = 'general (ALT).bat'`. The name must appear in the verified package. Separate phase results are printed as soon as each probe finishes, so a failing control later in the run cannot hide an earlier observation. Clear `UNI_VPN_LIVE_ZAPRET_STRATEGY` to return to the default strategy.
+
+Set `UNI_VPN_LIVE_ZAPRET_PHYSICAL_INTERFACE=1` to constrain WinDivert to the physical interface selected before TUN starts. Clear the variable to compare with the application's current unbound capture. The experiment starts TUN before Zapret and does not establish the normal UI connection sequence or behavior when the active interface changes.
 
 ## Before starting
 

@@ -18,11 +18,13 @@ class WindowsZapretManager implements ZapretManager {
     http.Client? client,
     InstallerProcessRunner? processRunner,
     Future<Directory> Function()? supportDirectory,
+    this.captureInterfaceIndex,
   }) : _client = client ?? http.Client(),
        _processRunner = processRunner ?? InstallerProcessRunner(),
        _supportDirectory = supportDirectory ?? getApplicationSupportDirectory;
   final http.Client _client;
   final InstallerProcessRunner _processRunner;
+  final int? captureInterfaceIndex;
   final Future<Directory> Function() _supportDirectory;
   Process? _process;
   File? _hostlist;
@@ -252,11 +254,10 @@ class WindowsZapretManager implements ZapretManager {
         hostlistPath: hostlist.path,
         googleDomains: googleDomains,
       );
-      final process = await Process.start(
-        executable.path,
-        arguments,
-        workingDirectory: bin.path,
-      );
+      final process = await Process.start(executable.path, [
+        if (captureInterfaceIndex case final index?) '--wf-iface=$index',
+        ...arguments,
+      ], workingDirectory: bin.path);
       _process = process;
       process.exitCode.then((code) {
         if (!identical(_process, process)) return;

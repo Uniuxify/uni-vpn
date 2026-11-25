@@ -142,6 +142,7 @@ Future<bool> _checkZapretPhase(
   String strategy,
   String phase,
   String directBaseline,
+  String proxyBaseline,
 ) async {
   final scoped = await _request(_directHost);
   final unrelated = await _request(_plainDirectHost);
@@ -150,17 +151,27 @@ Future<bool> _checkZapretPhase(
     'Direct controls ($strategy, $phase): scoped IPv4 unchanged=$sameIPv4 '
     '(curl exit ${scoped.exitCode}), unrelated curl exit ${unrelated.exitCode}',
   );
+  final proxy = await _request(_proxyHost);
+  final proxyAddress = _readPublicIPv4(proxy);
+  final differentProxyIPv4 =
+      proxyAddress != null && proxyAddress != proxyBaseline;
+  debugPrint(
+    'VLESS HTTPS ($strategy, $phase): IPv4 changed=$differentProxyIPv4 '
+    '(curl exit ${proxy.exitCode})',
+  );
   final elapsed = await probe.check(ZapretTarget.youtube);
   debugPrint(
     'YouTube HTTPS ($strategy): $phase=${elapsed == null ? 'failed' : 'passed'}',
   );
-  return sameIPv4 && unrelated.exitCode == 0;
+  return sameIPv4 && unrelated.exitCode == 0 && differentProxyIPv4;
 }
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['UNI_VPN_LIVE_TUN_TEST'] == '1';
   final withZapret = Platform.environment['UNI_VPN_LIVE_ZAPRET_TEST'] == '1';
+  final physicalCapture =
+      Platform.environment['UNI_VPN_LIVE_ZAPRET_PHYSICAL_INTERFACE'] == '1';
   final strategy =
       Platform.environment['UNI_VPN_LIVE_ZAPRET_STRATEGY'] ?? 'general.bat';
   testWidgets(
@@ -236,7 +247,10 @@ void main() {
       final configuration = compileXrayConfig(policy, [profile]);
       final temp = await Directory.systemTemp.createTemp('uni-vpn-tun-smoke-');
       final backend = WindowsXrayBackend(supportDirectory: () async => temp);
-      final zapret = WindowsZapretManager(supportDirectory: () async => temp);
+      final zapret = WindowsZapretManager(
+        supportDirectory: () async => temp,
+        captureInterfaceIndex: physicalCapture ? int.parse(baseRoute) : null,
+      );
       try {
         if (withZapret) {
           await _copyVerifiedZapretFixture(temp);
@@ -261,6 +275,7 @@ void main() {
               strategy,
               'before',
               directBaseline,
+              proxyBaseline,
             );
             await zapret.start(
               ZapretPlan.fromPolicy(policy)!,
@@ -281,13 +296,15 @@ void main() {
                 strategy,
                 'during',
                 directBaseline,
+                proxyBaseline,
+              );
+            } else {
+              expect(
+                await _publicIPv4(_proxyHost) != proxyBaseline,
+                isTrue,
+                reason: 'The explicit VLESS path must change its public IPv4.',
               );
             }
-            expect(
-              await _publicIPv4(_proxyHost) != proxyBaseline,
-              isTrue,
-              reason: 'The explicit VLESS path must change its public IPv4.',
-            );
             expect(
               await probeStunIPv4(stunServer) != stunBaseline,
               isTrue,
@@ -313,6 +330,7 @@ void main() {
                 strategy,
                 'after',
                 directBaseline,
+                proxyBaseline,
               );
             }
           }
@@ -320,7 +338,7 @@ void main() {
             expect(
               zapretPhases,
               {'before': true, 'during': true, 'after': true},
-              reason: 'The scoped and unrelated Direct controls must pass in all phases.',
+              reason: 'The Direct and VLESS HTTPS controls must pass in all phases.',
             );
           }
         } finally {
