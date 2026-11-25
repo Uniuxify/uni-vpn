@@ -231,14 +231,22 @@ void main() {
         find.widgetWithText(TextField, 'Value'),
         'example.com',
       );
-      await tester.tap(find.text('Save path'));
+      await tester.tap(find.text('Add condition'));
+      await tester.pumpAndSettle();
+      final extraCondition = find.widgetWithText(TextField, 'Value').last;
+      await tester.ensureVisible(extraCondition);
+      await tester.enterText(extraCondition, '192.0.2.1');
+      final save = find.text('Save path');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
       await tester.pumpAndSettle();
       final saved = await _PolicySmokeRepository(root).loadPolicy();
       expect(saved.paths.single.name, 'Smoke destination');
       expect(find.text('Smoke destination'), findsWidgets);
       expect(
-        analyzePath(saved.paths.single).selector.conditions.single.value,
-        'example.com',
+        analyzePath(saved.paths.single).selector.conditions
+            .map((value) => value.value),
+        ['example.com', '192.0.2.1'],
       );
       await tester.tap(find.byTooltip('Expand graph'));
       await tester.pumpAndSettle();
@@ -264,10 +272,12 @@ void main() {
 
       final reloaded = createController();
       await reloaded.initialize();
+      final reloadedPath = analyzePath(reloaded.policy.paths.single);
       expect(
-        analyzePath(reloaded.policy.paths.single).exit.exit,
-        ExitKind.block,
+        reloadedPath.selector.conditions.map((condition) => condition.kind),
+        [ConditionKind.domain, ConditionKind.ip],
       );
+      expect(reloadedPath.exit.exit, ExitKind.block);
       expect(
         reloaded.policy.nodePositions[selector]?.toJson(),
         moved.nodePositions[selector]?.toJson(),

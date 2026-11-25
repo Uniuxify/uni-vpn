@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart'
-    show NavigationBar, SizedBox, TextField;
+    show DropdownButtonFormField, NavigationBar, SizedBox, TextField;
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
 import 'package:uni_vpn_client/application/repository.dart';
@@ -70,17 +70,19 @@ Future<void> _copyVerifiedZapretFixture(Directory support) async {
 }
 
 // Use a separate process to exercise system routing without a proxy API.
-Future<ProcessResult> _request(String host) => Process.run('curl.exe', [
-  '--disable',
-  '--ipv4',
-  '--noproxy',
-  '*',
-  '--fail',
-  '--silent',
-  '--max-time',
-  '12',
-  'https://$host/',
-]);
+Future<ProcessResult> _request(String host, {InternetAddress? address}) =>
+    Process.run('curl.exe', [
+      '--disable',
+      '--ipv4',
+      '--noproxy',
+      '*',
+      '--fail',
+      '--silent',
+      '--max-time',
+      '12',
+      if (address != null) ...['--resolve', '$host:443:${address.address}'],
+      'https://$host/',
+    ]);
 
 Future<String> _publicIPv4(String host) async {
   final response = await _request(host);
@@ -223,8 +225,12 @@ void main() {
         type: InternetAddressType.IPv4,
       )).first;
       final stunBaseline = await probeStunIPv4(stunServer);
+      final blockedAddress = (await InternetAddress.lookup(
+        _blockedHost,
+        type: InternetAddressType.IPv4,
+      )).first;
       expect(
-        (await _request(_blockedHost)).exitCode,
+        (await _request(_blockedHost, address: blockedAddress)).exitCode,
         0,
         reason: 'The block probe must be reachable before starting TUN.',
       );
@@ -263,12 +269,13 @@ void main() {
             profileId: profile.id,
             priority: 25,
           ),
-          createPath(
-            name: 'Blocked HTTPS fixture',
-            conditions: const [Condition(ConditionKind.domain, _blockedHost)],
-            exit: ExitKind.block,
-            priority: 30,
-          ),
+          if (!appOrder)
+            createPath(
+              name: 'Blocked HTTPS fixture',
+              conditions: const [Condition(ConditionKind.domain, _blockedHost)],
+              exit: ExitKind.block,
+              priority: 30,
+            ),
         ],
       );
       final temp = await Directory.systemTemp.createTemp('uni-vpn-tun-smoke-');
@@ -341,8 +348,57 @@ void main() {
               findsOneWidget,
             );
             debugPrint('Settings subscription import passed.');
-            policy = policyFor(controller.profiles.first);
-            await controller.savePolicy(policy);
+            await controller.savePolicy(policyFor(controller.profiles.first));
+            await tester.tap(
+              find.descendant(
+                of: find.byType(NavigationBar),
+                matching: find.text('Graph'),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Add path'));
+            await tester.pumpAndSettle();
+            const blockName = 'HTTPS domain and IPv4 block';
+            await tester.enterText(
+              find.widgetWithText(TextField, 'Path name'),
+              blockName,
+            );
+            final values = find.widgetWithText(TextField, 'Value');
+            await tester.enterText(values.first, _blockedHost);
+            final addCondition = find.text('Add condition');
+            await tester.ensureVisible(addCondition);
+            await tester.tap(addCondition);
+            await tester.pumpAndSettle();
+            expect(values, findsNWidgets(2));
+            await tester.ensureVisible(values.last);
+            await tester.enterText(values.last, blockedAddress.address);
+            final exit = find.widgetWithText(
+              DropdownButtonFormField<ExitKind>,
+              'Exit',
+            );
+            await tester.ensureVisible(exit);
+            await tester.tap(exit);
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Block').last);
+            await tester.pumpAndSettle();
+            final save = find.text('Save path');
+            await tester.ensureVisible(save);
+            await tester.tap(save);
+            await tester.pumpAndSettle();
+            policy = await controller.repository.loadPolicy();
+            final path = analyzePath(
+              policy.paths.singleWhere((path) => path.name == blockName),
+            );
+            expect(
+              path.selector.conditions.map((condition) => condition.kind),
+              [ConditionKind.domain, ConditionKind.ip],
+            );
+            expect(
+              path.selector.conditions.map((condition) => condition.value),
+              [_blockedHost, blockedAddress.address],
+            );
+            expect(path.exit.exit, ExitKind.block);
+            debugPrint('Graph domain and IPv4 block saved.');
             await tester.tap(
               find.descendant(
                 of: find.byType(NavigationBar),
@@ -420,7 +476,7 @@ void main() {
               baseRoute,
             );
             expect(
-              (await _request(_blockedHost)).exitCode,
+              (await _request(_blockedHost, address: blockedAddress)).exitCode,
               anyOf(7, 28, 35, 52, 56),
               reason: 'The Block path must prevent the HTTPS connection.',
             );
@@ -512,7 +568,7 @@ void main() {
           reason: 'Disconnect must restore the original public IPv4.',
         );
         expect(
-          (await _request(_blockedHost)).exitCode,
+          (await _request(_blockedHost, address: blockedAddress)).exitCode,
           0,
           reason: 'The blocked destination must be reachable after disconnect.',
         );
