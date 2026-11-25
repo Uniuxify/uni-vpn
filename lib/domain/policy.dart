@@ -250,6 +250,49 @@ RoutingPolicy movePath(RoutingPolicy policy, String pathId, int direction) {
   );
 }
 
+RoutingPolicy reconnectPath(
+  RoutingPolicy policy,
+  String pathId,
+  ExitKind exit, {
+  String? profileId,
+}) {
+  final path = policy.paths.firstWhere(
+    (path) => path.id == pathId,
+    orElse: () => throw const FormatException('Unknown routing path.'),
+  );
+  final analysis = analyzePath(path);
+  final previous = analysis.exit;
+  final replacement = GraphNode(
+    id: previous.id,
+    kind: NodeKind.exit,
+    label: exit == ExitKind.vless
+        ? 'VLESS proxy'
+        : exit == ExitKind.direct
+        ? 'Direct'
+        : 'Block',
+    exit: exit,
+    profileId: exit == ExitKind.vless ? profileId : null,
+  );
+  final changed = RoutePath(
+    id: path.id,
+    name: path.name,
+    enabled: path.enabled,
+    priority: path.priority,
+    nodes: [
+      for (final node in path.nodes)
+        node.id == previous.id ? replacement : node,
+    ],
+    edges: path.edges,
+  );
+  final next = policy.copyWith(
+    paths: [
+      for (final item in policy.paths) item.id == pathId ? changed : item,
+    ],
+  );
+  validatePolicy(next);
+  return next;
+}
+
 class RouteAnalysis {
   const RouteAnalysis(
     this.selector,

@@ -404,6 +404,15 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> reconnectCanvasPath(
+    String pathId,
+    ExitKind exit,
+    String? profileId,
+  ) async {
+    if (busy) throw StateError('Wait for the current operation to finish.');
+    await savePolicy(reconnectPath(policy, pathId, exit, profileId: profileId));
+  }
+
   Future<void> connect() async {
     if (busy || status == ConnectionStatus.connected) return;
     busy = true;

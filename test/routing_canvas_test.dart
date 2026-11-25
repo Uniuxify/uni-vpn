@@ -5,6 +5,46 @@ import 'package:uni_vpn_client/ui/routing_canvas.dart';
 
 void main() {
   testWidgets(
+    'Canvas fits all endpoints and reconnects a path through handles',
+    (tester) async {
+      final path = createPath(
+        name: 'Example',
+        conditions: [const Condition(ConditionKind.domain, 'example.com')],
+        exit: ExitKind.direct,
+        priority: 0,
+      );
+      var policy = RoutingPolicy(paths: [path]);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RoutingCanvas(
+              policy: policy,
+              profiles: const [],
+              onMove: (_, _) async {},
+              onEdit: (_) {},
+              onReconnect: (id, exit, profile) async {
+                policy = reconnectPath(policy, id, exit, profileId: profile);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('Fit graph'));
+      await tester.pumpAndSettle();
+      final viewport = tester.getRect(find.byType(InteractiveViewer));
+      final endpoint = tester.getRect(
+        find.byKey(const ValueKey('canvas-node:exit:block')),
+      );
+      expect(viewport.contains(endpoint.topLeft), isTrue);
+      expect(viewport.contains(endpoint.bottomRight), isTrue);
+      await tester.tap(find.byTooltip('Reconnect Example'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Connect to Block'));
+      await tester.pumpAndSettle();
+      expect(analyzePath(policy.paths.single).exit.exit, ExitKind.block);
+    },
+  );
+  testWidgets(
     'Canvas drags persist coordinates, reload positions and edit the selected path',
     (tester) async {
       final path = createPath(
@@ -25,6 +65,7 @@ void main() {
               policy = policy.withNodePosition(id, point);
             },
             onEdit: (value) => edited = value.id,
+            onReconnect: (_, _, _) async {},
           ),
         ),
       );

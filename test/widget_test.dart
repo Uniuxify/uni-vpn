@@ -339,7 +339,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await tester.dragFrom(
+      tester.getTopLeft(find.byType(ListView).last) + const Offset(5, 50),
+      const Offset(0, -700),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Paused site'));
     await tester.pumpAndSettle();
@@ -377,7 +380,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await tester.dragFrom(
+      tester.getTopLeft(find.byType(ListView).last) + const Offset(5, 50),
+      const Offset(0, -700),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Actions for Second'));
     await tester.pumpAndSettle();

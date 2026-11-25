@@ -561,6 +561,7 @@ class _GraphScreen extends StatelessWidget {
           policy: controller.policy,
           profiles: controller.profiles,
           onMove: controller.moveCanvasNode,
+          onReconnect: controller.reconnectCanvasPath,
           onEdit: (path) => _edit(context, path),
         ),
         const SizedBox(height: 14),

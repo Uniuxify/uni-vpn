@@ -11,11 +11,13 @@ class RoutingCanvas extends StatefulWidget {
     required this.profiles,
     required this.onMove,
     required this.onEdit,
+    required this.onReconnect,
   });
   final RoutingPolicy policy;
   final List<VlessProfile> profiles;
   final Future<void> Function(String, NodePosition) onMove;
   final void Function(RoutePath) onEdit;
+  final Future<void> Function(String, ExitKind, String?) onReconnect;
 
   @override
   State<RoutingCanvas> createState() => _RoutingCanvasState();
@@ -25,6 +27,32 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
   final _transform = TransformationController();
   final _draft = <String, Offset>{};
   bool _draggingNode = false;
+  String? _connectingPath;
+  final _viewport = GlobalKey();
+
+  Future<void> _connect(String pathId, String endpoint) async {
+    try {
+      final exit = endpoint == 'exit:direct'
+          ? ExitKind.direct
+          : endpoint == 'exit:block'
+          ? ExitKind.block
+          : ExitKind.vless;
+      await widget.onReconnect(
+        pathId,
+        exit,
+        exit == ExitKind.vless
+            ? endpoint.substring('exit:vless:'.length)
+            : null,
+      );
+      if (mounted) setState(() => _connectingPath = null);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$error')));
+      }
+    }
+  }
+
   static const _nodeSize = Size(170, 64);
 
   @override
@@ -95,7 +123,20 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
         Row(
           children: [
             const Expanded(
-              child: Text('Drag nodes to arrange. Tap a path node to edit.'),
+              child: Text('Drag nodes. Tap to edit.'),
+            ),
+            IconButton(
+              tooltip: 'Fit graph',
+              onPressed: () {
+                final size = _viewport.currentContext!.size!;
+                final scale =
+                    (size.width / width < size.height / height
+                            ? size.width / width
+                            : size.height / height)
+                        .clamp(.01, 2.0);
+                _transform.value = Matrix4.diagonal3Values(scale, scale, 1);
+              },
+              icon: const Icon(Icons.fit_screen),
             ),
             IconButton(
               tooltip: 'Reset graph view',
@@ -105,14 +146,15 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
           ],
         ),
         SizedBox(
-          height: 220,
+          key: _viewport,
+          height: 190,
           child: ClipRect(
             child: InteractiveViewer(
               transformationController: _transform,
               constrained: false,
               panEnabled: !_draggingNode,
               alignment: Alignment.topLeft,
-              minScale: .25,
+              minScale: .01,
               maxScale: 2,
               child: SizedBox(
                 width: width,
@@ -202,6 +244,53 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                           ),
                         ),
                       ),
+                    for (final entry in nodes.entries)
+                      if (entry.key.startsWith('exit:'))
+                        Positioned(
+                          left: entry.value.position.dx - 18,
+                          top: entry.value.position.dy + 14,
+                          child: DragTarget<String>(
+                            onAcceptWithDetails: (details) =>
+                                _connect(details.data, entry.key),
+                            builder: (context, candidates, rejected) =>
+                                IconButton(
+                                  tooltip: 'Connect to ${entry.value.label}',
+                                  onPressed: _connectingPath == null
+                                      ? null
+                                      : () => _connect(
+                                          _connectingPath!,
+                                          entry.key,
+                                        ),
+                                  icon: Icon(
+                                    Icons.input,
+                                    color:
+                                        candidates.isNotEmpty ||
+                                            _connectingPath != null
+                                        ? const Color(0xFFFFBF5D)
+                                        : null,
+                                  ),
+                                ),
+                          ),
+                        )
+                      else if (entry.value.path != null &&
+                          (analyzePath(entry.value.path!).processor?.id ??
+                                  analyzePath(entry.value.path!).selector.id) ==
+                              entry.key)
+                        Positioned(
+                          left: entry.value.position.dx + 150,
+                          top: entry.value.position.dy + 14,
+                          child: Draggable<String>(
+                            data: entry.value.path!.id,
+                            feedback: const Material(child: Icon(Icons.link)),
+                            child: IconButton(
+                              tooltip: 'Reconnect ${entry.value.path!.name}',
+                              onPressed: () => setState(
+                                () => _connectingPath = entry.value.path!.id,
+                              ),
+                              icon: const Icon(Icons.link),
+                            ),
+                          ),
+                        ),
                   ],
                 ),
               ),

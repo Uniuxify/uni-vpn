@@ -6,6 +6,41 @@ import 'package:uni_vpn_client/domain/xray_config.dart';
 
 void main() {
   test(
+    'Reconnection changes only the selected exit and rejects Zapret to block',
+    () {
+      final first = createPath(
+        name: 'First',
+        conditions: [const Condition(ConditionKind.domain, 'example.com')],
+        exit: ExitKind.direct,
+        priority: 0,
+      );
+      final second = createPath(
+        name: 'Second',
+        conditions: [const Condition(ConditionKind.domain, 'discord.com')],
+        exit: ExitKind.direct,
+        priority: 1,
+        zapret: true,
+      );
+      final policy = RoutingPolicy(paths: [first, second])
+          .withNodePosition('pc', const NodePosition(10, 20));
+      final next = reconnectPath(policy, first.id, ExitKind.block);
+      expect(analyzePath(next.paths.first).exit.exit, ExitKind.block);
+      expect(next.paths.last.toJson(), second.toJson());
+      expect(next.paths.first.edges, first.edges);
+      expect(next.paths.first.priority, 0);
+      expect(next.nodePositions['pc']!.x, 10);
+      expect(analyzePath(policy.paths.first).exit.exit, ExitKind.direct);
+      expect(
+        () => reconnectPath(policy, second.id, ExitKind.block),
+        throwsFormatException,
+      );
+      expect(
+        () => reconnectPath(policy, first.id, ExitKind.vless),
+        throwsFormatException,
+      );
+    },
+  );
+  test(
     'Canvas layout survives reload and policy edits without changing routing',
     () {
       final original = RoutingPolicy(
