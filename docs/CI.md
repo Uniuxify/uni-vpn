@@ -1,5 +1,9 @@
 # Windows continuous integration
 
+The workflow also runs `flutter test integration_test/app_smoke_test.dart -d windows`. This launches the native runner with offline test state and isolated secure-storage keys. Local execution passed; hosted graphical-session behavior is not yet verified.
+
+`integration_test` is a development-only package supplied by the pinned Flutter SDK and maintained with Flutter under its BSD-style license. Its SDK testing dependencies and locked Dart support packages add no application runtime dependency. The Dart `file`, `process`, and `sync_http` packages use BSD-style licenses; `webdriver` uses Apache 2.0. These packages support the SDK test harness, not a browser feature in the product.
+
 Native lifecycle tests also compile through CMake and run with CTest. They verify ordinary child cleanup and isolation on normal and forced parent exit without starting network components.
 
 `.github/workflows/windows.yml` runs on pushes, pull requests, and manual dispatch. It uses Windows Server 2022 with the hosted Visual Studio toolchain. This is a build/test environment, not a statement of supported end-user Windows versions.

@@ -23,6 +23,8 @@ Settings can add or edit VLESS + REALITY fields without a link and delete profil
 
 ## Verification
 
+Run `flutter test integration_test/app_smoke_test.dart -d windows` for the offline native UI and Windows secure-storage smoke checks. These use isolated test keys and in-memory routing state, leave existing credentials untouched, and do not connect a VPN. They complement the deterministic suite and manual system-routing gate.
+
 Graph offers **Restore previous policy** while disconnected. It asks for confirmation and validates the previous saved rules against currently available profiles and rule data. One routing revision is retained in `policy.json.previous.json`; layout-only edits preserve it. Restore swaps current and previous routing revisions. Profiles and subscription credentials have separate storage and are not restored. This is saved-policy history, not proof that a revision passed a live connection test; it does not provide automatic recovery from corrupt current JSON or an all-files power-loss transaction.
 
 The Graph path list warns when a single earlier enabled rule provably covers every match of a later rule. This supports explicit domains, suffixes, bounded service groups, IPv4 networks, and identical conditions. No warning does not prove absence of overlap: category membership, partial overlaps, and coverage by combinations of rules are not fully analyzed. Warnings never reorder or disable saved paths.

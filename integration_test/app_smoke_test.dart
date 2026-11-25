@@ -1,0 +1,127 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:uni_vpn_client/application/app_controller.dart';
+import 'package:uni_vpn_client/application/backend.dart';
+import 'package:uni_vpn_client/application/credential_store_io.dart';
+import 'package:uni_vpn_client/application/repository.dart';
+import 'package:uni_vpn_client/application/xray_installer.dart';
+import 'package:uni_vpn_client/application/zapret_manager.dart';
+import 'package:uni_vpn_client/domain/policy.dart';
+import 'package:uni_vpn_client/domain/profile.dart';
+import 'package:uni_vpn_client/ui/app.dart';
+
+class _OfflineBackend implements VpnBackend {
+  @override
+  Stream<String> get unexpectedExits => const Stream.empty();
+  @override
+  Future<void> prepare() async {}
+  @override
+  Future<void> connect(Map<String, Object?> configuration) async =>
+      throw StateError('Offline smoke test does not start networking.');
+  @override
+  Future<void> disconnect() async {}
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Windows secure storage commits isolated credential snapshots', (
+    tester,
+  ) async {
+    const storage = FlutterSecureStorage();
+    final prefix = 'uni-vpn-smoke-${DateTime.now().microsecondsSinceEpoch}-';
+    final root = await Directory.systemTemp.createTemp(
+      'uni-vpn-native-credentials-',
+    );
+    final keys = <String>{};
+    CredentialStore store() => CredentialStore(
+      pointer: File('${root.path}/pointer.json'),
+      readSecret: (key) => storage.read(key: '$prefix$key'),
+      writeSecret: (key, value) async {
+        keys.add('$prefix$key');
+        await storage.write(key: '$prefix$key', value: value);
+      },
+    );
+    try {
+      VlessProfile fixture(int index) => parseVlessUri(
+        'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.com:443?security=reality&sni=front.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=abcd&type=tcp#Native%20fixture',
+        id: 'native-fixture-$index',
+      );
+      final old = CredentialState([
+        fixture(0),
+      ], 'https://example.com/old-test-fixture');
+      final next = CredentialState([
+        for (var index = 0; index < 20; index++) fixture(index),
+      ], 'https://example.com/new-test-fixture');
+      await store().save(old);
+      expect((await store().load()).toJson(), old.toJson());
+      await store().save(next);
+      expect((await store().load()).toJson(), next.toJson());
+      expect(keys.length, 2);
+    } finally {
+      for (final key in keys) {
+        await storage.delete(key: key);
+      }
+      await root.delete(recursive: true);
+    }
+  });
+
+  testWidgets(
+    'Native window edits a graph and opens expanded canvas without networking',
+    (tester) async {
+      final repository = MemoryRepository();
+      final controller = AppController(
+        repository: repository,
+        backend: _OfflineBackend(),
+        xrayInstaller: MemoryXrayInstaller(),
+        zapretManager: MemoryZapretManager(),
+      );
+      await controller.initialize();
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      expect(find.text('Disconnected'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Graph'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add path'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Path name'),
+        'Smoke destination',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Value'),
+        'example.com',
+      );
+      await tester.tap(find.text('Save path'));
+      await tester.pumpAndSettle();
+      expect(repository.policy.paths.single.name, 'Smoke destination');
+      expect(find.text('Smoke destination'), findsWidgets);
+      expect(
+        analyzePath(repository.policy.paths.single)
+            .selector
+            .conditions
+            .single
+            .value,
+        'example.com',
+      );
+      await tester.tap(find.byTooltip('Expand graph'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Fit graph'));
+      await tester.pumpAndSettle();
+      expect(find.text('Direct'), findsOneWidget);
+      expect(find.text('Block'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+    },
+  );
+}
