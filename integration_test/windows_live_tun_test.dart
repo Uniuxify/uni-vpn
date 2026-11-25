@@ -78,12 +78,18 @@ Future<ProcessResult> _request(String host) => Process.run('curl.exe', [
 
 Future<String> _publicIPv4(String host) async {
   final response = await _request(host);
+  final address = _readPublicIPv4(response);
+  if (address != null) return address;
+  throw StateError(
+    'Could not obtain the public IPv4 from $host (curl exit ${response.exitCode}).',
+  );
+}
+
+String? _readPublicIPv4(ProcessResult response) {
   final value = response.stdout.toString().trim();
   if (response.exitCode != 0 ||
       InternetAddress.tryParse(value)?.type != InternetAddressType.IPv4) {
-    throw StateError(
-      'Could not obtain the public IPv4 from $host (curl exit ${response.exitCode}).',
-    );
+    return null;
   }
   return value;
 }
@@ -131,15 +137,24 @@ Future<VlessProfile> _loadProfile(File fixture) async {
   }
 }
 
-Future<void> _reportYouTubeProbe(
+Future<bool> _checkZapretPhase(
   ZapretProbe probe,
   String strategy,
   String phase,
+  String directBaseline,
 ) async {
+  final scoped = await _request(_directHost);
+  final unrelated = await _request(_plainDirectHost);
+  final sameIPv4 = _readPublicIPv4(scoped) == directBaseline;
+  debugPrint(
+    'Direct controls ($strategy, $phase): scoped IPv4 unchanged=$sameIPv4 '
+    '(curl exit ${scoped.exitCode}), unrelated curl exit ${unrelated.exitCode}',
+  );
   final elapsed = await probe.check(ZapretTarget.youtube);
   debugPrint(
     'YouTube HTTPS ($strategy): $phase=${elapsed == null ? 'failed' : 'passed'}',
   );
+  return sameIPv4 && unrelated.exitCode == 0;
 }
 
 void main() {
@@ -238,49 +253,75 @@ void main() {
         );
         try {
           await backend.connect(configuration);
-          final serviceProbe = withZapret ? createZapretProbe() : null;
+          final zapretPhases = <String, bool>{};
+          final serviceProbe = createZapretProbe();
           if (withZapret) {
-            await _reportYouTubeProbe(serviceProbe!, strategy, 'before');
+            zapretPhases['before'] = await _checkZapretPhase(
+              serviceProbe,
+              strategy,
+              'before',
+              directBaseline,
+            );
             await zapret.start(
               ZapretPlan.fromPolicy(policy)!,
               version: _zapretVersion,
               strategy: strategy,
             );
-            await _reportYouTubeProbe(serviceProbe, strategy, 'during');
+          } else {
+            expect(
+              await _publicIPv4(_directHost) == directBaseline,
+              isTrue,
+              reason: 'The explicit Direct path must preserve its public IPv4.',
+            );
           }
-          expect(
-            await _publicIPv4(_directHost) == directBaseline,
-            isTrue,
-            reason: 'The explicit Direct path must preserve its public IPv4.',
-          );
-          expect(
-            await _publicIPv4(_proxyHost) != proxyBaseline,
-            isTrue,
-            reason: 'The explicit VLESS path must change its public IPv4.',
-          );
-          expect(
-            await probeStunIPv4(stunServer) != stunBaseline,
-            isTrue,
-            reason: 'System UDP STUN must get a different public IPv4 through VLESS.',
-          );
-          expect(
-            (await _request(_blockedHost)).exitCode,
-            anyOf(7, 28, 35, 52, 56),
-            reason: 'The Block path must prevent the HTTPS connection.',
-          );
+          try {
+            if (withZapret) {
+              zapretPhases['during'] = await _checkZapretPhase(
+                serviceProbe,
+                strategy,
+                'during',
+                directBaseline,
+              );
+            }
+            expect(
+              await _publicIPv4(_proxyHost) != proxyBaseline,
+              isTrue,
+              reason: 'The explicit VLESS path must change its public IPv4.',
+            );
+            expect(
+              await probeStunIPv4(stunServer) != stunBaseline,
+              isTrue,
+              reason: 'System UDP STUN must get a different public IPv4 through VLESS.',
+            );
+            expect(
+              (await _request(_blockedHost)).exitCode,
+              anyOf(7, 28, 35, 52, 56),
+              reason: 'The Block path must prevent the HTTPS connection.',
+            );
+            if (withZapret) {
+              expect(
+                await _zapretProcessCount(),
+                1,
+                reason: 'Zapret must remain running while TUN checks traffic.',
+              );
+            }
+          } finally {
+            if (withZapret) {
+              await zapret.stop();
+              zapretPhases['after'] = await _checkZapretPhase(
+                serviceProbe,
+                strategy,
+                'after',
+                directBaseline,
+              );
+            }
+          }
           if (withZapret) {
             expect(
-              (await _request(_plainDirectHost)).exitCode,
-              0,
-              reason: 'An unrelated Direct destination must remain reachable.',
+              zapretPhases,
+              {'before': true, 'during': true, 'after': true},
+              reason: 'The scoped and unrelated Direct controls must pass in all phases.',
             );
-            expect(
-              await _zapretProcessCount(),
-              1,
-              reason: 'Zapret must remain running while TUN checks traffic.',
-            );
-            await zapret.stop();
-            await _reportYouTubeProbe(serviceProbe!, strategy, 'after');
           }
         } finally {
           try {
