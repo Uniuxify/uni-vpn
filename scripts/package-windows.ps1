@@ -1,0 +1,50 @@
+param(
+    [string]$BuildDirectory = (Join-Path $PSScriptRoot '../build/windows/x64/runner/Release'),
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts')
+)
+
+$ErrorActionPreference = 'Stop'
+$repository = Split-Path $PSScriptRoot -Parent
+$source = (Resolve-Path -LiteralPath $BuildDirectory).Path
+$output = [IO.Path]::GetFullPath($OutputDirectory)
+$versionLine = Get-Content -LiteralPath (Join-Path $repository 'pubspec.yaml') | Where-Object { $_ -match '^version: ' }
+$version = ($versionLine -replace '^version: ', '').Trim()
+if ($version -notmatch '^\d+\.\d+\.\d+\+\d+$') { throw 'Invalid application version.' }
+$name = "uni-vpn-client-$version-windows-x64-dev"
+$destination = Join-Path $output $name
+$archive = "$destination.zip"
+if ((Test-Path -LiteralPath $destination) -or (Test-Path -LiteralPath $archive)) {
+    throw 'Package output already exists. Choose an empty output directory.'
+}
+foreach ($required in @('uni_vpn_client.exe', 'flutter_windows.dll', 'data/icudtl.dat', 'data/flutter_assets/NOTICES.Z')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $source $required) -PathType Leaf)) { throw "Missing runner file: $required" }
+}
+$data = Join-Path $source 'data'
+if (Get-ChildItem -LiteralPath $source -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) {
+    throw 'Runner directory must not contain links or reparse points.'
+}
+# Copy only runner binaries and Flutter data, never the workspace or local runtime.
+New-Item -ItemType Directory -Path $destination -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $source 'uni_vpn_client.exe') -Destination $destination
+Get-ChildItem -LiteralPath $source -Filter '*.dll' -File | Copy-Item -Destination $destination
+Copy-Item -LiteralPath $data -Destination $destination -Recurse
+if (Test-Path -LiteralPath (Join-Path $source 'native_assets.json')) {
+    Copy-Item -LiteralPath (Join-Path $source 'native_assets.json') -Destination $destination
+}
+Copy-Item -LiteralPath (Join-Path $repository 'docs/PORTABLE_WINDOWS.md') -Destination (Join-Path $destination 'README.md')
+if (Test-Path -LiteralPath (Join-Path $repository 'LICENSE')) {
+    Copy-Item -LiteralPath (Join-Path $repository 'LICENSE') -Destination $destination
+}
+$files = @(Get-ChildItem -LiteralPath $destination -File -Recurse | Sort-Object FullName | ForEach-Object {
+    [ordered]@{
+        path = $_.FullName.Substring($destination.Length + 1).Replace('\', '/')
+        sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        bytes = $_.Length
+    }
+})
+[ordered]@{ version = $version; platform = 'windows-x64'; channel = 'development'; files = $files } |
+    ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $destination 'manifest.json') -Encoding UTF8
+Compress-Archive -LiteralPath $destination -DestinationPath $archive -CompressionLevel Optimal
+$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$archive.sha256", "$hash  $name.zip`n")
+Write-Output "Created development archive: $archive"
