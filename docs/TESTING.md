@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The routing canvas widget test performs pointer movement, saves the resulting coordinates, rebuilds the canvas from saved policy, checks screen positions, and taps the moved node to edit the intended path. Temporarily saving the original coordinates instead of the dragged coordinates made the position assertion fail; restoring the code passed. Shared exit rendering and the existing path-editor journeys are covered. Handle reconnection and native canvas smoke testing remain unfinished.
+
 Canvas presentation metadata tests cover JSON reload, preservation across policy edits, legacy policies without coordinates, and coordinate bounds. They compare generated Xray configuration before and after moving a node. On 2026-11-25, temporarily omitting serialized positions made the reload assertion fail; accepting a negative loaded Y coordinate made the bounds assertion fail. Both defects were restored. This tests the persistence model; interactive canvas UI verification remains required.
 
 Run `flutter analyze` and `flutter test`. The latter covers VLESS parsing, policy validation, route precedence, Xray configuration generation, subscription handling, the main UI journey, and an Xray configuration contract when the pinned executable is installed.

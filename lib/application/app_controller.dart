@@ -396,6 +396,14 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> moveCanvasNode(String id, NodePosition position) async {
+    if (busy) throw StateError('Wait for the current operation to finish.');
+    final next = policy.withNodePosition(id, position);
+    await repository.savePolicy(next);
+    policy = next;
+    notifyListeners();
+  }
+
   Future<void> connect() async {
     if (busy || status == ConnectionStatus.connected) return;
     busy = true;

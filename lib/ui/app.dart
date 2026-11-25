@@ -1,3 +1,5 @@
+import 'routing_canvas.dart';
+
 import 'dart:ui' show AppExitResponse;
 
 import 'package:material_ui/material_ui.dart';
@@ -555,96 +557,11 @@ class _GraphScreen extends StatelessWidget {
           style: TextStyle(color: _muted, fontSize: 13),
         ),
         const SizedBox(height: 18),
-        Container(
-          constraints: const BoxConstraints(minHeight: 220),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFF12100D),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _border),
-          ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _GraphChip('PC', icon: Icons.computer, color: _amber),
-                if (paths.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(18),
-                    child: Text(
-                      'No paths yet. Add a destination and choose its route.',
-                      style: TextStyle(color: _muted),
-                    ),
-                  ),
-                for (final path in paths)
-                  InkWell(
-                    onTap: () => _edit(context, path),
-                    child: Opacity(
-                      opacity: path.enabled ? 1 : .4,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          children: [
-                            const Text(
-                              ' └──→  ',
-                              style: TextStyle(color: _amber),
-                            ),
-                            for (final node
-                                in analyzePath(path).displayNodes
-                                    .skip(1)
-                                    .where(
-                                      (node) =>
-                                          !(node.kind == NodeKind.exit &&
-                                              node.exit == ExitKind.direct &&
-                                              analyzePath(path).processor !=
-                                                  null),
-                                    )) ...[
-                              _GraphChip(
-                                node.kind == NodeKind.selector
-                                    ? node.conditions
-                                          .map(
-                                            (condition) =>
-                                                condition.kind ==
-                                                    ConditionKind.domain
-                                                ? condition.value
-                                                : condition.kind ==
-                                                      ConditionKind.serviceGroup
-                                                ? 'service:${serviceGroupById(condition.value)?.name ?? condition.value}'
-                                                : '${condition.kind.name}:${condition.value}',
-                                          )
-                                          .join(' + ')
-                                    : node.label,
-                                icon: node.kind == NodeKind.processor
-                                    ? Icons.bolt
-                                    : node.kind == NodeKind.exit
-                                    ? Icons.output
-                                    : Icons.language,
-                                color:
-                                    node.kind == NodeKind.exit &&
-                                        node.exit == ExitKind.block
-                                    ? const Color(0xFFFF9B86)
-                                    : _amber,
-                              ),
-                              if (node.id !=
-                                  analyzePath(path).displayNodes.last.id)
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 6),
-                                  child: Icon(
-                                    Icons.arrow_forward,
-                                    size: 15,
-                                    color: _amber,
-                                  ),
-                                ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+        RoutingCanvas(
+          policy: controller.policy,
+          profiles: controller.profiles,
+          onMove: controller.moveCanvasNode,
+          onEdit: (path) => _edit(context, path),
         ),
         const SizedBox(height: 14),
         Row(
@@ -728,37 +645,6 @@ class _GraphScreen extends StatelessWidget {
       ],
     );
   }
-}
-
-class _GraphChip extends StatelessWidget {
-  const _GraphChip(this.label, {required this.icon, required this.color});
-  final String label;
-  final IconData icon;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(maxWidth: 200),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    decoration: BoxDecoration(
-      color: const Color(0xFF302314),
-      border: Border.all(color: color),
-      borderRadius: BorderRadius.circular(9),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: 5),
-        Flexible(
-          child: Text(
-            label,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12),
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 class _PathEditor extends StatefulWidget {
