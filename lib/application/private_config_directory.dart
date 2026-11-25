@@ -25,7 +25,6 @@ class PrivateConfigDirectory {
   Future<void> _restrictAccess() async {
     const script = r'''
 $ErrorActionPreference = 'Stop'
-Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
 $path = $env:UNI_VPN_PRIVATE_DIR
 $acl = [System.Security.AccessControl.DirectorySecurity]::new()
 $acl.SetAccessRuleProtection($true, $false)
@@ -42,7 +41,7 @@ foreach ($identity in $identities) {
   $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($identity, $full, $inherit, $propagation, $allow)
   $acl.AddAccessRule($rule)
 }
-Set-Acl -LiteralPath $path -AclObject $acl
+[System.IO.Directory]::SetAccessControl($path, $acl)
 ''';
     final process = await Process.start(
       'powershell.exe',

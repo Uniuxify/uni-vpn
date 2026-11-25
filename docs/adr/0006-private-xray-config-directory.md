@@ -10,7 +10,7 @@ Xray reads a JSON configuration containing VLESS credentials at startup. The app
 
 Create a dedicated `private` child directory in the application support area. Before writing any configuration, replace that directory's access control list with full control for the current Windows user, SYSTEM, and Administrators only. Do not inherit other entries. A failure to set the ACL aborts connection before credentials are written. New configuration files inherit the restricted ACL. Remove a stale configuration from both the new directory and the old support-directory location when preparing the backend.
 
-Use a fixed PowerShell script with the directory path passed through a process environment variable, not interpolated into command text. Set its module path to the built-in Windows PowerShell modules so that the security module loads consistently when started from Flutter.
+Use a fixed PowerShell script with the directory path passed through a process environment variable, not interpolated into command text. Persist only the modified DACL through `.NET Directory.SetAccessControl`. Native non-elevated verification exposed `Set-Acl` requesting `SeSecurityPrivilege`; the application must not require audit privileges for ordinary startup. Keep helper errors generic so local paths and raw process output are not disclosed.
 
 ## Consequences
 

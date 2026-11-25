@@ -102,6 +102,19 @@ void main() {
       );
       expect(viewport.contains(endpoint.topLeft), isTrue);
       expect(viewport.contains(endpoint.bottomRight), isTrue);
+      final fittedWidth = tester
+          .getRect(find.byKey(const ValueKey('canvas-node:exit:block')))
+          .width;
+      await tester.tap(find.byTooltip('Zoom in'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getRect(find.byKey(const ValueKey('canvas-node:exit:block')))
+            .width,
+        closeTo(fittedWidth * 1.25, .01),
+      );
+      await tester.tap(find.byTooltip('Zoom out'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Reconnect Example'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Connect to Block'));

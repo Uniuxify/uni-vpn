@@ -60,6 +60,9 @@ void main() {
       ).prepare();
       expect(await legacy.exists(), isFalse);
       await file.writeAsString('new test credential');
+      // Reapplying protection to a directory already secured by an earlier launch
+      // must not request audit/security privileges unavailable to ordinary users.
+      await PrivateConfigDirectory(private).prepare();
       for (final path in [private.path, file.path]) {
         final acl = await _aclDetails(path);
         expect((acl['sids'] as List<dynamic>).toSet(), {

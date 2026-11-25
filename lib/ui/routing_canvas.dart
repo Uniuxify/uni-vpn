@@ -63,10 +63,7 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
     final size = _viewport.currentContext!.size!;
     final center = Offset(size.width / 2, size.height / 2);
     final scene = _transform.toScene(center);
-    final scale = (_transform.value.getMaxScaleOnAxis() * factor).clamp(
-      .01,
-      2.0,
-    );
+    final scale = (_transform.value.entry(0, 0) * factor).clamp(.01, 2.0);
     _transform.value = Matrix4.diagonal3Values(scale, scale, 1)
       ..setTranslationRaw(
         center.dx - scene.dx * scale,
@@ -224,8 +221,7 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                           onPointerMove: (details) => setState(() {
                             final next =
                                 (_draft[entry.key] ?? entry.value.position) +
-                                details.delta /
-                                    _transform.value.getMaxScaleOnAxis();
+                                details.delta / _transform.value.entry(0, 0);
                             _draft[entry.key] = Offset(
                               next.dx.clamp(0, 9800),
                               next.dy.clamp(0, 9800),

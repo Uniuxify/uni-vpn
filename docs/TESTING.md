@@ -2,6 +2,10 @@
 
 ## Deterministic checks
 
+Native non-elevated startup on 2026-11-25 exposed `Set-Acl` requesting `SeSecurityPrivilege` when securing an existing directory. Replacing it with DACL persistence through `.NET Directory.SetAccessControl` restored startup without exposing credentials. The ACL contract now reapplies protection before independently inspecting permissions. An elevated unit process cannot reproduce the missing privilege reliably, so the original failing native launch and successful restored launch are the independent regression check.
+
+The same native inspection exposed Zoom after Fit using the 3D matrix's Z scale of one instead of the smaller 2D scale. Zoom and drag deltas now use the canvas X scale. Reinstating `getMaxScaleOnAxis()` made the added Fit-then-Zoom width-ratio assertion fail. Native full-height navigation and Fit worked; live routing remained disconnected during inspection.
+
 The diagnostics widget journey inspects a domain/IP pair against an AND rule, verifies its full conditions and processing chain, then changes the destination to select the default VLESS exit and verifies the named profile. It also checks the policy-preview disclaimer. Temporarily displaying a wrong profile name made the final profile assertion fail; source was restored. These diagnostics calculate saved policy, not observed packet paths.
 
 IP parsing tests compare IPv4, compressed/full IPv6, and embedded IPv4 representations against Dart's platform `InternetAddress` bytes and reject malformed addresses. Inspector tests cover IPv6 `/33`, `/0`, `/128`, family separation, equivalent address spellings, and policy validation. Corrupting parsed low bytes and ignoring prefix lengths made both tests fail; source was restored. Live IPv6 TUN capture, DNS, and leak behavior remain unverified.
