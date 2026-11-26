@@ -249,6 +249,95 @@ Future<String> _publicIPv4(String host) async {
   );
 }
 
+Future<void> _verifyTrafficLog(
+  WidgetTester tester,
+  AppController controller,
+  InternetAddress blockedAddress, {
+  required bool zapretProxy,
+}) async {
+  Future<void> openTab(String label) async {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text(label),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  await openTab('Settings');
+  try {
+    final button = find.text('View live logs');
+    await tester.scrollUntilVisible(
+      button,
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    try {
+      final log = controller.trafficLog!;
+      final timestamp = find.textContaining(
+        RegExp(r'^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\]$'),
+      );
+      final observed = <String>{};
+      for (final (host, route) in [
+        (_plainDirectHost, 'Direct'),
+        (_directHost, 'Zapret → Direct'),
+        (_proxyHost, zapretProxy ? 'Zapret → Proxy' : 'Proxy'),
+        (_blockedHost, 'Block'),
+      ]) {
+        final address = host == _blockedHost
+            ? blockedAddress
+            : (await InternetAddress.lookup(
+                host,
+                type: InternetAddressType.IPv4,
+              )).first;
+        final previousEntries = log.entries.toSet();
+        final result = await _request(host, address: address);
+        expect(
+          result.exitCode,
+          route == 'Block' ? anyOf(7, 28, 35, 52, 56) : 0,
+        );
+        bool showsDecision() => log.entries.any(
+          (entry) =>
+              !previousEntries.contains(entry) &&
+              entry.route == route &&
+              (entry.destination == 'tcp:${address.address}:443' ||
+                  entry.destination == 'tcp:$host:443'),
+        );
+        final deadline = DateTime.now().add(const Duration(seconds: 3));
+        while (!showsDecision() && DateTime.now().isBefore(deadline)) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(
+          showsDecision(),
+          isTrue,
+          reason: 'The live log must show $host as $route.',
+        );
+        observed.add(route);
+      }
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(timestamp, findsNothing);
+      await tester.tap(find.text('Show time'));
+      await tester.pumpAndSettle();
+      expect(timestamp, findsWidgets);
+      debugPrint('Windows TUN live log observed ${observed.join(', ')}.');
+    } finally {
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    expect(controller.trafficLog!.entries, isEmpty);
+  } finally {
+    await openTab('Home');
+  }
+}
+
 String? _readPublicIPv4(ProcessResult response) {
   final value = response.stdout.toString().trim();
   if (response.exitCode != 0 ||
@@ -405,6 +494,8 @@ void main() {
   final testZapretProxyExit =
       appOrder &&
       Platform.environment['UNI_VPN_LIVE_ZAPRET_PROXY_EXIT_TEST'] == '1';
+  final testTrafficLog =
+      appOrder && Platform.environment['UNI_VPN_LIVE_TRAFFIC_LOG_TEST'] == '1';
   final physicalCapture =
       Platform.environment['UNI_VPN_LIVE_ZAPRET_PHYSICAL_INTERFACE'] == '1';
   final strategy =
@@ -1079,6 +1170,14 @@ void main() {
             },
             reason: 'Windows must select TUN and STUN must observe a different IPv4 in each phase.',
           );
+          if (testTrafficLog) {
+            await _verifyTrafficLog(
+              tester,
+              controller!,
+              blockedAddress,
+              zapretProxy: testZapretProxyExit,
+            );
+          }
           if (crashMarker != null) {
             await File(crashMarker).writeAsString('$pid\n', flush: true);
             await Future<void>.delayed(const Duration(seconds: 35));

@@ -6,6 +6,10 @@ Development preview source revision `50cd5637259078a9dfe46106103896e7fe12ea0e` b
 
 The host had no selected physical IPv4 route or selected IPv6 route and already had a Winws process running. The release review did not start a second filter or system tunnel. Windows Sandbox was unavailable on this host.
 
+Development preview `dc6e514` adds the live traffic viewer. The Windows Release build and all 181 deterministic tests passed with six optional skips. The ZIP verifier checked the archive digest and all 19 manifest entries. The packaged Flutter application matched the Release build. The archive check found no local subscription, routing policy, or active core configuration.
+
+The native test runner compiled the opt-in traffic log scenario. Eight offline Windows smoke cases passed, with two opt-in installer cases skipped. Windows canceled the elevation request before the live scenario started, so the four TUN log observations remain pending. The loopback mutation below verifies that losing the Zapret marker mislabels a real Xray decision. No live mutation was run.
+
 | Requirement | Evidence and remaining work |
 | --- | --- |
 | VLESS + REALITY and secure profiles | Private fixture passed subscription import, IPv4 HTTPS, UDP DNS, and UDP STUN through the local proxy. Native secure-storage tests use isolated keys. |
@@ -23,6 +27,8 @@ The traffic log checks exercise Settings navigation, live updates, clearing, and
 The Zapret Settings regression checks that a blocked preflight shows an inline error, runs zero HTTPS probes, and starts no strategy. Retrying under valid conditions runs the baseline and candidate probes, stops the strategy, and saves the observed recommendation. Bypassing the preflight made the inline error assertion fail. The controller regression checks that installing or switching Zapret releases clears previous measurements and retains a strategy that exists in the newly selected release. Skipping result invalidation left a report where the test expected none. Both tests passed after restoration. Static analysis and all 179 deterministic tests passed, with six optional skips.
 
 The native Windows run with `UNI_VPN_LIVE_ZAPRET_INSTALL_TEST=1` passed nine cases, including downloading and verifying official Zapret 1.10.4 and replacing an incomplete installation through Settings. The smoke used temporary storage. This host already had a Winws process running and Windows selected no physical IPv4 route, so the live strategy comparison remained pending.
+
+After the other tunnel and Winws were stopped, an elevated test ran all 22 verified Zapret 1.10.4 strategies through the application's strategy tester on Ethernet. Both HTTPS endpoints failed before and after the run. Eleven candidates passed both checks, and the tester recommended `general (SIMPLE FAKE).bat` based on the lowest combined time in that sample. Windows still selected Ethernet after the run, the test process exited, and its temporary host list was removed. This covered HTTPS reachability with system TUN off. It did not exercise Discord voice or YouTube playback.
 
 The pinned Xray contract exercises the Standard BitTorrent path with synthetic TCP and uTP headers. It preserves the application's sniffing settings and the compiled BitTorrent rule, replacing only the capture inbounds with loopback listeners and setting Other to Block. Both valid headers reach their local targets. Headers with an altered leading byte receive no reply. Temporarily disabling sniffing caused both valid probes to receive no reply. The restored test passed without starting TUN or contacting any BitTorrent peer. [Pinned Xray sniffers](https://github.com/XTLS/Xray-core/blob/v26.10.31/app/dispatcher/sniffer.go)
 

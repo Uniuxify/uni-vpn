@@ -42,6 +42,8 @@ Remove-Item Env:UNI_VPN_LIVE_ZAPRET_DRY_RUN
 
 Connect with a policy that has an explicit Direct rule, a Block rule, a VLESS exit, and a Zapret path. Open **Settings > Traffic logs > View live logs** and initiate a new connection matching each rule. Check that the destination and selected route appear, including **Zapret → Direct** for a matching Zapret path. The log label describes the selected policy path. Toggle **Show time** and verify the default is off and the enabled format is `[YYYY-MM-DD hh:mm]`. Clear the list and initiate another connection. Close and reopen the viewer and confirm that the previous entries are gone.
 
+To automate the system-tunnel portion, set `UNI_VPN_LIVE_TRAFFIC_LOG_TEST=1` with the Zapret app-connect flags below. The test opens the viewer through Settings, sends new HTTPS requests to pinned probe addresses, and checks the observed destination and route for each result. It also checks the timestamp switch and that closing the viewer clears the history.
+
 ## Automated IPv4 TUN check
 
 Close Uni VPN, disconnect other VPNs, and open an administrator PowerShell in the repository. Use `scripts/install-xray.ps1` to install the pinned fixture under `runtime/xray` and provide the ignored `secrets/subscription-url.txt` fixture. The test copies the verified core into temporary app storage and checks the running process path. Clear `UNI_VPN_XRAY_PATH` before this run. Then run:

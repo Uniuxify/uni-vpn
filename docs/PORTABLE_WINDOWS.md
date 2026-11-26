@@ -10,6 +10,8 @@ In Settings, install the verified Xray core, then import your VLESS + REALITY li
 
 When multiple verified Zapret releases are installed, use **Settings → Zapret version** while disconnected to return to an earlier release. Choose a strategy if the selected version does not contain the saved name. The active version is restored when the application restarts.
 
+While connected, open **Settings → Traffic logs → View live logs** to see Xray's selected routes. The viewer keeps recent destinations and routes in memory while open. Use **Show time** to display the local date and time to the minute.
+
 Profiles and subscription credentials are stored with Windows secure storage. Policy and downloaded components use the application support directory. Deleting the extracted application does not delete this saved state.
 
 ## Components and notices
