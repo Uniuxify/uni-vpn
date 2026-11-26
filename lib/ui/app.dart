@@ -1,6 +1,7 @@
 import 'routing_canvas.dart';
 import 'traffic_log_screen.dart';
 
+import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:material_ui/material_ui.dart';
@@ -80,15 +81,32 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
-    lifecycle = AppLifecycleListener(
-      onExitRequested: () async {
-        if (widget.controller.busy) return AppExitResponse.cancel;
-        await widget.controller.disconnect();
-        return widget.controller.status == ConnectionStatus.disconnected
-            ? AppExitResponse.exit
-            : AppExitResponse.cancel;
-      },
-    );
+    lifecycle = AppLifecycleListener(onExitRequested: _requestExit);
+  }
+
+  Future<AppExitResponse> _requestExit() async {
+    final controller = widget.controller;
+    if (controller.canCancelConnect || controller.cancellingConnect) {
+      final finished = Completer<void>();
+      void checkFinished() {
+        if (!controller.busy && !finished.isCompleted) finished.complete();
+      }
+
+      controller.addListener(checkFinished);
+      try {
+        controller.cancelConnect();
+        checkFinished();
+        await finished.future;
+      } finally {
+        controller.removeListener(checkFinished);
+      }
+    } else {
+      if (controller.busy) return AppExitResponse.cancel;
+      await controller.disconnect();
+    }
+    return controller.status == ConnectionStatus.disconnected
+        ? AppExitResponse.exit
+        : AppExitResponse.cancel;
   }
 
   @override

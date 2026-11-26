@@ -42,6 +42,10 @@ class _CategoryChecks implements RuleDataValidator {
 }
 
 class FakeBackend implements VpnBackend {
+  FakeBackend({this.starting, this.stopping});
+
+  final Future<void>? starting;
+  final Future<void>? stopping;
   int disconnectCount = 0;
   int connectCount = 0;
   bool failDisconnect = false;
@@ -56,11 +60,13 @@ class FakeBackend implements VpnBackend {
   }) async {
     if (beforeNetworking != null) await beforeNetworking();
     connectCount++;
+    if (starting != null) await starting;
   }
 
   @override
   Future<void> disconnect() async {
     disconnectCount++;
+    if (stopping != null) await stopping;
     if (failDisconnect) throw StateError('Cleanup is incomplete.');
   }
 }
@@ -1361,6 +1367,57 @@ void main() {
     expect(backend.disconnectCount, 1);
     expect(zapret.stopCount, 1);
   });
+
+  for (final fails in [false, true]) {
+    testWidgets(
+      'window exit cancels startup and ${fails ? 'keeps cleanup visible on failure' : 'waits for successful cleanup'}',
+      (tester) async {
+        final starting = Completer<void>();
+        final stopping = Completer<void>();
+        final backend = FakeBackend(
+          starting: starting.future,
+          stopping: stopping.future,
+        )..failDisconnect = fails;
+        final controller = AppController(
+          repository: MemoryRepository(),
+          backend: backend,
+          zapretManager: MemoryZapretManager(),
+          xrayInstaller: MemoryXrayInstaller(),
+        );
+        addTearDown(controller.dispose);
+        await controller.initialize();
+        await tester.pumpWidget(UniVpnApp(controller: controller));
+        await tester.tap(find.text('Connect'));
+        await tester.pump();
+        expect(backend.connectCount, 1);
+
+        AppExitResponse? response;
+        final exit = tester.binding.handleRequestAppExit().then(
+          (value) => response = value,
+        );
+        await tester.pump();
+        final requestedCancellation = controller.cancellingConnect;
+        starting.complete();
+        await tester.pump();
+        final responseBeforeCleanup = response;
+        stopping.complete();
+        await tester.pumpAndSettle();
+
+        expect(requestedCancellation, isTrue);
+        expect(responseBeforeCleanup, isNull);
+        expect(backend.disconnectCount, 1);
+        expect(
+          await exit,
+          fails ? AppExitResponse.cancel : AppExitResponse.exit,
+        );
+        expect(controller.cleanupRequired, fails);
+        expect(
+          find.text(fails ? 'Retry cleanup' : 'Disconnected'),
+          findsOneWidget,
+        );
+      },
+    );
+  }
 
   testWidgets('settings checks and installs a verified Zapret release', (
     tester,

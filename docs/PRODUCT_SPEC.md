@@ -51,6 +51,7 @@ Build an open-source Windows desktop client that makes traffic routing understan
 - Time out an unresponsive Xray validator. On timeout or Connect cancellation, stop the owned validation process and remove its temporary configuration before allowing another connection attempt. Show an actionable failure if cleanup cannot finish.
 - A second press during startup cancels that attempt and cleans up any processes or routes already started. Keep the control in a cleanup state until cancellation is complete and report any cleanup failure.
 - Cancelling while Windows TUN readiness is being checked stops the owned route query before the attempt returns and prevents further readiness retries.
+- Closing the Windows window during startup requests cancellation and waits for cleanup. If cleanup fails, leave the window open so Retry cleanup remains available.
 - One press of Disconnect stops the app-managed tunnel and Zapret processes, removes app-managed routing/DNS changes, and returns the machine to its prior network behavior. Graph rules remain saved but are not enforced while disconnected. The app must show when cleanup fails.
 - When cleanup fails, the main control offers Retry cleanup and prevents a new connection until cleanup succeeds. A setup error that leaves no resources to clean up keeps the Connect action available.
 - A strategy test must stop its managed Zapret process and remove its temporary domain list before another strategy or connection can start. A test cleanup failure offers the same Retry cleanup action on Home.
