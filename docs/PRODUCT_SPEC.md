@@ -131,9 +131,9 @@ The preferred starting stack is Flutter for the UI and Xray-core for the VLESS +
 
 ## 7. Open decisions and validation work
 
-- Confirm minimum supported Windows version and installer/update format.
-- Prototype Xray system-wide capture, DNS handling, IPv6, and coexistence with WinDivert before locking the architecture.
-- Define the exact trusted release source and integrity verification method for Zapret assets.
+- Confirm the minimum supported Windows version on clean systems. The portable ZIP is the current development distribution. Installer and application update formats remain open.
+- Xray TUN and WinDivert coexistence have been verified on the development machine. Complete the physical-interface DNS audit, IPv6 egress checks, and system smoke from the portable release.
+- The Zapret adapter reads the expected release asset and SHA-256 from the official Flowseal GitHub release metadata and verifies the ZIP before publication. Continue testing the recovered and updated package on real Windows networks.
 - Version 1 initially uses the geodata bundled with pinned Xray v26.10.31 and validates referenced categories with that executable before saving a policy. Decide the later update cadence and rollback UX; category membership remains approximate and may change.
 - Prove the policy compiler preserves OR-list semantics, path order, and the inspected effective path across Xray versions.
 - Version 1 starts with bounded Discord and YouTube domain groups taken from the pinned Flowseal 1.10.4 host lists. Keep the expansion shared across the editor, compiler, inspector, and Zapret hostlist. Revisit list updates and endpoint coverage before release; service groups must not imply complete application coverage.

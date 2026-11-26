@@ -1,6 +1,6 @@
 # Uni VPN Client
 
-Windows-first, open-source VPN client with a visual routing policy. The first implementation uses Flutter for a phone-width interface and Xray-core for VLESS + REALITY and TUN routing. Android, WARP, and the local assistant are later phases. The product requirements are in [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md).
+Windows-first VPN client with a visual routing policy. The first implementation uses Flutter for a phone-width interface and Xray-core for VLESS + REALITY and TUN routing. The planned open-source release is still in development preview. Android, WARP, and the local assistant are later phases. [Product specification](docs/PRODUCT_SPEC.md) [Windows v1 release review](docs/TESTING.md#windows-v1-release-review)
 
 ## Current state
 

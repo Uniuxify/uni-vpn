@@ -1,5 +1,21 @@
 # Test evidence and release gates
 
+## Windows v1 release review
+
+Development preview source revision `50cd5637259078a9dfe46106103896e7fe12ea0e` built locally as Windows x64 Release. The ZIP passed the archive checksum and all 19 manifest entries. The extracted executable matched the built runner. Starting it as a standard user from an empty working directory on Windows build 26200 created a 460 × 680 portrait window with a Flutter child view and closed with exit code 0. All 178 deterministic tests, three native CTest cases, and ten native Flutter smoke tests passed. The native Flutter run included both official dependency installs in temporary storage.
+
+The host had no selected physical IPv4 route or selected IPv6 route and already had a Winws process running. The release review did not start a second filter or system tunnel. Windows Sandbox was unavailable on this host.
+
+| Requirement | Evidence and remaining work |
+| --- | --- |
+| VLESS + REALITY and secure profiles | Private fixture passed subscription import, IPv4 HTTPS, UDP DNS, and UDP STUN through the local proxy. Native secure-storage tests use isolated keys. |
+| Windows capture, Connect, and cleanup | Earlier elevated development-machine runs passed mixed IPv4 routing, cancellation, disconnect restoration, and forced exit. The current portable ZIP has startup evidence. Its live system-tunnel run and physical-interface DNS audit remain open. |
+| Graph, selectors, and routing profiles | Native tests cover editing, reconnecting, reordering, enablement, deletion, and reload. Pinned Xray loopback tests cover the OR list, precedence, DNS categories, IPv6 selectors, TCP process names, and BitTorrent recognition. Process-name recognition in the game clients through TUN remains unverified. |
+| Zapret installation and traffic | Official installs and recovery have native test coverage. Earlier elevated tests passed scoped HTTPS with Zapret and VLESS and Direct controls. The new hostname exclusions still need packet-level verification. Discord voice and sustained YouTube playback through Zapret remain open. |
+| IPv6 transport | Xray selector tests pass. The IPv6 VLESS probes to ipify and a fixed Cloudflare address failed without TUN while IPv4 passed. The VPS-side cause and dual-stack egress remain open. |
+| Windows support and distribution | The portable ZIP is an unsigned preview. Clean-machine compatibility and minimum Windows version remain unverified. The repository has no configured remote or hosted CI result, and the source license is pending. |
+| Platform and rule-data boundaries | Editing works under a standard Windows token. Networking still requires an elevated application run. The separately privileged boundary and independent geodata rollback are open design work. |
+
 ## Deterministic checks
 
 The pinned Xray contract exercises the Standard BitTorrent path with synthetic TCP and uTP headers. It preserves the application's sniffing settings and the compiled BitTorrent rule, replacing only the capture inbounds with loopback listeners and setting Other to Block. Both valid headers reach their local targets. Headers with an altered leading byte receive no reply. Temporarily disabling sniffing caused both valid probes to receive no reply. The restored test passed without starting TUN or contacting any BitTorrent peer. [Pinned Xray sniffers](https://github.com/XTLS/Xray-core/blob/v26.10.31/app/dispatcher/sniffer.go)
