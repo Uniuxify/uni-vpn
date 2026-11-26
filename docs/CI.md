@@ -14,6 +14,8 @@ The Xray contract checks validate configuration/geodata and a local loopback HTT
 
 The Windows job runs the credential interruption check in two native runner processes under its own Windows account. It uses isolated secure-storage keys and confirms that a new process reads the prior committed state after the first process exits before pointer replacement.
 
+The final step verifies and launches the packaged Release executable from the archive. It measures portrait bounds and Flutter client coverage, then confirms a normal close. The check runs under the hosted account when CI is executed.
+
 The only external action is GitHub-maintained `actions/checkout` v4.2.2, pinned to its full commit SHA. Its purpose is source checkout; its MIT-licensed code runs in CI and is not distributed in the application. The workflow grants read-only repository access and disables persisted Git credentials. It does not publish, upload archives, sign binaries, or access repository secrets. Artifact publication can be added after the remaining release gates are resolved.
 
 The hosted job has not yet been executed: this local repository has no configured Git remote. Local test and build results do not prove that the hosted image supplies all required C++/ATL components. Record and resolve its first actual run before requiring this check for merges. SDK byte-for-byte reproducibility and hosted image immutability are not guaranteed by this workflow.

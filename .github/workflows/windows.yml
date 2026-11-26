@@ -74,8 +74,8 @@ jobs:
       - name: Package development preview
         run: ./scripts/package-windows.ps1
 
-      - name: Verify the packaged Windows archive
+      - name: Verify and start the packaged Windows archive
         run: |
           $archives = @(Get-ChildItem -LiteralPath artifacts -Filter '*.zip' -File)
           if ($archives.Count -ne 1) { throw 'Expected one Windows development archive.' }
-          ./scripts/verify-windows-package.ps1 -ArchivePath $archives[0].FullName
+          ./scripts/test-windows-portable-startup.ps1 -ArchivePath $archives[0].FullName

@@ -4,6 +4,14 @@ Status: Manual release gate. Run on Windows with a working VLESS + REALITY subsc
 
 ## Start the portable release
 
+On a machine with the Windows runtime installed, the repeatable startup check verifies a trusted locally built ZIP, extracts it, and launches the exact EXE from an empty working directory. It checks the hidden native portrait window, its monitor work area, the Flutter child size, and a normal close. Run it with Uni VPN closed:
+
+```powershell
+powershell -NoProfile -File scripts/test-windows-portable-startup.ps1 -ArchivePath 'C:\path\to\uni-vpn-client-0.1.0+1-windows-x64-dev.zip'
+```
+
+The script does not click through screens or connect a tunnel. Use the following manual checks for visible navigation and clean-machine compatibility.
+
 Verify the ZIP and manifest using the [portable preview instructions](PORTABLE_WINDOWS.md). Extract the archive on a test machine with no previous Uni VPN installation. Record the Windows edition and build, display scaling, and whether the Visual C++ runtime had to be installed. Launch the extracted executable as a standard user and check that it opens the portrait Home window, switches to Routing and Settings, and closes normally. Record whether the Settings dependency installs and system tunnel checks below were exercised from the packaged application or from the development test runner.
 
 On a short display at 150% scaling, verify that the entire window opens above the taskbar and the navigation is reachable. On a two-monitor setup with different scales, move the window between monitors. Confirm it remains within the destination monitor's work area and can still resize vertically.

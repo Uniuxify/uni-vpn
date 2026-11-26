@@ -1,0 +1,146 @@
+param(
+    [Parameter(Mandatory)]
+    [string]$ArchivePath
+)
+
+$ErrorActionPreference = 'Stop'
+$archive = Get-Item -LiteralPath $ArchivePath
+& (Join-Path $PSScriptRoot 'verify-windows-package.ps1') -ArchivePath $archive.FullName
+if (Get-Process -Name uni_vpn_client -ErrorAction SilentlyContinue) {
+    throw 'Close the existing Uni VPN window before testing the portable build.'
+}
+
+if (-not ('UniVpnPortableStartup' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class UniVpnPortableStartup {
+    private const uint ChildWindow = 5;
+    private const uint NearestMonitor = 2;
+    private delegate bool WindowVisitor(IntPtr window, IntPtr context);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect {
+        public int Left, Top, Right, Bottom;
+        public int Width { get { return Right - Left; } }
+        public int Height { get { return Bottom - Top; } }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo {
+        public int Size;
+        public Rect Bounds, Work;
+        public uint Flags;
+    }
+
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowVisitor visit, IntPtr context);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, StringBuilder name, int length);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Rect bounds);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr window, out Rect bounds);
+    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr awareness);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
+
+    public static IntPtr FindRunnerWindow(uint pid) {
+        var result = IntPtr.Zero;
+        EnumWindows(delegate(IntPtr window, IntPtr context) {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner != pid) return true;
+            var name = new StringBuilder(128);
+            GetClassName(window, name, name.Capacity);
+            if (name.ToString() != "FLUTTER_RUNNER_WIN32_WINDOW") return true;
+            result = window;
+            return false;
+        }, IntPtr.Zero);
+        return result;
+    }
+
+    public static bool HasFlutterChild(IntPtr window) {
+        return GetWindow(window, ChildWindow) != IntPtr.Zero;
+    }
+
+    public static string Inspect(IntPtr window) {
+        var previous = SetThreadDpiAwarenessContext(new IntPtr(-4)); // Per-monitor v2.
+        if (previous == IntPtr.Zero) throw new InvalidOperationException("Could not enter the per-monitor DPI context.");
+        try {
+            uint dpi = GetDpiForWindow(window);
+            Rect frame, content, child;
+            var monitor = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            if (dpi == 0 || !GetWindowRect(window, out frame) ||
+                !GetClientRect(window, out content) || !GetClientRect(GetWindow(window, ChildWindow), out child) ||
+                !GetMonitorInfo(MonitorFromWindow(window, NearestMonitor), ref monitor)) {
+                throw new InvalidOperationException("Could not read the native window dimensions.");
+            }
+            if (frame.Width >= frame.Height || frame.Width * 96L > 500L * dpi) {
+                throw new InvalidOperationException("The portable window did not open at portrait dimensions.");
+            }
+            var work = monitor.Work;
+            if (frame.Left < work.Left || frame.Right > work.Right ||
+                frame.Top < work.Top || frame.Bottom > work.Bottom) {
+                throw new InvalidOperationException("The portable window exceeded the monitor work area.");
+            }
+            if (content.Width <= 0 || content.Height <= 0 ||
+                content.Width != child.Width || content.Height != child.Height) {
+                throw new InvalidOperationException("The Flutter child did not fill the window client area.");
+            }
+            return String.Format("DPI {0}, window {1}x{2}, client {3}x{4}, work area {5}x{6}",
+                dpi, frame.Width, frame.Height, content.Width, content.Height, work.Width, work.Height);
+        } finally {
+            SetThreadDpiAwarenessContext(previous);
+        }
+    }
+
+    public static bool Close(IntPtr window) {
+        return PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE.
+    }
+}
+'@
+}
+
+$repository = Split-Path $PSScriptRoot -Parent
+$results = (New-Item -ItemType Directory -Force -Path (Join-Path $repository 'test-results')).FullName
+$work = (New-Item -ItemType Directory -Path (Join-Path $results ('portable-startup-' + [guid]::NewGuid().ToString('N')))).FullName
+$process = $null
+try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($archive.FullName, $work)
+    $workingDirectory = (New-Item -ItemType Directory -Path (Join-Path $work 'empty-working-directory')).FullName
+    $executable = Join-Path $work ($archive.BaseName + '/uni_vpn_client.exe')
+    $process = Start-Process -FilePath $executable -WorkingDirectory $workingDirectory -WindowStyle Hidden -PassThru
+    $window = [IntPtr]::Zero
+    $deadline = [DateTime]::UtcNow.AddSeconds(20)
+    while (-not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {
+        $window = [UniVpnPortableStartup]::FindRunnerWindow([uint32]$process.Id)
+        if ($window -ne [IntPtr]::Zero -and [UniVpnPortableStartup]::HasFlutterChild($window)) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if ($process.HasExited -or $window -eq [IntPtr]::Zero -or -not [UniVpnPortableStartup]::HasFlutterChild($window)) {
+        throw 'The extracted executable did not create its Flutter window.'
+    }
+    $observed = [UniVpnPortableStartup]::Inspect($window)
+    if (-not [UniVpnPortableStartup]::Close($window) -or -not $process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
+        throw 'The extracted executable did not close normally.'
+    }
+    Write-Output "Portable Windows build $([Environment]::OSVersion.Version.Build): $observed. Exit code 0."
+} finally {
+    if ($null -ne $process) {
+        if (-not $process.HasExited) {
+            Stop-Process -InputObject $process -Force
+            $process.WaitForExit(5000) | Out-Null
+        }
+        $process.Dispose()
+    }
+    $resolved = (Resolve-Path -LiteralPath $work).Path
+    if ((Split-Path -Parent $resolved) -eq $results) {
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    }
+}
