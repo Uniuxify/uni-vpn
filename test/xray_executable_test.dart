@@ -31,6 +31,15 @@ void main() {
   );
 
   test(
+    'Corrupt verification metadata is treated as an incomplete install',
+    () async {
+      final marker = File('${release.path}/.verified-release');
+      await marker.writeAsBytes([0xff, 0xd8]);
+      await expectLater(resolve(), missing);
+    },
+  );
+
+  test(
     'Xray discovery ignores a runtime tree in the working directory',
     () async {
       final unrelated = await Directory(

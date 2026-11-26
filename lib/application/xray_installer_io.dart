@@ -30,9 +30,15 @@ class WindowsXrayInstaller implements XrayInstaller {
     final marker = File(
       '${version.path}${Platform.pathSeparator}.verified-release',
     );
-    if (!await marker.exists() ||
-        (await marker.readAsString()).trim() !=
-            '$xrayVersion $xrayArchiveSha256') {
+    final String markerText;
+    try {
+      markerText = await marker.readAsString();
+    } on FileSystemException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+    if (markerText.trim() != '$xrayVersion $xrayArchiveSha256') {
       return null;
     }
     for (final name in ['xray.exe', 'wintun.dll', 'geoip.dat', 'geosite.dat']) {

@@ -8,7 +8,7 @@ Verify the ZIP and manifest using the [portable preview instructions](PORTABLE_W
 
 ## Install Xray from Settings
 
-The opt-in native smoke uses a temporary support directory and downloads the pinned official Xray archive from GitHub. It exercises the Settings button, validates the installed state and verification marker, and runs the installed binary with `version`. It does not require administrator rights, a subscription, or a TUN connection.
+The opt-in native smoke starts with an incomplete installation in a temporary support directory and downloads the pinned official Xray archive from GitHub. It exercises the Settings button, validates the installed state and verification marker, checks that the incomplete directory was preserved, and runs the installed binary with `version`. It does not require administrator rights, a subscription, or a TUN connection.
 
 ```powershell
 $env:UNI_VPN_LIVE_XRAY_INSTALL_TEST = '1'

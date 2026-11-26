@@ -14,6 +14,8 @@ If exit cannot be confirmed, retain the process for the next retry and report in
 
 Expose process start and application-support directory boundaries for deterministic adapter contracts. Production defaults still use Dart process APIs and the normal Windows application-support directory. Raw process output and launch exceptions do not enter UI errors. Nonzero exit codes remain failures handled by the existing adapters.
 
+The Xray installer verifies the pinned hash and required files in an isolated sibling staging directory before moving an incomplete installation to a uniquely named `.incomplete` sibling. It publishes the verified version with an atomic directory rename that cannot merge into an existing directory. If publication fails and the version path is still free, it restores the incomplete directory. A later retry can proceed if interruption left a staging directory or backup.
+
 ## Evidence and limits
 
 Eight tests cover both bundled-script adapter contracts, overlap, retained-process retry, output errors, launch-error sanitization, both output pipes, and real process termination with an unrelated control process. The real timeout fixture confirms startup before applying its deadline and must not reach its delayed file write. Mutation evidence is recorded in `docs/TESTING.md`.

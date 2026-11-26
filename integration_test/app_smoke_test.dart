@@ -237,6 +237,10 @@ void main() {
         xrayInstaller: installer,
       );
       try {
+        final release = await Directory('${support.path}/xray/$xrayVersion')
+            .create(recursive: true);
+        await File('${release.path}/xray.exe')
+            .writeAsString('incomplete install');
         await controller.initialize();
         await tester.pumpWidget(UniVpnApp(controller: controller));
         await tester.tap(
@@ -290,7 +294,6 @@ void main() {
         );
         expect(install, findsNothing);
 
-        final release = Directory('${support.path}/xray/$xrayVersion');
         final marker = File('${release.path}/.verified-release');
         expect(
           (await marker.readAsString()).trim(),
@@ -301,6 +304,14 @@ void main() {
         ]);
         expect(report.exitCode, 0);
         expect(report.stdout, startsWith('Xray ${xrayVersion.substring(1)} '));
+        final backup = await release.parent
+            .list()
+            .where((entry) => entry.path.endsWith('.incomplete'))
+            .single;
+        expect(
+          await File('${backup.path}/xray.exe').readAsString(),
+          'incomplete install',
+        );
         expect(
           await File('${support.path}/install-xray.ps1').exists(),
           isFalse,
