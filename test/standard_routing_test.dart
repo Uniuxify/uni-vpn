@@ -38,18 +38,16 @@ void main() {
             }.contains(entry.key),
           );
           final values = entry.value as List<String>;
-          return '${entry.key}:${values.first}=${rule['outboundTag']}';
+          return '${entry.key}:${values.join(',')}=${rule['outboundTag']}';
         }),
         [
           'protocol:bittorrent=direct',
-          'domain:domain:youtube.com=direct',
-          'domain:domain:discord.com=direct',
+          'domain:domain:youtube.com,domain:youtu.be,domain:youtube-nocookie.com,domain:googlevideo.com,domain:ytimg.com=direct',
+          'domain:domain:discord.com,domain:discord.gg,domain:discord.media,domain:discordapp.com,domain:discordapp.net,domain:discordcdn.com=direct',
           'domain:geosite:category-ads-all=block',
-          'domain:geosite:twitch=direct',
-          'domain:geosite:deepseek=direct',
+          'domain:geosite:twitch,geosite:deepseek=direct',
           'ip:91.149.221.214=direct',
-          'process:Battle.net.exe=direct',
-          'process:Hearthstone.exe=direct',
+          'process:Battle.net.exe,Hearthstone.exe=direct',
           'ip:geoip:private=direct',
           'domain:geosite:private=direct',
           'domain:geosite:category-ru=direct',

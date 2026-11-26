@@ -2,7 +2,7 @@ import 'policy.dart';
 import 'profile.dart';
 import 'service_groups.dart';
 
-Map<String, Object?> _fieldForCondition(Condition condition) =>
+Map<String, List<String>> _fieldForCondition(Condition condition) =>
     switch (condition.kind) {
       ConditionKind.domain => {
         'domain': ['full:${condition.value.toLowerCase()}'],
@@ -97,18 +97,22 @@ Map<String, Object?> compileXrayConfig(
     ..sort((a, b) => a.priority.compareTo(b.priority));
   for (final path in orderedPaths) {
     final analysis = analyzePath(path);
-    final criteria = <String, Object?>{};
+    final criteria = <String, Set<String>>{};
     for (final condition in analysis.selector.conditions) {
-      criteria.addAll(_fieldForCondition(condition));
+      final field = _fieldForCondition(condition).entries.single;
+      criteria.putIfAbsent(field.key, () => <String>{}).addAll(field.value);
     }
-    rules.add({
-      'type': 'field',
-      ...criteria,
-      'outboundTag': analysis.exit.exit == ExitKind.vless
-          ? 'vless:${analysis.exit.profileId}'
-          : analysis.exit.exit!.name,
-      'ruleTag': path.id,
-    });
+    // Xray combines fields with AND and values within a field with OR.
+    for (final field in criteria.entries) {
+      rules.add({
+        'type': 'field',
+        field.key: field.value.toList(),
+        'outboundTag': analysis.exit.exit == ExitKind.vless
+            ? 'vless:${analysis.exit.profileId}'
+            : analysis.exit.exit!.name,
+        'ruleTag': 'route:${rules.length}:${path.id}',
+      });
+    }
   }
   final defaultTag = policy.defaultExit == ExitKind.vless
       ? 'vless:${policy.defaultProfileId}'

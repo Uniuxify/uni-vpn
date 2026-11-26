@@ -113,6 +113,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Standard'), findsOneWidget);
+      expect(find.textContaining('v2rayN DNS-only'), findsNothing);
       await tester.tap(find.byTooltip('Expand graph'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Fit graph'));

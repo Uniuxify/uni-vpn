@@ -173,7 +173,7 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
       final selector = analysis.selector;
       add(
         selector.id,
-        '${path.enabled ? '' : 'Disabled: '}${path.name}\n${selector.conditions.map((c) => c.kind == ConditionKind.serviceGroup ? 'service:${serviceGroupById(c.value)?.name ?? c.value}' : '${c.kind.name}:${c.value}').join(' AND ')}',
+        '${path.enabled ? '' : 'Disabled: '}${path.name}\n${selector.conditions.map((c) => c.kind == ConditionKind.serviceGroup ? 'service:${serviceGroupById(c.value)?.name ?? c.value}' : '${c.kind.name}:${c.value}').join(' OR ')}',
         Offset(230, 30 + i * 150),
         path,
       );

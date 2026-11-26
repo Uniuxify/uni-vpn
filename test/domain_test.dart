@@ -30,7 +30,7 @@ void main() {
     expect(() => build(userId: 'invalid'), throwsFormatException);
   });
 
-  test('service groups compile as bounded OR domains and preserve IP AND', () {
+  test('service groups and IP ranges compile as alternative rules', () {
     final path = createPath(
       name: 'YouTube on one network',
       conditions: const [
@@ -57,7 +57,9 @@ void main() {
       'domain:googlevideo.com',
       'domain:ytimg.com',
     ]);
-    expect(rules.first['ip'], ['192.0.2.0/24']);
+    expect(rules.first.containsKey('ip'), isFalse);
+    expect(rules[1]['ip'], ['192.0.2.0/24']);
+    expect(rules[1].containsKey('domain'), isFalse);
     expect(rules.first['outboundTag'], 'direct');
     expect(
       () => validatePolicy(
@@ -199,7 +201,7 @@ void main() {
     expect(() => analyzePath(invalid), throwsFormatException);
   });
 
-  test('Xray rules preserve priority and domain plus IP AND matching', () {
+  test('Xray keeps all alternatives ahead of the next path', () {
     final profile = VlessProfile(
       id: 'p1',
       name: 'Home',
@@ -217,6 +219,7 @@ void main() {
       name: 'RU',
       conditions: [
         const Condition(ConditionKind.geosite, 'category-ru'),
+        const Condition(ConditionKind.geosite, 'deepseek'),
         const Condition(ConditionKind.geoip, 'ru'),
       ],
       exit: ExitKind.direct,
@@ -234,11 +237,15 @@ void main() {
     ]);
     final routing = config['routing'] as Map<String, Object?>;
     final rules = routing['rules'] as List<Map<String, Object?>>;
-    expect(rules[0]['ruleTag'], chat.id);
+    expect(rules[0]['ruleTag'], 'route:0:${chat.id}');
     expect(rules[0]['outboundTag'], 'vless:p1');
-    expect(rules[1]['domain'], ['geosite:category-ru']);
-    expect(rules[1]['ip'], ['geoip:ru']);
+    expect(rules[1]['domain'], ['geosite:category-ru', 'geosite:deepseek']);
+    expect(rules[1].containsKey('ip'), isFalse);
+    expect(rules[2]['ip'], ['geoip:ru']);
     expect(rules[2]['outboundTag'], 'direct');
+    expect(rules[1]['ruleTag'], 'route:1:${ru.id}');
+    expect(rules[2]['ruleTag'], 'route:2:${ru.id}');
+    expect(rules[3]['ruleTag'], 'default');
   });
 
   test('Windows TUN routes IPv4 and IPv6 and blocks DNS leaks', () {

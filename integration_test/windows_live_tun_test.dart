@@ -769,7 +769,7 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(find.text('Add path'));
             await tester.pumpAndSettle();
-            const blockName = 'HTTPS domain and IPv4 block';
+            const blockName = 'HTTPS domain or IPv4 block';
             await tester.enterText(
               find.widgetWithText(TextField, 'Path name'),
               blockName,
@@ -809,7 +809,7 @@ void main() {
               [_blockedHost, blockedAddress.address],
             );
             expect(path.exit.exit, ExitKind.block);
-            debugPrint('Graph domain and IPv4 block saved.');
+            debugPrint('Graph domain or IPv4 block saved.');
             await tester.tap(
               find.descendant(
                 of: find.byType(NavigationBar),

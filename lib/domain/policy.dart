@@ -13,14 +13,7 @@ enum ConditionKind {
   geoip,
   serviceGroup,
   protocol,
-  process;
-
-  String get dimension => switch (this) {
-    domain || domainSuffix || geosite || serviceGroup => 'domain',
-    ip || cidr || geoip => 'ip',
-    protocol => 'protocol',
-    process => 'process',
-  };
+  process,
 }
 
 enum ExitKind { direct, block, vless }
@@ -479,7 +472,7 @@ bool isValidCondition(Condition condition) {
 
 RouteAnalysis analyzePath(RoutePath path) {
   if (path.id.isEmpty || path.name.trim().isEmpty || path.priority < 0) {
-    throw FormatException('Path needs an ID, name, and non-negative priority.');
+    throw FormatException('Path needs a valid ID, name, and list position.');
   }
   final ids = path.nodes.map((node) => node.id).toSet();
   if (ids.length != path.nodes.length || ids.contains('')) {
@@ -509,14 +502,6 @@ RouteAnalysis analyzePath(RoutePath path) {
   if (selector.conditions.isEmpty ||
       selector.conditions.any((condition) => !isValidCondition(condition))) {
     throw FormatException('Path ${path.name} has an invalid selector.');
-  }
-  final dimensions = selector.conditions
-      .map((condition) => condition.kind.dimension)
-      .toSet();
-  if (dimensions.length != selector.conditions.length) {
-    throw FormatException(
-      'Path ${path.name} has an AND list Xray cannot express faithfully.',
-    );
   }
   if (processor != null &&
       (processor.processor != 'zapret' ||
@@ -605,7 +590,9 @@ void validatePolicy(RoutingPolicy policy) {
   }
   for (final path in policy.paths) {
     if (!ids.add(path.id) || !priorities.add(path.priority)) {
-      throw const FormatException('Path IDs and priorities must be unique.');
+      throw const FormatException(
+        'Paths must have unique IDs and list positions.',
+      );
     }
     final analysis = analyzePath(path);
     final node = nodes[analysis.processor?.id];

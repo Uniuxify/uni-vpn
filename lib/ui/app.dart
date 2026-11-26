@@ -11,7 +11,6 @@ import '../domain/policy.dart';
 import '../domain/profile.dart';
 import '../domain/route_inspector.dart';
 import '../domain/service_groups.dart';
-import '../domain/standard_routing.dart';
 
 const _background = Color(0xFF080807);
 const _surface = Color(0xFF1C1812);
@@ -658,7 +657,7 @@ class _GraphScreen extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         const Text(
-          'First matching path wins. All conditions in a list must match.',
+          'The first path with any matching condition wins.',
           style: TextStyle(color: _muted, fontSize: 13),
         ),
         const SizedBox(height: 18),
@@ -698,11 +697,6 @@ class _GraphScreen extends StatelessWidget {
               ),
           ],
         ),
-        if (controller.activeRoutingProfileId == standardRoutingId)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text(standardRoutingNotes, style: TextStyle(color: _muted)),
-          ),
         if (controller.zapretInstalled == null &&
             paths.any(
               (path) => path.enabled && analyzePath(path).processor != null,
@@ -734,7 +728,7 @@ class _GraphScreen extends StatelessWidget {
             child: ListTile(
               title: Text(path.name),
               subtitle: Text(
-                '${analyzePath(path).processor == null ? '' : 'Zapret → '}${analyzePath(path).exit.exit!.name} · priority ${path.priority}${shadowed.containsKey(path.id) ? '\nShadowed by ${shadowed[path.id]!.name}: this path cannot win.' : ''}',
+                '${analyzePath(path).processor == null ? '' : 'Zapret → '}${analyzePath(path).exit.exit!.name}${shadowed.containsKey(path.id) ? '\nShadowed by ${shadowed[path.id]!.name}: this path cannot win.' : ''}',
               ),
               onTap: () => _edit(context, path),
               trailing: Row(
@@ -1013,14 +1007,7 @@ class _PathEditorState extends State<_PathEditor> {
     if (!isValidCondition(Condition(kinds[index], value))) {
       return 'Enter a valid ${_conditionLabel(kinds[index]).toLowerCase()}.';
     }
-    return _dimensionError(index);
-  }
-
-  String? _dimensionError(int index) {
-    final dimension = kinds[index].dimension;
-    return kinds.take(index).any((kind) => kind.dimension == dimension)
-        ? 'Only one $dimension condition can be required.'
-        : null;
+    return null;
   }
 
   bool get canSave =>
@@ -1155,7 +1142,7 @@ class _PathEditorState extends State<_PathEditor> {
           ),
           const SizedBox(height: 15),
           const Text(
-            'Conditions · all required',
+            'Conditions · any can match',
             style: TextStyle(color: _muted),
           ),
           for (var i = 0; i < values.length; i++)
@@ -1199,10 +1186,8 @@ class _PathEditorState extends State<_PathEditor> {
                             key: ValueKey('service-group-$i'),
                             initialValue: values[i].text,
                             isExpanded: true,
-                            decoration: InputDecoration(
+                            decoration: const InputDecoration(
                               labelText: 'Service',
-                              errorText: _dimensionError(i),
-                              errorMaxLines: 3,
                             ),
                             items: [
                               for (final group in serviceGroups)
@@ -1240,15 +1225,14 @@ class _PathEditorState extends State<_PathEditor> {
                 ],
               ),
             ),
-          if (values.length < 4)
-            TextButton.icon(
-              onPressed: () => setState(() {
-                values.add(TextEditingController());
-                kinds.add(ConditionKind.ip);
-              }),
-              icon: const Icon(Icons.add),
-              label: const Text('Add condition'),
-            ),
+          TextButton.icon(
+            onPressed: () => setState(() {
+              values.add(TextEditingController());
+              kinds.add(ConditionKind.ip);
+            }),
+            icon: const Icon(Icons.add),
+            label: const Text('Add condition'),
+          ),
           const SizedBox(height: 8),
           if (widget.controller.zapretInstalled != null &&
               widget.controller.policy.availableZapretNodes.isNotEmpty) ...[
@@ -1546,7 +1530,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
     );
     final candidate = winner == null
         ? 'Other → ${inspection.defaultExit.name}'
-        : '${winner.name} → ${analyzePath(winner).processor == null ? '' : 'Zapret → '}${analyzePath(winner).exit.exit!.name} · priority ${winner.priority}';
+        : '${winner.name} → ${analyzePath(winner).processor == null ? '' : 'Zapret → '}${analyzePath(winner).exit.exit!.name}';
     final warning = inspection.uncertain.isEmpty
         ? ''
         : 'Earlier rules need geodata or a resolved IP: ${inspection.uncertain.map((path) => path.name).join(', ')}. This candidate is not confirmed.';
@@ -1563,7 +1547,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
             ),
           if (analysis != null)
             Text(
-              'Conditions (AND): ${analysis.selector.conditions.map((condition) => '${_conditionLabel(condition.kind)}: ${condition.value}').join(' AND ')}',
+              'Conditions (OR): ${analysis.selector.conditions.map((condition) => '${_conditionLabel(condition.kind)}: ${condition.value}').join(' OR ')}',
             ),
           Text(
             'Processing: PC → ${analysis?.processor == null ? '' : 'Zapret → '}${exit.name}',

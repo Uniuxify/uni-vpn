@@ -14,17 +14,17 @@ class ZapretPlan {
     validatePolicy(policy);
     final ordered = policy.paths.where((path) => path.enabled).toList()
       ..sort((a, b) => a.priority.compareTo(b.priority));
-    final earlier = <List<Condition>>[];
+    final earlier = <Condition>[];
     final domains = <String>{};
     for (final path in ordered) {
       final analysis = analyzePath(path);
       final conditions = analysis.selector.conditions;
       if (analysis.processor == null) {
-        earlier.add(conditions);
+        earlier.addAll(conditions);
         continue;
       }
       if (analysis.exit.exit == ExitKind.vless) {
-        if (!earlier.any((selector) => selectorCovers(selector, conditions))) {
+        if (!selectorCovers(earlier, conditions)) {
           final profile = profiles
               .where((item) => item.id == analysis.exit.profileId)
               .firstOrNull;
@@ -38,27 +38,30 @@ class ZapretPlan {
           }
           domains.add('^$host');
         }
-        earlier.add(conditions);
+        earlier.addAll(conditions);
         continue;
       }
-      if (conditions.length != 1 ||
-          (conditions.single.kind != ConditionKind.domainSuffix &&
-              conditions.single.kind != ConditionKind.serviceGroup)) {
+      if (conditions.any(
+        (condition) =>
+            condition.kind != ConditionKind.domainSuffix &&
+            condition.kind != ConditionKind.serviceGroup,
+      )) {
         throw FormatException(
-          'Zapret path ${path.name} needs one domain suffix or service group selector. Other selectors cannot be isolated by this WinDivert strategy.',
+          'Zapret path ${path.name} needs domain suffix or service group alternatives. Other selectors cannot be isolated by this WinDivert strategy.',
         );
       }
-      final selector = conditions.single;
-      final suffixes = selector.kind == ConditionKind.serviceGroup
-          ? serviceGroupById(selector.value)!.domainSuffixes
-          : [selector.value.toLowerCase()];
+      final suffixes = conditions.expand(
+        (selector) => selector.kind == ConditionKind.serviceGroup
+            ? serviceGroupById(selector.value)!.domainSuffixes
+            : [selector.value.toLowerCase()],
+      );
       for (final suffix in suffixes) {
         final member = [Condition(ConditionKind.domainSuffix, suffix)];
-        if (!earlier.any((conditions) => selectorCovers(conditions, member))) {
+        if (!selectorCovers(earlier, member)) {
           domains.add(suffix);
         }
       }
-      earlier.add(conditions);
+      earlier.addAll(conditions);
     }
     if (domains.isEmpty) return null;
     return ZapretPlan(domains.toList()..sort());

@@ -3,9 +3,6 @@ import 'routing_profiles.dart';
 
 const standardRoutingId = 'builtin-standard';
 
-const standardRoutingNotes =
-    'The v2rayN DNS-only rules use its own DNS inbounds. Uni VPN uses its Windows TUN DNS settings for this profile.';
-
 RoutingProfiles withStandardRouting({
   RoutingProfiles? existing,
   RoutingPolicy? legacy,
@@ -53,6 +50,7 @@ RoutingPolicy standardRoutingPolicy({String? proxyId}) {
     String name,
     ConditionKind kind,
     String value, {
+    List<Condition> alternatives = const [],
     ExitKind exit = ExitKind.direct,
     bool zapret = false,
   }) {
@@ -60,7 +58,7 @@ RoutingPolicy standardRoutingPolicy({String? proxyId}) {
       createPath(
         existingId: 'standard-$id',
         name: name,
-        conditions: [Condition(kind, value)],
+        conditions: [Condition(kind, value), ...alternatives],
         exit: exit,
         priority: (paths.length + 1) * 10,
         zapretNode: zapret ? processor : null,
@@ -90,11 +88,21 @@ RoutingPolicy standardRoutingPolicy({String? proxyId}) {
     'category-ads-all',
     exit: ExitKind.block,
   );
-  add('twitch', 'Twitch', ConditionKind.geosite, 'twitch');
-  add('deepseek', 'DeepSeek', ConditionKind.geosite, 'deepseek');
+  add(
+    'twitch',
+    'Twitch and DeepSeek',
+    ConditionKind.geosite,
+    'twitch',
+    alternatives: const [Condition(ConditionKind.geosite, 'deepseek')],
+  );
   add('direct-ip', 'Direct IPv4 address', ConditionKind.ip, '91.149.221.214');
-  add('battle-net', 'Battle.net', ConditionKind.process, 'Battle.net.exe');
-  add('hearthstone', 'Hearthstone', ConditionKind.process, 'Hearthstone.exe');
+  add(
+    'battle-net',
+    'Battle.net and Hearthstone',
+    ConditionKind.process,
+    'Battle.net.exe',
+    alternatives: const [Condition(ConditionKind.process, 'Hearthstone.exe')],
+  );
   add('private-ip', 'Private addresses', ConditionKind.geoip, 'private');
   add('private-domain', 'Private domains', ConditionKind.geosite, 'private');
   add('ru-domain', 'Russian domains', ConditionKind.geosite, 'category-ru');

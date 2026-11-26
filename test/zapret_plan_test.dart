@@ -265,7 +265,7 @@ start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
       priority: 5,
     );
     final conditional = createPath(
-      name: 'Block Discord media on one subnet',
+      name: 'Block Discord media or subnet',
       conditions: const [
         Condition(ConditionKind.domainSuffix, 'discord.media'),
         Condition(ConditionKind.cidr, '192.0.2.0/24'),
@@ -275,7 +275,10 @@ start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
     );
     final zapret = createPath(
       name: 'Zapret for Discord group',
-      conditions: const [Condition(ConditionKind.serviceGroup, 'discord')],
+      conditions: const [
+        Condition(ConditionKind.serviceGroup, 'discord'),
+        Condition(ConditionKind.domainSuffix, 'extra.example'),
+      ],
       exit: ExitKind.direct,
       zapret: true,
       priority: 20,
@@ -285,10 +288,10 @@ start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
     );
     expect(plan!.domains, [
       'discord.gg',
-      'discord.media',
       'discordapp.com',
       'discordapp.net',
       'discordcdn.com',
+      'extra.example',
     ]);
   });
 

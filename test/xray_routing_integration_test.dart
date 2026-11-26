@@ -8,7 +8,7 @@ import 'package:uni_vpn_client/domain/xray_config.dart';
 void main() {
   final executable = File('runtime/xray/v26.10.31/xray.exe').absolute;
   test(
-    'Real Xray enforces Direct Block priority and domain-IP category AND',
+    'Real Xray enforces list order and independent domain and IP alternatives',
     () async {
       final target = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       var reached = 0;
@@ -43,15 +43,11 @@ void main() {
             path('Broad block', 10, [
               const Condition(ConditionKind.domainSuffix, 'example.test'),
             ], ExitKind.block),
-            path('AND allow', 20, [
-              const Condition(ConditionKind.domain, 'and.test'),
-              const Condition(ConditionKind.cidr, '127.0.0.0/8'),
+            path('Allow by domain or IP', 20, [
+              const Condition(ConditionKind.domain, 'either.test'),
+              const Condition(ConditionKind.cidr, '198.51.100.0/24'),
             ], ExitKind.direct),
-            path('AND reject', 30, [
-              const Condition(ConditionKind.domain, 'reject.test'),
-              const Condition(ConditionKind.cidr, '192.0.2.0/24'),
-            ], ExitKind.direct),
-            path('Category AND', 40, [
+            path('Either category', 40, [
               const Condition(ConditionKind.geosite, 'category-ru'),
               const Condition(ConditionKind.geoip, 'ru'),
             ], ExitKind.direct),
@@ -80,14 +76,14 @@ void main() {
           'hosts': {
             for (final name in [
               'allowed.example.test',
-              'blocked.example.test',
-              'and.test',
-              'reject.test',
               'default.test',
               'doubleclick.net',
               'ad.doubleclick.net',
             ])
               name: '127.0.0.1',
+            'blocked.example.test': '198.51.100.2',
+            'either.test': '192.0.2.1',
+            'address-only.test': '198.51.100.1',
             'yandex.ru': '5.255.255.70',
             'mail.ru': '192.0.2.1',
             'outside.test': '5.255.255.70',
@@ -148,29 +144,29 @@ void main() {
         );
         expect(await request('blocked.example.test'), isFalse);
         expect(
-          await request('and.test'),
+          await request('either.test'),
           isTrue,
-          reason: 'Domain destination must resolve before the IP AND rule.',
+          reason: 'A match on the domain is sufficient.',
         );
         expect(
-          await request('reject.test'),
-          isFalse,
-          reason: 'Matching domain alone must not satisfy AND.',
+          await request('address-only.test'),
+          isTrue,
+          reason: 'A match on the resolved IP is sufficient.',
         );
         expect(
           await request('yandex.ru'),
           isTrue,
-          reason: 'Both geosite and resolved geoip must match.',
+          reason: 'A destination matching both alternatives is accepted.',
         );
         expect(
           await request('mail.ru'),
-          isFalse,
-          reason: 'The RU domain needs a matching IP.',
+          isTrue,
+          reason: 'Geosite can match alone.',
         );
         expect(
           await request('outside.test'),
-          isFalse,
-          reason: 'The RU IP needs a matching domain.',
+          isTrue,
+          reason: 'GeoIP can match alone.',
         );
         expect(
           await request('doubleclick.net'),
@@ -183,7 +179,7 @@ void main() {
           reason: 'The earlier explicit exception must win over the advertising category.',
         );
         expect(await request('default.test'), isFalse);
-        expect(reached, 4);
+        expect(reached, 7);
       } finally {
         process?.kill();
         if (process != null) {

@@ -7,7 +7,7 @@ import 'package:uni_vpn_client/domain/route_inspector.dart';
 
 List<int> _field(int n, List<int> bytes) => [n * 8 + 2, bytes.length, ...bytes];
 void main() {
-  test('Installed file inspection resolves category AND and preserves missing data uncertainty', () async {
+  test('Installed data resolves either category and preserves uncertainty when neither is known to match', () async {
     final root = await Directory.systemTemp.createTemp('uni-vpn-geodata-load-');
     addTearDown(() => root.delete(recursive: true));
     final siteFile = File('${root.path}/geosite.dat');
@@ -29,7 +29,7 @@ void main() {
       ]),
     );
     final path = createPath(
-      name: 'Category AND',
+      name: 'Category alternatives',
       conditions: [
         const Condition(ConditionKind.geosite, 'test'),
         const Condition(ConditionKind.geoip, 'test'),
@@ -58,8 +58,8 @@ void main() {
         domain: 'www.example.com',
         ip: '198.51.100.1',
         categoryMatch: data.match,
-      ).winner,
-      isNull,
+      ).winner?.id,
+      path.id,
     );
     expect(
       inspectRoute(
@@ -67,7 +67,7 @@ void main() {
         domain: 'www.example.com',
         categoryMatch: data.match,
       ).conclusive,
-      isFalse,
+      isTrue,
     );
     await ipFile.delete();
     final partial = await loader.load(policy);
@@ -75,7 +75,7 @@ void main() {
     expect(
       inspectRoute(
         policy,
-        domain: 'www.example.com',
+        domain: 'other.test',
         ip: '192.0.2.1',
         categoryMatch: partial.match,
       ).conclusive,

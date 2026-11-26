@@ -13,7 +13,7 @@ Build an open-source Windows desktop client that makes traffic routing understan
 1. Import a VLESS + REALITY URI or enter the profile fields manually. Store sensitive fields securely. Connect and disconnect through Xray-core.
 2. Capture application traffic in a Windows system-wide mode and apply domain and IP routing rules. Provide clear status and failure recovery.
 3. Build and edit routing paths in a visual graph. Provide an accessible list/editor for the same paths and show the effective path for a selected destination.
-4. Support selectors for exact domains, domain suffixes, IPs, CIDRs, named service groups, `geosite` categories, `geoip` categories, sniffed protocols, and Windows process names. A selector contains a simple list of conditions joined by AND. An OR editor is outside Version 1.
+4. Support selectors for exact domains, domain suffixes, IPs, CIDRs, named service groups, `geosite` categories, `geoip` categories, sniffed protocols, and Windows process names. A selector matches any one of its conditions.
 5. Support `direct`, `block`, and `vless_proxy` exits and reusable Zapret processing nodes. Each Zapret node can lead to Direct or a named VLESS proxy. The UI distinguishes selectors, processors, and exits.
 6. Install, check for updates, update, start, stop, and test the Windows Zapret package from its official release source. Preserve user data and the last working version on update failure.
 7. Provide diagnostics and automated tests for the core journeys, including a release smoke test on Windows.
@@ -61,8 +61,8 @@ Build an open-source Windows desktop client that makes traffic routing understan
 
 - The graph is the primary editor for a versioned, application-owned policy. Its logical nodes and edges are persisted; screen coordinates are presentation metadata. The accessible list/editor must operate on the same policy. The policy remains independent of generated Xray JSON and can be migrated between schema versions.
 - Node types are **source** (the Windows PC in Version 1), **destination or selector** (a site, service, domain/IP predicate, or named rule set), **processor** (local Zapret in Version 1), and **exit** (`direct`, `block`, or a named VLESS proxy profile). A route connects the source, one selector expression, zero or more compatible processors, and exactly one exit. The UI may place a destination at the end (`PC -> proxy -> chatgpt.com`) or a rule-set selector before an exit (`PC -> geosite:category-ads-all -> block`). The compiler treats both as destination matching plus a processing/exit path; visual placement does not change packet processing order.
-- A selector supports exact domain, domain suffix, IP, CIDR, named service group, `geosite:<category>`, `geoip:<category>`, sniffed protocol, and Windows executable name. Multiple conditions in one selector form an AND list. For example, `geosite:category-ru AND geoip:ru` requires both a matching domain and a matching destination IP. Allow at most one condition for each of the backend's domain, IP, protocol, and process fields. Validate categories against the installed rule data. A destination-only inspection reports process and protocol matches as uncertain.
-- Every path has a stable identifier, enabled state, name, and explicit priority. The first matching enabled path wins. Show Other, overlaps, shadowed paths, and unavailable dependencies. The user must be able to reorder paths without rearranging graph coordinates.
+- Conditions in a selector are alternatives. A single Direct selector can match an exact domain, `geosite:deepseek`, or `geosite:twitch`. Group alternatives that use the same Xray field and compile different fields as consecutive rules for the same path. Validate categories against the installed rule data. A destination-only inspection treats process and protocol conditions as unknown unless another alternative proves a match.
+- Every path has a stable identifier, enabled state, and name. Evaluate enabled paths in list order and use the first path that matches. Show Other, overlaps, shadowed paths, and unavailable dependencies. List order communicates precedence without numeric priority labels. Reordering paths preserves graph coordinates.
 - Validate graph structure before applying it: no cycles, dangling edges, ambiguous forks, multiple exits on one path, incompatible node orders, unsupported processors, or missing proxy profiles. An unsupported chain must be rejected with a clear explanation; it must never be silently simplified.
 - In Version 1, a selector can lead to Direct, Block, a VLESS proxy, or a Zapret node with a compatible exit. Show the complete chain in the inspector. Verify Windows system capture and chosen Zapret strategies.
 - For a graph with enabled Zapret paths, select an active physical IPv4 interface before starting TUN and restrict WinDivert to that interface. If no physical route is available, show an actionable error before starting TUN. Reconnect after changing the uplink to bind Zapret to the new interface.
@@ -73,9 +73,9 @@ Build an open-source Windows desktop client that makes traffic routing understan
 
 ### Standard routing profile
 
-Base the initial profile on the supplied v2rayN routing example. Send YouTube and Discord through Zapret to Direct once Zapret is installed. Block the advertising geosite. Preserve the separate direct matches for Twitch, DeepSeek, the specified IPv4 address, private domains and addresses, and Russian domains and addresses. Split source OR alternatives into parallel routes when the editor's AND list cannot express them. Send Other through a proxy and require a profile selection when no proxy is available.
+Base the initial profile on the supplied v2rayN routing example. Send YouTube and Discord through Zapret to Direct once Zapret is installed. Block the advertising geosite. Keep Twitch and DeepSeek as alternatives on one Direct path. Preserve the supplied direct IP, private, and Russian routes. Send Other through a proxy and require a profile selection when no proxy is available.
 
-Retain the BitTorrent direct rule and the case-sensitive executable-name rules for Battle.net and Hearthstone. Xray must identify the protocol or local process for these rules to match. The source DNS rules target v2rayN-specific inbounds. Standard uses the application's Windows TUN DNS settings and explains the difference in Routing.
+Retain the BitTorrent direct rule and the case-sensitive executable-name alternatives for Battle.net and Hearthstone. Xray must identify the protocol or local process for these rules to match. Standard uses Uni VPN's Windows TUN DNS settings.
 
 ### Reference graph
 
@@ -86,7 +86,7 @@ The following is a target for expressiveness and a test fixture for graph semant
 | `PC -> Zapret -> Cloudflare WARP -> youtube` | Unsupported pending WARP integration and a chain proof of concept; do not claim Zapret modifies YouTube traffic inside WARP. |
 | `PC -> Zapret -> discord` | Supported as Zapret processing followed by an implied direct exit; test web access and voice/UDP separately. |
 | `PC -> geosite:category-ads-all -> block` | Supported, subject to installed category data. |
-| `PC -> [geosite:category-ru, geoip:ru] -> direct` | Supported when both listed conditions match the same connection; the UI must explain that every item in the list is required. |
+| `PC -> [geosite:category-ru, geoip:ru] -> direct` | Supported when either the domain category or the destination IP category matches. |
 | `PC -> VLESS proxy -> chatgpt.com` | Supported through the user's imported profile. |
 
 Selector and destination nodes may appear at different positions in the drawing, as shown above. The inspector must reveal the actual rule evaluation, processing order, and exit. A broad RU or advertising match must not override a higher-priority explicit site path unless the user intentionally orders it that way.
@@ -111,11 +111,11 @@ The preferred starting stack is Flutter for the UI and Xray-core for the VLESS +
 - The single Connect action activates all components required by the saved policy; Disconnect removes app-managed network changes and stops app-managed processes. Missing dependencies and partial startup or cleanup failures are visible and covered by integration and smoke tests.
 - A user can create, connect, reorder, edit, disable, and delete typed paths in either the graph or list. Both views remain consistent after restart. Invalid chains are rejected with actionable explanations.
 - A user can see Direct, Block, and proxy endpoints together, drag destination/processor nodes, edit them from the canvas, and reconnect a destination path to another compatible endpoint. Restart preserves node positions and routing choices. Tests verify that dragging preserves generated routing and that reconnecting changes the intended path only; invalid reconnections preserve the prior state.
-- Direct, block, and VPS paths produce the expected observed result for representative domains and IPs. The path inspector identifies the winning selector expression, priority, processors, exit, and default path.
-- The reference graph's Version 1 paths can coexist: advertising categories block, connections matching both the RU domain and RU IP conditions go direct, a specific site uses VLESS, and Discord uses local Zapret. Tests verify AND semantics and priority when categories overlap explicit destinations.
+- Direct, Block, and VPS paths produce the expected observed result for representative domains and IPs. The path inspector shows the winning selector, processors, and exit. It shows Other when no path matches.
+- The reference graph's Version 1 paths can coexist. Advertising categories block, connections matching either RU condition go direct, a specific site uses VLESS, and Discord uses local Zapret. Tests verify OR semantics and ordering when categories overlap explicit destinations.
 - A selected Zapret strategy can be installed or updated and tested from the UI. At least one representative site can be routed through local Zapret while a second site uses VLESS and a third goes direct on the same machine.
 - A bad profile, invalid rule, interrupted update, or failed backend start does not silently leave the system in an unintended routing state. The app reports the failure and restores or clearly identifies the prior state.
-- Automated unit and integration suites pass. A documented Windows end-to-end smoke run covers import, the main connection control and state transitions, connection, disconnection and cleanup, graph editing, AND selector lists, each Version 1 path shape, restart persistence, Zapret test execution, and recovery.
+- Automated unit and integration suites pass. A documented Windows end-to-end smoke run covers import, the main connection control and state transitions, connection, disconnection and cleanup, graph editing, OR selector lists, each Version 1 path shape, restart persistence, Zapret test execution, and recovery.
 - The release includes English documentation, third-party license notices, reproducible build instructions, and a clear statement of supported Windows versions and known limitations.
 
 ## 7. Open decisions and validation work
@@ -124,7 +124,7 @@ The preferred starting stack is Flutter for the UI and Xray-core for the VLESS +
 - Prototype Xray system-wide capture, DNS handling, IPv6, and coexistence with WinDivert before locking the architecture.
 - Define the exact trusted release source and integrity verification method for Zapret assets.
 - Version 1 initially uses the geodata bundled with pinned Xray v26.10.31 and validates referenced categories with that executable before saving a policy. Decide the later update cadence and rollback UX; category membership remains approximate and may change.
-- Prove the policy compiler preserves AND-list semantics, path priority, and the inspected effective path across Xray versions.
+- Prove the policy compiler preserves OR-list semantics, path order, and the inspected effective path across Xray versions.
 - Version 1 starts with bounded Discord and YouTube domain groups taken from the pinned Flowseal 1.10.4 host lists. Keep the expansion shared across the editor, compiler, inspector, and Zapret hostlist. Revisit list updates and endpoint coverage before release; service groups must not imply complete application coverage.
 - Establish measurable connectivity tests for Discord, YouTube, and a general HTTPS site without claiming that one successful HTTP request proves full service functionality.
 - Determine the Windows-to-Android LAN transport, authentication, discovery, and UDP support in a later phase.

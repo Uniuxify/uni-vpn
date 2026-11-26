@@ -291,7 +291,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Inspect route'));
       await tester.pumpAndSettle();
-      expect(find.text('Category route → direct · priority 0'), findsOneWidget);
+      expect(find.text('Category route → direct'), findsOneWidget);
       expect(find.text('Test dataset loaded.'), findsOneWidget);
       await controller.moveCanvasNode('pc', const NodePosition(1, 2));
       await tester.pumpAndSettle();
@@ -349,6 +349,17 @@ void main() {
       await tester.tap(name);
       await tester.pumpAndSettle();
       expect(find.text('Enter a valid exact domain.'), findsNothing);
+      expect(find.text('Conditions · any can match'), findsOneWidget);
+      await tester.tap(find.text('Add condition'));
+      await tester.pumpAndSettle();
+      final kind = find.byType(DropdownButtonFormField<ConditionKind>).last;
+      await tester.ensureVisible(kind);
+      await tester.tap(kind);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Exact domain').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(value.last, 'other.example');
+      await tester.pumpAndSettle();
       final exit = find.widgetWithText(
         DropdownButtonFormField<ExitKind>,
         'Exit',
@@ -372,6 +383,11 @@ void main() {
       expect(
         analyzePath(repository.policy.paths.single).exit.profileId,
         latest.id,
+      );
+      expect(
+        analyzePath(repository.policy.paths.single).selector.conditions
+            .map((item) => item.value),
+        ['example.com', 'other.example'],
       );
     },
   );
@@ -957,10 +973,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Inspect route'));
     await tester.pumpAndSettle();
-    expect(find.text('Example route → block · priority 10'), findsOneWidget);
+    expect(find.text('Example route → block'), findsOneWidget);
     expect(
       find.text(
-        'Conditions (AND): Exact domain: example.com AND CIDR range: 192.0.2.0/24',
+        'Conditions (OR): Exact domain: example.com OR CIDR range: 192.0.2.0/24',
       ),
       findsOneWidget,
     );
@@ -972,6 +988,10 @@ void main() {
     await tester.enterText(
       find.widgetWithText(TextField, 'Domain'),
       'other.example.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Resolved IP (optional)'),
+      '198.51.100.1',
     );
     await tester.tap(find.text('Inspect route'));
     await tester.pumpAndSettle();

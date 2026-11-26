@@ -49,7 +49,7 @@ void main() {
     expect(inspectRoute(policy, domain: 'fakeexample.com').winner, isNull);
   });
 
-  test('route inspector requires both domain and IP conditions', () {
+  test('route inspector accepts a matching domain or IP independently', () {
     final path = createPath(
       name: 'RU',
       conditions: [
@@ -73,10 +73,22 @@ void main() {
         policy,
         domain: 'www.example.ru',
         ip: '198.51.100.12',
-      ).winner,
+      ).winner?.id,
+      path.id,
+    );
+    expect(
+      inspectRoute(policy, domain: 'other.test', ip: '192.0.2.12').winner?.id,
+      path.id,
+    );
+    expect(
+      inspectRoute(policy, domain: 'other.test', ip: '198.51.100.12').winner,
       isNull,
     );
-    expect(inspectRoute(policy, domain: 'www.example.ru').conclusive, isFalse);
+    expect(inspectRoute(policy, domain: 'www.example.ru').conclusive, isTrue);
+    expect(
+      inspectRoute(policy, domain: 'other.test').uncertain.single.id,
+      path.id,
+    );
   });
 
   test('route inspector marks earlier geosite rules as uncertain', () {

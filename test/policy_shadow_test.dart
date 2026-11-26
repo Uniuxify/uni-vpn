@@ -17,7 +17,6 @@ void main() {
     ]);
     final narrow = rule('Narrow', 1, [
       const Condition(ConditionKind.domain, 'www.example.com'),
-      const Condition(ConditionKind.cidr, '192.0.2.0/24'),
     ]);
     final other = rule('Boundary', 2, [
       const Condition(ConditionKind.domain, 'notexample.com'),
@@ -51,32 +50,41 @@ void main() {
     });
   });
 
-  test('AND requirements and unknown category membership cannot imply full coverage', () {
-    final and = rule('AND', 0, [
-      const Condition(ConditionKind.domainSuffix, 'example.com'),
-      const Condition(ConditionKind.cidr, '192.0.2.0/24'),
-    ]);
-    final domain = rule('Domain only', 1, [
-      const Condition(ConditionKind.domain, 'www.example.com'),
-    ]);
-    final geo = rule('Category', 2, [
-      const Condition(ConditionKind.geosite, 'category-ru'),
-    ]);
-    final site = rule('Site', 3, [
-      const Condition(ConditionKind.domain, 'example.ru'),
-    ]);
-    expect(
-      shadowedPaths(RoutingPolicy(paths: [and, domain, geo, site])),
-      isEmpty,
-    );
-    final group = rule('Discord', 0, [
-      const Condition(ConditionKind.serviceGroup, 'discord'),
-    ]);
-    final endpoint = rule('Discord endpoint', 1, [
-      const Condition(ConditionKind.domainSuffix, 'cdn.discord.com'),
-    ]);
-    expect(shadowedPaths(RoutingPolicy(paths: [group, endpoint])), {
-      endpoint.id: group,
-    });
-  });
+  test(
+    'An earlier path must cover every alternative to shadow a later path',
+    () {
+      final alternatives = rule('Alternatives', 0, [
+        const Condition(ConditionKind.domainSuffix, 'example.com'),
+        const Condition(ConditionKind.cidr, '192.0.2.0/24'),
+      ]);
+      final domain = rule('Domain only', 1, [
+        const Condition(ConditionKind.domain, 'www.example.com'),
+      ]);
+      final geo = rule('Category', 2, [
+        const Condition(ConditionKind.geosite, 'category-ru'),
+      ]);
+      final site = rule('Site', 3, [
+        const Condition(ConditionKind.domain, 'example.ru'),
+      ]);
+      final partial = rule('Partially covered', 4, [
+        const Condition(ConditionKind.domain, 'www.example.com'),
+        const Condition(ConditionKind.domain, 'elsewhere.test'),
+      ]);
+      expect(
+        shadowedPaths(
+          RoutingPolicy(paths: [alternatives, domain, geo, site, partial]),
+        ),
+        {domain.id: alternatives},
+      );
+      final group = rule('Discord', 0, [
+        const Condition(ConditionKind.serviceGroup, 'discord'),
+      ]);
+      final endpoint = rule('Discord endpoint', 1, [
+        const Condition(ConditionKind.domainSuffix, 'cdn.discord.com'),
+      ]);
+      expect(shadowedPaths(RoutingPolicy(paths: [group, endpoint])), {
+        endpoint.id: group,
+      });
+    },
+  );
 }

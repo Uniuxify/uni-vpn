@@ -46,16 +46,14 @@ RouteInspection inspectRoute(
     final matches = conditions.map(
       (condition) => _matches(condition, host, address, categoryMatch),
     );
-    if (matches.contains(RouteMatch.no)) continue;
-    if (matches.contains(RouteMatch.unknown)) {
-      uncertain.add(path);
-      continue;
+    if (matches.contains(RouteMatch.yes)) {
+      return RouteInspection(
+        winner: path,
+        uncertain: uncertain,
+        defaultExit: policy.defaultExit,
+      );
     }
-    return RouteInspection(
-      winner: path,
-      uncertain: uncertain,
-      defaultExit: policy.defaultExit,
-    );
+    if (matches.contains(RouteMatch.unknown)) uncertain.add(path);
   }
   return RouteInspection(
     winner: null,
@@ -142,14 +140,19 @@ Map<String, RoutePath> shadowedPaths(RoutingPolicy policy) {
 }
 
 bool selectorCovers(List<Condition> broad, List<Condition> narrow) =>
-    broad.every(
-      (condition) => narrow.any((candidate) => _covers(condition, candidate)),
+    narrow.every(
+      (candidate) => broad.any((condition) => _covers(condition, candidate)),
     );
 
 bool _covers(Condition broad, Condition narrow) {
   final a = broad.value.toLowerCase();
   final b = narrow.value.toLowerCase();
-  if (broad.kind == narrow.kind && a == b) return true;
+  if (broad.kind == narrow.kind &&
+      (broad.kind == ConditionKind.process
+          ? broad.value == narrow.value
+          : a == b)) {
+    return true;
+  }
   List<String>? domains(Condition condition) => switch (condition.kind) {
     ConditionKind.domainSuffix => [condition.value.toLowerCase()],
     ConditionKind.serviceGroup => serviceGroupById(
