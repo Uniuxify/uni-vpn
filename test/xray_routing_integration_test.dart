@@ -47,6 +47,16 @@ void main() {
               const Condition(ConditionKind.domain, 'either.test'),
               const Condition(ConditionKind.cidr, '198.51.100.0/24'),
             ], ExitKind.direct),
+            path('Block by domain or IP', 25, [
+              const Condition(
+                ConditionKind.domain,
+                'domain-only.block-probe.test',
+              ),
+              const Condition(ConditionKind.ip, '203.0.113.44'),
+            ], ExitKind.block),
+            path('Permit the remaining block probes', 30, [
+              const Condition(ConditionKind.domainSuffix, 'block-probe.test'),
+            ], ExitKind.direct),
             path('Either category', 40, [
               const Condition(ConditionKind.geosite, 'category-ru'),
               const Condition(ConditionKind.geoip, 'ru'),
@@ -84,6 +94,9 @@ void main() {
             'blocked.example.test': '198.51.100.2',
             'either.test': '192.0.2.1',
             'address-only.test': '198.51.100.1',
+            'domain-only.block-probe.test': '203.0.113.45',
+            'address-only.block-probe.test': '203.0.113.44',
+            'unmatched.block-probe.test': '203.0.113.45',
             'yandex.ru': '5.255.255.70',
             'mail.ru': '192.0.2.1',
             'outside.test': '5.255.255.70',
@@ -154,6 +167,21 @@ void main() {
           reason: 'A match on the resolved IP is sufficient.',
         );
         expect(
+          await request('domain-only.block-probe.test'),
+          isFalse,
+          reason: 'Block must match the domain on an unrelated IP.',
+        );
+        expect(
+          await request('address-only.block-probe.test'),
+          isFalse,
+          reason: 'Block must match the IP under a different hostname.',
+        );
+        expect(
+          await request('unmatched.block-probe.test'),
+          isTrue,
+          reason: 'Traffic that matches neither Block condition must reach the later Direct path.',
+        );
+        expect(
           await request('yandex.ru'),
           isTrue,
           reason: 'A destination matching both alternatives is accepted.',
@@ -179,7 +207,7 @@ void main() {
           reason: 'The earlier explicit exception must win over the advertising category.',
         );
         expect(await request('default.test'), isFalse);
-        expect(reached, 7);
+        expect(reached, 8);
       } finally {
         process?.kill();
         if (process != null) {

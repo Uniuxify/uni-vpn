@@ -39,6 +39,7 @@ const _proxyHost = 'api64.ipify.org';
 const _ipv6Host = 'api6.ipify.org';
 const _dnsResolvers = ['1.1.1.1', '8.8.8.8'];
 const _blockedHost = 'example.com';
+const _addressOnlyHost = 'www.iana.org';
 const _plainDirectHost = 'example.org';
 const _zapretVersion = '1.10.4';
 const _zapretMarker =
@@ -447,6 +448,25 @@ void main() {
         0,
         reason: 'The block probe must be reachable before starting TUN.',
       );
+      final addressOnly = appOrder
+          ? (await InternetAddress.lookup(
+              _addressOnlyHost,
+              type: InternetAddressType.IPv4,
+            )).first
+          : null;
+      if (addressOnly != null) {
+        expect(
+          addressOnly != blockedAddress,
+          isTrue,
+          reason: 'The domain and address probes must use different IPs.',
+        );
+        expect(
+          (await _request(_addressOnlyHost, address: addressOnly)).exitCode,
+          0,
+          reason:
+              'The address-only probe must be reachable before starting TUN.',
+        );
+      }
       RoutingPolicy policyFor(VlessProfile profile) => RoutingPolicy(
         paths: [
           if (testReferenceGraph) ...[
@@ -782,7 +802,7 @@ void main() {
             await tester.pumpAndSettle();
             expect(values, findsNWidgets(2));
             await tester.ensureVisible(values.last);
-            await tester.enterText(values.last, blockedAddress.address);
+            await tester.enterText(values.last, addressOnly!.address);
             final exit = find.widgetWithText(
               DropdownButtonFormField<ExitKind>,
               'Exit',
@@ -806,7 +826,7 @@ void main() {
             );
             expect(
               path.selector.conditions.map((condition) => condition.value),
-              [_blockedHost, blockedAddress.address],
+              [_blockedHost, addressOnly.address],
             );
             expect(path.exit.exit, ExitKind.block);
             debugPrint('Graph domain or IPv4 block saved.');
@@ -996,8 +1016,23 @@ void main() {
             expect(
               (await _request(_blockedHost, address: blockedAddress)).exitCode,
               anyOf(7, 28, 35, 52, 56),
-              reason: 'The Block path must prevent the HTTPS connection.',
+              reason:
+                  'The domain alternative must block its HTTPS destination.',
             );
+            if (addressOnly != null) {
+              expect(
+                (await _request(
+                  _addressOnlyHost,
+                  address: addressOnly,
+                )).exitCode,
+                anyOf(7, 28, 35, 52, 56),
+                reason:
+                    'The IP alternative must block a different HTTPS hostname.',
+              );
+              debugPrint(
+                'Windows TUN blocked domain-only and address-only matches.',
+              );
+            }
             if (withZapret) {
               expect(
                 await _zapretProcessCount(),
@@ -1103,6 +1138,13 @@ void main() {
           0,
           reason: 'The blocked destination must be reachable after disconnect.',
         );
+        if (addressOnly != null) {
+          expect(
+            (await _request(_addressOnlyHost, address: addressOnly)).exitCode,
+            0,
+            reason: 'The address-only destination must be reachable after disconnect.',
+          );
+        }
         expect(
           await _checkStunPhase(
             stunServer,
