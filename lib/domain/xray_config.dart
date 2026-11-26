@@ -110,7 +110,9 @@ Map<String, Object?> compileXrayConfig(
         'outboundTag': analysis.exit.exit == ExitKind.vless
             ? 'vless:${analysis.exit.profileId}'
             : analysis.exit.exit!.name,
-        'ruleTag': 'route:${rules.length}:${path.id}',
+        'ruleTag': analysis.processor == null
+            ? 'route:${rules.length}:${path.id}'
+            : 'zapret:${rules.length}',
       });
     }
   }

@@ -3,9 +3,70 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/core_diagnostics.dart';
+import 'package:uni_vpn_client/application/traffic_log.dart';
 import 'package:uni_vpn_client/domain/core_diagnostic.dart';
 
 void main() {
+  test('Traffic log keeps recent safe route decisions only while open', () async {
+    final diagnostics = CoreDiagnostics();
+    addTearDown(diagnostics.dispose);
+    final log = diagnostics.trafficLog;
+    const timestamp = '2026/11/26 15:09:50.709426';
+    String route(String rule, String exit, String destination) =>
+        '$timestamp [Info] [123] app/dispatcher: Hit route rule: '
+        '[$rule] so taking detour [$exit] for [$destination]';
+    Future<void> send(Iterable<String> lines) =>
+        diagnostics.consume(Stream.value(utf8.encode(lines.join('\n'))));
+
+    await send([route('default', 'direct', 'tcp:before.test:443')]);
+    expect(log.entries, isEmpty);
+    log.setRecording(true);
+    await send([
+      route('default', 'block', 'udp:[2001:db8::5]:443'),
+      route(
+        'route:1:secret-rule-id',
+        'vless:secret-profile-id',
+        'tcp:example.test:80',
+      ),
+      route(
+        'zapret:2',
+        'vless:private-profile',
+        'udp:voice.example.test:50000',
+      ),
+      route(
+        'route:3:fake',
+        'direct',
+        'http://user:password@example.test/token',
+      ),
+      '$timestamp [Info] app/dispatcher: taking detour [direct] for [tcp:health.test:443]',
+    ]);
+    expect(log.entries.map((entry) => entry.route), [
+      'Zapret → Proxy',
+      'Proxy',
+      'Block',
+    ]);
+    expect(log.entries.map((entry) => entry.destination), [
+      'udp:voice.example.test:50000',
+      'tcp:example.test:80',
+      'udp:[2001:db8::5]:443',
+    ]);
+    expect(log.entries.first.timestamp, '2026-11-26 15:09');
+    await send([
+      for (var i = 0; i <= TrafficLog.capacity; i++)
+        route('zapret:4', 'direct', 'tcp:example.test:${1000 + i}'),
+    ]);
+    expect(log.entries.length, TrafficLog.capacity);
+    expect(log.entries.last.destination, 'tcp:example.test:1001');
+    expect(log.entries.first.route, 'Zapret → Direct');
+    diagnostics.startAttempt();
+    expect(log.entries, isEmpty);
+    await send([route('default', 'direct', 'tcp:after.test:443')]);
+    expect(log.entries.single.route, 'Direct');
+    log.setRecording(false);
+    await send([route('default', 'direct', 'tcp:closed.test:443')]);
+    expect(log.entries, isEmpty);
+  });
+
   test('Core output becomes fixed summaries without retaining private content', () async {
     final diagnostics = CoreDiagnostics();
     addTearDown(diagnostics.dispose);

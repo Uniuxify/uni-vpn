@@ -1,4 +1,5 @@
 import 'routing_canvas.dart';
+import 'traffic_log_screen.dart';
 
 import 'dart:ui' show AppExitResponse;
 
@@ -2125,6 +2126,21 @@ class _SettingsScreenState extends State<_SettingsScreen> {
           style: const TextStyle(color: _muted, fontSize: 12),
         ),
       ),
+      if (widget.controller.trafficLog case final log?) ...[
+        const SizedBox(height: 13),
+        _SettingsCard(
+          title: 'Traffic logs',
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => TrafficLogScreen(log: log),
+              ),
+            ),
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: const Text('View live logs'),
+          ),
+        ),
+      ],
       const SizedBox(height: 13),
       _SettingsCard(
         title: 'Diagnostics',
@@ -2138,7 +2154,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Counts cover this connection attempt. Events can belong to any application and do not identify the failing site. Only fixed summaries are kept in memory; addresses and raw logs are discarded.',
+                'Counts cover this connection attempt. These summaries can include events from any application and do not contain destinations or raw log text.',
                 style: TextStyle(color: _muted, fontSize: 12),
               ),
               if (widget.controller.coreDiagnostics.isEmpty)

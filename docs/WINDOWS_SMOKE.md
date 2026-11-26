@@ -38,6 +38,10 @@ flutter test test/zapret_package_test.dart --plain-name 'Pinned Winws accepts co
 Remove-Item Env:UNI_VPN_LIVE_ZAPRET_DRY_RUN
 ```
 
+## Live traffic logs
+
+Connect with a policy that has an explicit Direct rule, a Block rule, a VLESS exit, and a Zapret path. Open **Settings > Traffic logs > View live logs** and initiate a new connection matching each rule. Check that the destination and selected route appear, including **Zapret → Direct** for a matching Zapret path. The log label describes the selected policy path. Toggle **Show time** and verify the default is off and the enabled format is `[YYYY-MM-DD hh:mm]`. Clear the list and initiate another connection. Close and reopen the viewer and confirm that the previous entries are gone.
+
 ## Automated IPv4 TUN check
 
 Close Uni VPN, disconnect other VPNs, and open an administrator PowerShell in the repository. Use `scripts/install-xray.ps1` to install the pinned fixture under `runtime/xray` and provide the ignored `secrets/subscription-url.txt` fixture. The test copies the verified core into temporary app storage and checks the running process path. Clear `UNI_VPN_XRAY_PATH` before this run. Then run:

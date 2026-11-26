@@ -35,6 +35,71 @@ class _DiagnosticBackend implements VpnBackend, CoreDiagnosticSource {
 
 void main() {
   testWidgets(
+    'Settings shows live routes and can toggle the minute timestamp',
+    (tester) async {
+      final backend = _DiagnosticBackend();
+      final controller = AppController(
+        repository: MemoryRepository(),
+        backend: backend,
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      addTearDown(backend.coreDiagnostics.dispose);
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Settings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('View live logs'),
+        250,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(find.text('View live logs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Waiting for Xray traffic…'), findsOneWidget);
+      await backend.coreDiagnostics.consume(
+        Stream.value(
+          utf8.encode(
+            '2026/11/26 15:09:50.709426 [Info] [911] app/dispatcher: Hit route rule: '
+            '[zapret:1] so taking detour [direct] for [tcp:example.test:443]\n',
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Zapret → Direct'), findsOneWidget);
+      expect(find.text('tcp:example.test:443'), findsOneWidget);
+      final time = find.text('[2026-11-26 15:09]');
+      expect(time, findsNothing);
+      await tester.tap(find.text('Show time'));
+      await tester.pumpAndSettle();
+      expect(time, findsOneWidget);
+      await tester.tap(find.text('Show time'));
+      await tester.pumpAndSettle();
+      expect(time, findsNothing);
+      await tester.tap(find.text('Clear logs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Zapret → Direct'), findsNothing);
+      expect(find.text('Waiting for Xray traffic…'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(backend.coreDiagnostics.trafficLog.entries, isEmpty);
+      expect(backend.disconnects, 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'Settings shows live safe core events and clears without disconnecting',
     (tester) async {
       final backend = _DiagnosticBackend();

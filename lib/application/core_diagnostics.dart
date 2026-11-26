@@ -4,16 +4,18 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../domain/core_diagnostic.dart';
+import 'traffic_log.dart';
 
 abstract interface class CoreDiagnosticSource {
   CoreDiagnostics get coreDiagnostics;
 }
 
-/// Projects core output onto fixed categories; raw text never enters UI state.
+/// Projects core output into diagnostic categories and optional route records.
 class CoreDiagnostics extends ChangeNotifier {
   static const maxLineBytes = 8192;
   static const maxCount = 999999;
   final _entries = <CoreIssue, CoreDiagnostic>{};
+  final trafficLog = TrafficLog();
   Timer? _notification;
   bool _disposed = false;
   int _generation = 0;
@@ -21,6 +23,7 @@ class CoreDiagnostics extends ChangeNotifier {
   void startAttempt() {
     _generation++;
     clear();
+    trafficLog.clear();
   }
 
   List<CoreDiagnostic> get entries {
@@ -82,6 +85,7 @@ class CoreDiagnostics extends ChangeNotifier {
   }
 
   void _classify(String raw) {
+    trafficLog.record(raw);
     final text = raw.toLowerCase();
     final issue = switch (text) {
       _
@@ -137,6 +141,7 @@ class CoreDiagnostics extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _notification?.cancel();
+    trafficLog.dispose();
     super.dispose();
   }
 }

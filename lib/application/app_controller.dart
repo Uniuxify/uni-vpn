@@ -18,6 +18,7 @@ import '../domain/routing_profiles.dart';
 import '../domain/standard_routing.dart';
 import 'rule_data_validator.dart';
 import 'subscription_client.dart';
+import 'traffic_log.dart';
 import 'zapret_manager.dart';
 import 'zapret_strategy_test.dart';
 import 'xray_installer.dart';
@@ -75,6 +76,7 @@ class AppController extends ChangeNotifier {
   List<CoreDiagnostic> get coreDiagnostics =>
       _coreDiagnostics?.entries ?? const [];
   void clearCoreDiagnostics() => _coreDiagnostics?.clear();
+  TrafficLog? get trafficLog => _coreDiagnostics?.trafficLog;
   final SubscriptionClient subscriptionClient;
   final ZapretManager zapretManager;
   final XrayInstaller xrayInstaller;

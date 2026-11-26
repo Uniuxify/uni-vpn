@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uni_vpn_client/application/core_diagnostics.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/standard_routing.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
@@ -41,6 +42,9 @@ void main() {
       final port = reserved.port;
       await reserved.close();
       final root = await Directory.systemTemp.createTemp('uni-vpn-routing-');
+      final diagnostics = CoreDiagnostics();
+      addTearDown(diagnostics.dispose);
+      diagnostics.trafficLog.setRecording(true);
       Process? process;
       try {
         RoutePath path(
@@ -57,6 +61,15 @@ void main() {
         final policy = RoutingPolicy(
           defaultExit: ExitKind.block,
           paths: [
+            createPath(
+              name: 'Zapret log probe',
+              priority: 1,
+              conditions: [
+                const Condition(ConditionKind.domain, 'zapret.test'),
+              ],
+              exit: ExitKind.direct,
+              zapret: true,
+            ),
             path('Explicit allow', 0, [
               const Condition(ConditionKind.domain, 'allowed.example.test'),
             ], ExitKind.direct),
@@ -147,7 +160,7 @@ void main() {
           ['run', '-c', file.path],
           environment: {'XRAY_LOCATION_ASSET': executable.parent.path},
         );
-        process.stdout.drain<void>();
+        unawaited(diagnostics.consume(process.stdout));
         process.stderr.drain<void>();
         await _waitForTcp(port);
         Future<bool> request(String name) async {
@@ -176,6 +189,32 @@ void main() {
           reason: 'Explicit allow must precede broad block.',
         );
         expect(await request('blocked.example.test'), isFalse);
+        expect(await request('zapret.test'), isTrue);
+        final routeLog = diagnostics.trafficLog;
+        for (var i = 0; i < 20 && routeLog.entries.length < 3; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        expect(
+          routeLog.entries
+              .where(
+                (entry) =>
+                    entry.destination == 'tcp:zapret.test:${target.port}',
+              )
+              .single
+              .route,
+          'Zapret → Direct',
+        );
+        expect(
+          routeLog.entries
+              .where(
+                (entry) =>
+                    entry.destination ==
+                    'tcp:blocked.example.test:${target.port}',
+              )
+              .single
+              .route,
+          'Block',
+        );
         expect(
           await request('either.test'),
           isTrue,
@@ -281,7 +320,7 @@ void main() {
           );
           expect(probe.stdout, '204');
         }
-        expect(reached, 13);
+        expect(reached, 14);
       } finally {
         process?.kill();
         if (process != null) {
