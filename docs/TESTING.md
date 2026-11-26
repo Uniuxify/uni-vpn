@@ -30,6 +30,8 @@ The native smoke suite now also opens Settings against the verified Xray process
 
 ## Deterministic checks
 
+The live log maps VLESS outbound tags to the saved profile names available when connecting. A Settings test sends decisions for two profiles and checks their distinct labels without exposing the Xray tag. Another test covers an unknown tag and profile labels made from an endpoint, a URL, or a credential. Removing the connection-time mapping hid both UI labels. Removing the URL guard exposed the synthetic URL and failed the parser assertion. Both mutations were restored.
+
 The HTTP health probe uses one deadline for opening the request and receiving response headers. Two loopback socket tests model a proxy that keeps an unexpected response body open and a proxy that sends no headers. Both check prompt failure and closure of the client socket. Reintroducing a body drain and extending the header deadline each made its corresponding test hit the outer three-second bound. Restoring the code passed both tests and the local Xray 204 control. The opt-in VLESS check independently confirmed that the production health endpoint returned 204 through the private fixture's loopback proxy without a TUN.
 
 The Windows backend tests substitute an owned sleeping child for the Xray validator. Cancel and deadline both stop the child, remove the temporary configuration, and prevent networking from starting. Another attempt after cancellation reaches the callback immediately before networking using the real pinned validator. Ignoring cancellation returned the deadline error instead of the cancellation error. Lengthening the deadline beyond the test bound produced a test timeout. Restoring both paths passed. The tests do not start the Windows tunnel.

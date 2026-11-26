@@ -812,6 +812,7 @@ class AppController extends ChangeNotifier {
       }
       await verifyNetworkPrivileges?.call();
       _checkConnectCancelled();
+      trafficLog?.setProxyProfiles(profiles);
       attemptedStartup = true;
       await backend.connect(
         configuration,

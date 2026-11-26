@@ -8,7 +8,7 @@ The Flutter application can import a VLESS + REALITY link or an HTTPS subscripti
 
 ## Development setup
 
-**Settings > Traffic logs > View live logs** shows recent Xray routing decisions with the destination, port, and exit. Zapret paths show the selected chain, such as **Zapret → Direct**. **Show time** adds the local date and time to the minute. The viewer keeps up to 500 entries in memory while open and clears them on close.
+**Settings > Traffic logs > View live logs** shows recent Xray routing decisions with the destination, port, and exit. Named proxy exits show the saved profile label. Zapret paths show the selected chain, such as **Zapret → Direct**. **Show time** adds the local date and time to the minute. The viewer keeps up to 500 entries in memory while open and clears them on close.
 
 **Settings > Diagnostics > Xray connection events** shows fixed error summaries, counts, and observation times from the current managed core attempt. Entries remain available after Disconnect and reset on the next Connect or when cleared. The app discards raw output and destination details; these in-memory summaries do not identify which application failed. See [Windows smoke checks](docs/WINDOWS_SMOKE.md) for a controlled service reproduction.
 

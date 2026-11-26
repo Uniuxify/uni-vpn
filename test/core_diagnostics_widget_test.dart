@@ -9,6 +9,8 @@ import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/domain/core_diagnostic.dart';
+import 'package:uni_vpn_client/domain/policy.dart';
+import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/ui/app.dart';
 
 class _DiagnosticBackend implements VpnBackend, CoreDiagnosticSource {
@@ -35,11 +37,31 @@ class _DiagnosticBackend implements VpnBackend, CoreDiagnosticSource {
 
 void main() {
   testWidgets(
-    'Settings shows live routes and can toggle the minute timestamp',
+    'Settings shows the selected proxy profiles and can toggle the minute timestamp',
     (tester) async {
       final backend = _DiagnosticBackend();
+      const profileLink =
+          'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.test:443'
+          '?security=reality&sni=front.example.test&pbk=test-key&sid=abcd';
+      final office = parseVlessUri('$profileLink#Office', id: 'office-fixture');
+      final travel = parseVlessUri('$profileLink#Travel', id: 'travel-fixture');
+      final repository = MemoryRepository()
+        ..profiles = [office, travel]
+        ..policy = RoutingPolicy(
+          paths: [
+            createPath(
+              name: 'Travel site',
+              conditions: [
+                const Condition(ConditionKind.domain, 'travel.test'),
+              ],
+              exit: ExitKind.vless,
+              profileId: travel.id,
+              priority: 1,
+            ),
+          ],
+        ).withDefaultExit(ExitKind.vless, profileId: office.id);
       final controller = AppController(
-        repository: MemoryRepository(),
+        repository: repository,
         backend: backend,
         zapretManager: MemoryZapretManager(),
         xrayInstaller: MemoryXrayInstaller(),
@@ -47,6 +69,8 @@ void main() {
       addTearDown(backend.coreDiagnostics.dispose);
       addTearDown(controller.dispose);
       await controller.initialize();
+      await controller.connect();
+      expect(controller.status, ConnectionStatus.connected);
       await tester.pumpWidget(UniVpnApp(controller: controller));
       await tester.tap(
         find.descendant(
@@ -72,18 +96,25 @@ void main() {
         Stream.value(
           utf8.encode(
             '2026/11/26 15:09:50.709426 [Info] [911] app/dispatcher: Hit route rule: '
-            '[zapret:1] so taking detour [direct] for [tcp:example.test:443]\n',
+            '[zapret:1] so taking detour [direct] for [tcp:example.test:443]\n'
+            '2026/11/26 15:09:50.709426 [Info] app/dispatcher: Hit route rule: '
+            '[route:1:fixture] so taking detour [vless:travel-fixture] for [tcp:travel.test:443]\n'
+            '2026/11/26 15:09:50.709426 [Info] app/dispatcher: Hit route rule: '
+            '[default] so taking detour [vless:office-fixture] for [tcp:office.test:443]\n',
           ),
         ),
       );
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Zapret → Direct'), findsOneWidget);
       expect(find.text('tcp:example.test:443'), findsOneWidget);
+      expect(find.text('Proxy profile Travel'), findsOneWidget);
+      expect(find.text('Proxy profile Office'), findsOneWidget);
+      expect(find.textContaining('travel-fixture'), findsNothing);
       final time = find.text('[2026-11-26 15:09]');
       expect(time, findsNothing);
       await tester.tap(find.text('Show time'));
       await tester.pumpAndSettle();
-      expect(time, findsOneWidget);
+      expect(time, findsNWidgets(3));
       await tester.tap(find.text('Show time'));
       await tester.pumpAndSettle();
       expect(time, findsNothing);

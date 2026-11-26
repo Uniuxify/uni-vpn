@@ -5,8 +5,49 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/core_diagnostics.dart';
 import 'package:uni_vpn_client/application/traffic_log.dart';
 import 'package:uni_vpn_client/domain/core_diagnostic.dart';
+import 'package:uni_vpn_client/domain/profile.dart';
 
 void main() {
+  test('Proxy log labels omit connection details and unknown IDs', () {
+    final log = TrafficLog();
+    addTearDown(log.dispose);
+    const link =
+        'vless://123e4567-e89b-12d3-a456-426614174000@vpn.example.test:443'
+        '?security=reality&sni=front.example.test&pbk=key-fixture&sid=abcd';
+    final profiles = [
+      parseVlessUri('$link#Office', id: 'office'),
+      parseVlessUri(link, id: 'endpoint'),
+      parseVlessUri(
+        '$link#${Uri.encodeComponent('https://example.test/?token=secret')}',
+        id: 'url',
+      ),
+      parseVlessUri('$link#123e4567-e89b-12d3-a456-426614174000', id: 'uuid'),
+    ];
+    log.setProxyProfiles(profiles);
+    log.setRecording(true);
+    for (final id in ['office', 'endpoint', 'url', 'uuid', 'unknown']) {
+      log.record(
+        '2026/11/26 15:09:50.709426 [Info] app/dispatcher: Hit route rule: '
+        '[default] so taking detour [vless:$id] for [tcp:example.test:443]',
+      );
+    }
+    expect(log.entries.map((entry) => entry.route), everyElement('Proxy'));
+    expect(log.entries.map((entry) => entry.proxyName), [
+      null,
+      null,
+      null,
+      null,
+      'Office',
+    ]);
+    log.setProxyProfiles([]);
+    log.clear();
+    log.record(
+      '2026/11/26 15:09:51.709426 [Info] app/dispatcher: Hit route rule: '
+      '[default] so taking detour [vless:office] for [tcp:example.test:443]',
+    );
+    expect(log.entries.single.proxyName, isNull);
+  });
+
   test('Traffic log keeps recent safe route decisions only while open', () async {
     final diagnostics = CoreDiagnostics();
     addTearDown(diagnostics.dispose);

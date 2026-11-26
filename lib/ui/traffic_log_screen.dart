@@ -81,6 +81,12 @@ class _TrafficLogScreenState extends State<TrafficLogScreen> {
                                 entry.route,
                                 style: TextStyle(color: colors.primary),
                               ),
+                              if (entry.proxyName case final name?)
+                                Text(
+                                  'Proxy profile $name',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                             ],
                           ),
                         );
