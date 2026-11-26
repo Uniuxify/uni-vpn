@@ -213,6 +213,13 @@ class _HomeScreen extends StatelessWidget {
             : 'Disconnecting',
       ConnectionStatus.error => 'Connection error',
     };
+    final VoidCallback? onAction = canCancel
+        ? controller.cancelConnect
+        : controller.busy
+        ? null
+        : () => connected || retryCleanup
+              ? controller.disconnect()
+              : controller.connect();
     return LayoutBuilder(
       builder: (context, constraints) {
         final gap = ((constraints.maxHeight - 570) / 2).clamp(24.0, 90.0);
@@ -221,11 +228,14 @@ class _HomeScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 25, 20, 18),
             child: Column(
               children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 31,
-                    fontWeight: FontWeight.bold,
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 31,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 if (controller.error.isNotEmpty)
@@ -246,76 +256,73 @@ class _HomeScreen extends StatelessWidget {
                     child: Semantics(
                       label: '$action VPN',
                       button: true,
+                      enabled: onAction != null,
                       child: InkWell(
                         key: const Key('connectionButton'),
                         customBorder: const CircleBorder(),
                         focusColor: const Color(0x55FFBF5D),
-                        onTap: canCancel
-                            ? controller.cancelConnect
-                            : controller.busy
-                            ? null
-                            : () => connected || retryCleanup
-                                  ? controller.disconnect()
-                                  : controller.connect(),
-                        child: Ink(
-                          width: 216,
-                          height: 216,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: const Color(0xFF21180E),
-                            border: Border.all(color: _amber, width: 3),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x443F2507),
-                                blurRadius: 35,
-                                spreadRadius: 7,
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Flexible(
-                                child: controller.busy
-                                    ? const SizedBox(
-                                        width: 96,
-                                        height: 96,
-                                        child: Center(
-                                          child: CircularProgressIndicator(),
-                                        ),
-                                      )
-                                    : Image.asset(
-                                        connected
-                                            ? 'assets/images/connect-on.png'
-                                            : 'assets/images/connect-off.png',
-                                        width: 130,
-                                        height: 130,
-                                        fit: BoxFit.contain,
-                                        errorBuilder: (_, _, _) => const Icon(
-                                          Icons.power_settings_new,
-                                          size: 90,
-                                          color: _amber,
-                                        ),
-                                      ),
-                              ),
-                              const SizedBox(height: 4),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
+                        onTap: onAction,
+                        child: ExcludeSemantics(
+                          child: Ink(
+                            width: 216,
+                            height: 216,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: const Color(0xFF21180E),
+                              border: Border.all(color: _amber, width: 3),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x443F2507),
+                                  blurRadius: 35,
+                                  spreadRadius: 7,
                                 ),
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    action,
-                                    style: const TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold,
-                                      color: _amber,
+                              ],
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Flexible(
+                                  child: controller.busy
+                                      ? const SizedBox(
+                                          width: 96,
+                                          height: 96,
+                                          child: Center(
+                                            child: CircularProgressIndicator(),
+                                          ),
+                                        )
+                                      : Image.asset(
+                                          connected
+                                              ? 'assets/images/connect-on.png'
+                                              : 'assets/images/connect-off.png',
+                                          width: 130,
+                                          height: 130,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, _, _) => const Icon(
+                                            Icons.power_settings_new,
+                                            size: 90,
+                                            color: _amber,
+                                          ),
+                                        ),
+                                ),
+                                const SizedBox(height: 4),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      action,
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.bold,
+                                        color: _amber,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),

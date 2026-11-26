@@ -122,6 +122,41 @@ class _TestZapretProbe implements ZapretProbe {
 }
 
 void main() {
+  testWidgets('Connection control announces a single actionable label', (
+    tester,
+  ) async {
+    final backend = FakeBackend();
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: backend,
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+
+    final connect = find.semantics.byLabel('Connect VPN');
+    expect(connect, findsOne);
+    expect(find.semantics.byLabel('Connect'), findsNothing);
+    tester.semantics.tap(connect);
+    await tester.pumpAndSettle();
+    expect(backend.connectCount, 1);
+    expect(find.text('Connected'), findsOneWidget);
+    expect(
+      find.semantics.byLabel('Connected'),
+      isSemantics(label: 'Connected', isLiveRegion: true),
+    );
+
+    final disconnect = find.semantics.byLabel('Disconnect VPN');
+    expect(disconnect, findsOne);
+    expect(find.semantics.byLabel('Disconnect'), findsNothing);
+    tester.semantics.tap(disconnect);
+    await tester.pumpAndSettle();
+    expect(backend.disconnectCount, 1);
+    expect(find.text('Disconnected'), findsOneWidget);
+  });
+
   testWidgets(
     'Category blur checks installed data and discards stale results',
     (tester) async {

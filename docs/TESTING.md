@@ -34,6 +34,8 @@ The native smoke suite now also opens Settings against the verified Xray process
 
 ## Deterministic checks
 
+The connection control exposes one accessible action for Connect and Disconnect. The widget test invokes both actions through the semantics tree and verifies that the Connected status is a live region. Reintroducing the visual label into the semantics tree made the exact Connect VPN name disappear. Restoring the separate accessible label passed. This verifies Flutter's semantics tree. A live Windows screen reader remains a separate check.
+
 The TUN readiness cancellation test substitutes a sleeping Windows PowerShell process for the route query. It confirms that cancellation stops the child before releasing its handle and never launches a second query. Temporarily skipping termination failed the handle-release assertion while the child was still running. Restoring termination passed the case. The test does not activate TUN.
 
 The [Discord voice trace](WINDOWS_SMOKE.md#investigate-a-service-that-hangs-while-connected) checks both renderer log files, excludes events outside the selected window and from an unrelated gateway, and compares the entire sanitized timeline with expected output. Requiring the wrong state-transition arrow hid the `RTC_CONNECTED` event and failed the timeline assertion. Restoring recognition passed the test. A local run also recognized a prior WebSocket error and a separate completed RTC connection from the desktop logs. The latter has no confirmed VPN label. The script did not change system configuration or contact Discord.
