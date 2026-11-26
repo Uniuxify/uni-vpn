@@ -369,11 +369,20 @@ void main() {
   );
 
   test(
-    'Real Xray routes an IP-addressed TLS voice connection by its Discord SNI',
+    'Real Xray logs separate routes for Discord TLS and address-only UDP',
     () async {
       final loopback = InternetAddress.loopbackIPv4;
       final target = await ServerSocket.bind(loopback, 0);
       addTearDown(target.close);
+      final udpTarget = await RawDatagramSocket.bind(loopback, target.port);
+      addTearDown(udpTarget.close);
+      udpTarget.listen((event) {
+        if (event != RawSocketEvent.read) return;
+        final packet = udpTarget.receive();
+        if (packet != null) {
+          udpTarget.send(packet.data, packet.address, packet.port);
+        }
+      });
       final received = <List<int>>[];
       target.listen((socket) {
         socket.listen((data) {
@@ -389,7 +398,20 @@ void main() {
         (path) => path.id == 'standard-discord',
       );
       final config = compileXrayConfig(
-        RoutingPolicy(paths: [discord], defaultExit: ExitKind.block),
+        RoutingPolicy(
+          paths: [
+            discord,
+            createPath(
+              name: 'Unrelated TLS control',
+              priority: 900,
+              conditions: [
+                const Condition(ConditionKind.domain, 'unrelated.test'),
+              ],
+              exit: ExitKind.block,
+            ),
+          ],
+          defaultExit: ExitKind.direct,
+        ),
         [],
       );
       const voiceHost = 'voice-probe.discord.media';
@@ -411,7 +433,7 @@ void main() {
           'settings': {
             'address': loopback.address,
             'port': target.port,
-            'network': 'tcp',
+            'network': 'tcp,udp',
           },
           'sniffing': sniffing,
         },
@@ -422,6 +444,9 @@ void main() {
       addTearDown(() => root.delete(recursive: true));
       final file = File.fromUri(root.uri.resolve('config.json'));
       await file.writeAsString(jsonEncode(config));
+      final diagnostics = CoreDiagnostics();
+      addTearDown(diagnostics.dispose);
+      final log = diagnostics.trafficLog..setRecording(true);
       final process = await Process.start(executable.path, [
         'run',
         '-c',
@@ -431,7 +456,7 @@ void main() {
         process.kill();
         await process.exitCode.timeout(const Duration(seconds: 3));
       });
-      process.stdout.drain<void>();
+      unawaited(diagnostics.consume(process.stdout));
       process.stderr.drain<void>();
       await _waitForTcp(port);
 
@@ -456,6 +481,48 @@ void main() {
       await sendClientHello(voiceHost);
       expect(received, hasLength(1), reason: 'Discord SNI must select Direct.');
       expect(received.single.first, 0x16, reason: 'TLS handshake record');
+
+      final udpClient = await RawDatagramSocket.bind(loopback, 0);
+      addTearDown(udpClient.close);
+      final reply = udpClient
+          .where((event) => event == RawSocketEvent.read)
+          .map((_) => udpClient.receive())
+          .where((packet) => packet != null)
+          .first;
+      const payload = [0x56, 0x4f, 0x49, 0x43, 0x45];
+      expect(udpClient.send(payload, loopback, port), payload.length);
+      expect((await reply.timeout(const Duration(seconds: 3)))?.data, payload);
+
+      final voiceDecisions = <String, String>{
+        'tcp:$voiceHost:${target.port}': 'Zapret → Direct',
+        'udp:${loopback.address}:${target.port}': 'Direct',
+        'tcp:unrelated.test:${target.port}': 'Block',
+      };
+      Map<String, String> observedDecisions() => {
+        for (final entry in log.entries)
+          if (voiceDecisions.containsKey(entry.destination))
+            entry.destination: entry.route,
+      };
+      final observed = Completer<void>();
+      void observe() {
+        if (!observed.isCompleted &&
+            observedDecisions().length == voiceDecisions.length) {
+          observed.complete();
+        }
+      }
+
+      log.addListener(observe);
+      try {
+        observe();
+        await observed.future.timeout(
+          const Duration(seconds: 2),
+          onTimeout: () =>
+              fail('Missing voice decisions. Got ${observedDecisions()}'),
+        );
+      } finally {
+        log.removeListener(observe);
+      }
+      expect(observedDecisions(), voiceDecisions);
     },
     skip: skip,
   );
