@@ -384,6 +384,11 @@ class AppController extends ChangeNotifier {
         selectedZapretStrategy = recommended;
         zapretTestApplied = true;
       }
+    } on ZapretTestCleanupFailure catch (failure) {
+      _cleanupRequired = true;
+      status = ConnectionStatus.error;
+      error = failure.message;
+      rethrow;
     } finally {
       zapretTestProgress = null;
       zapretBusy = false;

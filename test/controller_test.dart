@@ -124,6 +124,16 @@ class _ExitingZapret extends MemoryZapretManager {
   }
 }
 
+class _FailingZapretCleanup extends MemoryZapretManager {
+  bool failStop = true;
+
+  @override
+  Future<void> stop() async {
+    if (failStop) throw StateError('Zapret is still running.');
+    await super.stop();
+  }
+}
+
 class _StrategyProbe implements ZapretProbe {
   _StrategyProbe(this.manager);
   final MemoryZapretManager manager;
@@ -671,6 +681,40 @@ void main() {
     expect(zapret.startCount, 2);
     expect(zapret.stopCount, 2);
     expect(controller.zapretBusy, isFalse);
+  });
+
+  test('A strategy cleanup failure blocks further tests and Connect', () async {
+    final backend = _Backend();
+    final zapret = _FailingZapretCleanup();
+    final (controller, _) = await _setup(
+      backend,
+      withStrategyTester: true,
+      zapretManager: zapret,
+    );
+    addTearDown(controller.dispose);
+    controller.zapretStrategies = ['general.bat', 'general (B).bat'];
+
+    await expectLater(
+      controller.testZapretStrategies(),
+      throwsA(isA<ZapretTestCleanupFailure>()),
+    );
+    expect(controller.status, ConnectionStatus.error);
+    expect(controller.error, contains('Retry cleanup'));
+    expect(controller.cleanupRequired, isTrue);
+    expect(zapret.activeStrategy, 'general.bat');
+    await expectLater(controller.testZapretStrategies(), throwsStateError);
+    await controller.connect();
+    expect(zapret.startCount, 1);
+    expect(backend.connectCount, 0);
+
+    zapret.failStop = false;
+    await controller.disconnect();
+    expect(zapret.activeStrategy, isNull);
+    expect(controller.cleanupRequired, isFalse);
+    expect(controller.status, ConnectionStatus.disconnected);
+    await controller.connect();
+    expect(controller.status, ConnectionStatus.connected);
+    await controller.disconnect();
   });
 
   test(

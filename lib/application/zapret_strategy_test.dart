@@ -13,6 +13,11 @@ abstract interface class ZapretProbe {
 
 ZapretProbe createZapretProbe() => implementation.createZapretProbe();
 
+class ZapretTestCleanupFailure extends StateError {
+  ZapretTestCleanupFailure()
+    : super('Zapret test cleanup failed. Open Home and select Retry cleanup.');
+}
+
 class ZapretStrategyResult {
   const ZapretStrategyResult({
     required this.strategy,
@@ -116,6 +121,8 @@ class ZapretStrategyTester {
       } finally {
         try {
           await manager.stop();
+        } catch (_) {
+          throw ZapretTestCleanupFailure();
         } finally {
           await exitSubscription.cancel();
         }

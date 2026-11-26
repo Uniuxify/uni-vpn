@@ -307,8 +307,16 @@ class WindowsZapretManager implements ZapretManager {
       _process = null;
     }
     final hostlist = _hostlist;
+    if (hostlist != null) {
+      try {
+        await hostlist.delete();
+      } on PathNotFoundException {
+        // The list is already absent.
+      } on FileSystemException {
+        throw StateError('Could not remove the temporary Zapret domain list.');
+      }
+    }
     _hostlist = null;
-    if (hostlist != null && await hostlist.exists()) await hostlist.delete();
   }
 }
 

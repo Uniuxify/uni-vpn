@@ -1,10 +1,82 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uni_vpn_client/application/process_shutdown_io.dart';
 import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/application/zapret_manager_io.dart';
+import 'package:uni_vpn_client/domain/zapret_plan.dart';
 
 void main() {
+  test('Zapret retries cleanup of a locked test host list', () async {
+    final root = await Directory.systemTemp.createTemp('uni-vpn-zapret-lock-');
+    addTearDown(() => root.delete(recursive: true));
+    final manager = WindowsZapretManager(supportDirectory: () async => root);
+    final files = {
+      '1.10.4/.verified-release': '1.10.4 ${'0' * 64}',
+      '1.10.4/zapret-discord-youtube-1.10.4/general.bat': 'invalid strategy',
+      '1.10.4/zapret-discord-youtube-1.10.4/bin/winws.exe': 'fixture',
+      '1.10.4/zapret-discord-youtube-1.10.4/bin/WinDivert.dll': 'fixture',
+      '1.10.4/zapret-discord-youtube-1.10.4/bin/WinDivert64.sys': 'fixture',
+      '1.10.4/zapret-discord-youtube-1.10.4/lists/list-google.txt':
+          'youtube.com',
+      'selected-hosts.txt': 'old',
+    };
+    for (final entry in files.entries) {
+      final file = File('${root.path}/zapret/${entry.key}');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(entry.value);
+    }
+    final hostlist = File('${root.path}/zapret/selected-hosts.txt');
+    final retryError = throwsA(
+      isA<StateError>().having(
+        (error) => error.message,
+        'message',
+        'Could not remove the temporary Zapret domain list.',
+      ),
+    );
+    final holder = await Process.start(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        r'''
+$ErrorActionPreference = 'Stop'
+$handle = [IO.File]::Open($env:UNI_VPN_TEST_HOSTLIST, 'Open', 'Read', 'ReadWrite')
+try {
+    [Console]::WriteLine('locked')
+    Start-Sleep -Seconds 60
+} finally { $handle.Dispose() }
+''',
+      ],
+      environment: {'UNI_VPN_TEST_HOSTLIST': hostlist.path},
+    );
+    addTearDown(() => stopOwnedProcess(holder, 'Test host list lock'));
+    holder.stderr.drain<void>();
+    expect(
+      await holder.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .first
+          .timeout(const Duration(seconds: 10)),
+      'locked',
+    );
+    await expectLater(
+      manager.start(
+        const ZapretPlan(['example.com']),
+        version: '1.10.4',
+        strategy: 'general.bat',
+      ),
+      retryError,
+    );
+    expect(await hostlist.readAsString(), 'example.com\n');
+    await expectLater(manager.stop(), retryError);
+    await stopOwnedProcess(holder, 'Test host list lock');
+    await manager.stop();
+    expect(await hostlist.exists(), isFalse);
+  }, skip: !Platform.isWindows);
+
   test('Zapret keeps an older complete release available after an incomplete update', () async {
     final root = await Directory.systemTemp.createTemp(
       'uni-vpn-zapret-discovery-',

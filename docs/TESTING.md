@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The Zapret strategy-cleanup regression simulates a strategy that cannot stop. The controller halts the test batch, prevents another batch or Connect, and returns to Disconnected after a successful cleanup retry. Removing its cleanup-failure handler left the app in Disconnected while the strategy was still active. A Windows test opens the synthetic domain list without delete sharing and prevents launch with an invalid strategy. Clearing the pending list before deletion made the first retry return success while the file was locked. Both tests passed after restoring the guards. The fixture did not execute Winws or change system routes.
+
 The route inspector rejects invalid domain names and IP addresses, clears an existing result on edits, and discards a pending result when the destination changes. The widget tests hold geodata loading open while editing the domain and confirm that an invalid IP shows a message without falling through to Other. Disabling domain validation returned a routing decision for a URL. Removing the pending-input comparison showed the previous category result. Disabling field-change handling left the previous Block result visible. The focused tests passed again after restoring each behavior.
 
 The Windows configuration-cleanup regression uses pinned Xray validation and a child process that opens the synthetic temporary file without delete sharing. Startup stops before TUN, reports the deletion failure, and retries against the same file. Cleanup succeeds after the child exits. Clearing the pending reference before deleting made the first retry return success while Windows still held the file. The test passed after restoration. No real credentials, network adapter, or external traffic were used.
