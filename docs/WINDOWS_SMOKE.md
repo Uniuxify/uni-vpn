@@ -48,6 +48,23 @@ Connect with a policy that has an explicit Direct rule, a Block rule, a VLESS ex
 
 To automate the system-tunnel portion, set `UNI_VPN_LIVE_TRAFFIC_LOG_TEST=1` with the Zapret app-connect flags below. The test opens the viewer through Settings, sends new HTTPS requests to pinned probe addresses, and checks the observed destination and route for each result. It also checks the timestamp switch and that closing the viewer clears the history.
 
+## Compare routing across Xray versions
+
+Install the pinned fixture with `scripts/install-xray.ps1`. Run the same loopback contract with the pinned core and an already trusted comparison executable. The tests read the pinned GeoSite and GeoIP files for both runs so a dataset change cannot obscure a core difference.
+
+```powershell
+Remove-Item Env:UNI_VPN_XRAY_PATH -ErrorAction SilentlyContinue
+flutter test test/xray_routing_integration_test.dart
+$env:UNI_VPN_XRAY_PATH = 'C:\path\to\trusted\xray.exe'
+try {
+    flutter test test/xray_routing_integration_test.dart
+} finally {
+    Remove-Item Env:UNI_VPN_XRAY_PATH
+}
+```
+
+Record both versions. The contract checks whether the generated TUN configuration passes Xray's validation, then sends loopback traffic to check route order, OR alternatives, category and IP matching, and selected inspector decisions. It also exercises process selectors and BitTorrent detection with local fixtures. Running an override with its own geodata, starting TUN, and reaching services through the VPS are separate checks.
+
 ## Automated IPv4 TUN check
 
 Close Uni VPN, disconnect other VPNs, and open an administrator PowerShell in the repository. Use `scripts/install-xray.ps1` to install the pinned fixture under `runtime/xray` and provide the ignored `secrets/subscription-url.txt` fixture. The test copies the verified core into temporary app storage and checks the running process path. Clear `UNI_VPN_XRAY_PATH` before this run. Then run:

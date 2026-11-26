@@ -4,7 +4,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/core_diagnostics.dart';
+import 'package:uni_vpn_client/application/geodata_loader_io.dart';
+import 'package:uni_vpn_client/application/xray_executable_io.dart';
+import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
+import 'package:uni_vpn_client/domain/route_inspector.dart';
 import 'package:uni_vpn_client/domain/standard_routing.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 
@@ -26,7 +30,17 @@ Future<void> _waitForTcp(int port) async {
 }
 
 void main() {
-  final executable = File('runtime/xray/v26.10.31/xray.exe').absolute;
+  final pinned = File('runtime/xray/$xrayVersion/xray.exe').absolute;
+  final compare = Platform.environment.containsKey('UNI_VPN_XRAY_PATH');
+  final skip = !Platform.isWindows || (!compare && !pinned.existsSync());
+  late File executable;
+  setUp(() async {
+    executable = compare ? await findXrayExecutable() : pinned;
+    // Keep the same rule data when changing only the core executable.
+    expect(File('${pinned.parent.path}/geosite.dat').existsSync(), isTrue);
+    expect(File('${pinned.parent.path}/geoip.dat').existsSync(), isTrue);
+  });
+  final environment = {'XRAY_LOCATION_ASSET': pinned.parent.path};
   final curl = File('${Platform.environment['SystemRoot']}/System32/curl.exe');
   test(
     'Real Xray enforces list order and hostname, IP, and process alternatives',
@@ -117,6 +131,20 @@ void main() {
           ],
         );
         final config = compileXrayConfig(policy, []);
+        final file = File('${root.path}/config.json');
+        await file.writeAsString(jsonEncode(config));
+        final validation = await Process.run(executable.path, [
+          'run',
+          '-test',
+          '-c',
+          file.path,
+        ], environment: environment);
+        expect(
+          validation.exitCode,
+          0,
+          reason:
+              'The core must accept the generated Windows TUN configuration.',
+        );
         // Replace only capture/transport fixtures; keep compiled routing untouched.
         config['inbounds'] = [
           {
@@ -126,40 +154,40 @@ void main() {
             'settings': <String, Object?>{},
           },
         ];
+        final hosts = <String, String>{
+          for (final name in [
+            'allowed.example.test',
+            'default.test',
+            'doubleclick.net',
+            'ad.doubleclick.net',
+            'process-control.test',
+          ])
+            name: '127.0.0.1',
+          'blocked.example.test': '198.51.100.2',
+          'either.test': '192.0.2.1',
+          'address-only.test': '198.51.100.1',
+          'domain-only.block-probe.test': '203.0.113.45',
+          'address-only.block-probe.test': '203.0.113.44',
+          'unmatched.block-probe.test': '203.0.113.45',
+          'yandex.ru': '5.255.255.70',
+          'mail.ru': '192.0.2.1',
+          'outside.test': '5.255.255.70',
+          'either-v6.test': '2001:db9::1',
+          'address-v6.test': '2001:db8:1234::1',
+          'unmatched-v6.test': '2001:db9::2',
+        };
         config['dns'] = {
-          'hosts': {
-            for (final name in [
-              'allowed.example.test',
-              'default.test',
-              'doubleclick.net',
-              'ad.doubleclick.net',
-              'process-control.test',
-            ])
-              name: '127.0.0.1',
-            'blocked.example.test': '198.51.100.2',
-            'either.test': '192.0.2.1',
-            'address-only.test': '198.51.100.1',
-            'domain-only.block-probe.test': '203.0.113.45',
-            'address-only.block-probe.test': '203.0.113.44',
-            'unmatched.block-probe.test': '203.0.113.45',
-            'yandex.ru': '5.255.255.70',
-            'mail.ru': '192.0.2.1',
-            'outside.test': '5.255.255.70',
-            'either-v6.test': '2001:db9::1',
-            'address-v6.test': '2001:db8:1234::1',
-            'unmatched-v6.test': '2001:db9::2',
-          },
+          'hosts': hosts,
           'servers': ['127.0.0.1'],
         };
         (config['outbounds'] as List<Map<String, Object?>>).first['settings'] =
             {'redirect': '127.0.0.1:${target.port}'};
-        final file = File('${root.path}/config.json');
         await file.writeAsString(jsonEncode(config));
-        process = await Process.start(
-          executable.path,
-          ['run', '-c', file.path],
-          environment: {'XRAY_LOCATION_ASSET': executable.parent.path},
-        );
+        process = await Process.start(executable.path, [
+          'run',
+          '-c',
+          file.path,
+        ], environment: environment);
         unawaited(diagnostics.consume(process.stdout));
         process.stderr.drain<void>();
         await _waitForTcp(port);
@@ -183,12 +211,36 @@ void main() {
           }
         }
 
-        expect(
-          await request('allowed.example.test'),
-          isTrue,
-          reason: 'Explicit allow must precede broad block.',
-        );
-        expect(await request('blocked.example.test'), isFalse);
+        final data = await WindowsGeoDataLoader(
+          selectCore: () async => (executable: pinned, comparison: false),
+        ).load(policy);
+        Future<void> compareInspection(String host, String pathName) async {
+          final route = inspectRoute(
+            policy,
+            domain: host,
+            ip: hosts[host],
+            categoryMatch: data.match,
+          );
+          expect(
+            route.conclusive,
+            isTrue,
+            reason: 'Inspection must resolve $host.',
+          );
+          final winner = route.winner;
+          expect(
+            winner?.name,
+            pathName,
+            reason: 'Inspect the winning path for $host.',
+          );
+          expect(
+            await request(host),
+            analyzePath(winner!).exit.exit == ExitKind.direct,
+            reason: 'The core and inspector must agree for $host.',
+          );
+        }
+
+        await compareInspection('allowed.example.test', 'Explicit allow');
+        await compareInspection('blocked.example.test', 'Broad block');
         expect(await request('zapret.test'), isTrue);
         final routeLog = diagnostics.trafficLog;
         for (var i = 0; i < 20 && routeLog.entries.length < 3; i++) {
@@ -215,25 +267,15 @@ void main() {
               .route,
           'Block',
         );
-        expect(
-          await request('either.test'),
-          isTrue,
-          reason: 'A match on the domain is sufficient.',
+        await compareInspection('either.test', 'Allow by domain or IP');
+        await compareInspection('address-only.test', 'Allow by domain or IP');
+        await compareInspection(
+          'domain-only.block-probe.test',
+          'Block by domain or IP',
         );
-        expect(
-          await request('address-only.test'),
-          isTrue,
-          reason: 'A match on the resolved IP is sufficient.',
-        );
-        expect(
-          await request('domain-only.block-probe.test'),
-          isFalse,
-          reason: 'Block must match the domain on an unrelated IP.',
-        );
-        expect(
-          await request('address-only.block-probe.test'),
-          isFalse,
-          reason: 'Block must match the IP under a different hostname.',
+        await compareInspection(
+          'address-only.block-probe.test',
+          'Block by domain or IP',
         );
         expect(
           await request('unmatched.block-probe.test'),
@@ -245,16 +287,8 @@ void main() {
           isTrue,
           reason: 'A destination matching both alternatives is accepted.',
         );
-        expect(
-          await request('mail.ru'),
-          isTrue,
-          reason: 'Geosite can match alone.',
-        );
-        expect(
-          await request('outside.test'),
-          isTrue,
-          reason: 'GeoIP can match alone.',
-        );
+        await compareInspection('mail.ru', 'Either category');
+        await compareInspection('outside.test', 'Either category');
         expect(
           await request('doubleclick.net'),
           isFalse,
@@ -330,7 +364,7 @@ void main() {
         await root.delete(recursive: true);
       }
     },
-    skip: !Platform.isWindows || !executable.existsSync(),
+    skip: skip,
     timeout: const Timeout(Duration(seconds: 40)),
   );
 
@@ -400,11 +434,11 @@ void main() {
       addTearDown(() => root.delete(recursive: true));
       final file = File('${root.path}/config.json');
       await file.writeAsString(jsonEncode(config));
-      final process = await Process.start(
-        executable.path,
-        ['run', '-c', file.path],
-        environment: {'XRAY_LOCATION_ASSET': executable.parent.path},
-      );
+      final process = await Process.start(executable.path, [
+        'run',
+        '-c',
+        file.path,
+      ], environment: environment);
       addTearDown(() async {
         process.kill();
         await process.exitCode.timeout(const Duration(seconds: 3));
@@ -460,6 +494,6 @@ void main() {
       expect(await viaTcp([0, ...handshake.skip(1)]), isEmpty);
       expect(await viaUdp([0, ...utpSyn.skip(1)]), isEmpty);
     },
-    skip: !Platform.isWindows || !executable.existsSync(),
+    skip: skip,
   );
 }
