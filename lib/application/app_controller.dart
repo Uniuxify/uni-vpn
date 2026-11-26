@@ -128,6 +128,7 @@ class AppController extends ChangeNotifier {
   bool zapretTestApplied = false;
   String? zapretTestProgress;
   bool xrayInstalled = false;
+  GeoDataSource geoDataSource = GeoDataSource.unavailable;
   bool xrayBusy = false;
   ConnectionStatus status = ConnectionStatus.disconnected;
   String error = '';
@@ -223,6 +224,7 @@ class AppController extends ChangeNotifier {
     _routingLoadFailed = false;
     subscriptionUrl = await repository.loadSubscriptionUrl();
     xrayInstalled = await xrayInstaller.isInstalled();
+    geoDataSource = await geoDataLoader.source(pinnedInstalled: xrayInstalled);
     zapretVersions = await zapretManager.installedVersions();
     final savedVersion = await repository.loadZapretVersion();
     zapretInstalled = zapretVersions.contains(savedVersion)
@@ -252,6 +254,7 @@ class AppController extends ChangeNotifier {
       if (!xrayInstalled) {
         throw StateError('Xray installation was not found after download.');
       }
+      geoDataSource = await geoDataLoader.source(pinnedInstalled: xrayInstalled);
     } finally {
       xrayBusy = false;
       notifyListeners();

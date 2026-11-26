@@ -615,7 +615,8 @@ void main() {
                 findExecutable: findExecutable,
               ),
               geoDataLoader: WindowsGeoDataLoader(
-                findExecutable: findExecutable,
+                selectCore: () =>
+                    selectXrayCore(supportDirectory: supportDirectory),
               ),
               verifyNetworkPrivileges: verifyWindowsNetworkPrivileges,
             )

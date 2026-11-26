@@ -4,6 +4,21 @@ import 'geodata_loader_io.dart'
 import '../domain/geodata.dart';
 import '../domain/policy.dart';
 import '../domain/route_inspector.dart';
+import 'xray_installer.dart';
+
+enum GeoDataSource {
+  pinned,
+  comparison,
+  unavailable;
+
+  String get description => switch (this) {
+    GeoDataSource.pinned =>
+      'Routing data bundled with verified Xray $xrayVersion.',
+    GeoDataSource.comparison => 'Routing data beside the comparison Xray executable. Its version is unverified.',
+    GeoDataSource.unavailable =>
+      'Routing data unavailable. Check the selected Xray core.',
+  };
+}
 
 class GeoDataSnapshot {
   const GeoDataSnapshot({
@@ -31,6 +46,7 @@ class GeoDataSnapshot {
 }
 
 abstract interface class GeoDataLoader {
+  Future<GeoDataSource> source({required bool pinnedInstalled});
   Future<GeoDataSnapshot> load(RoutingPolicy policy);
 }
 

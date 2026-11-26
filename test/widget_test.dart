@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import 'package:uni_vpn_client/application/geodata_loader.dart';
+import 'package:uni_vpn_client/application/geodata_loader_io.dart';
 import 'package:uni_vpn_client/domain/geodata.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -66,6 +67,10 @@ class FakeBackend implements VpnBackend {
 
 class _GeoDataStub implements GeoDataLoader {
   Future<void>? waiting;
+
+  @override
+  Future<GeoDataSource> source({required bool pinnedInstalled}) async =>
+      GeoDataSource.comparison;
 
   @override
   Future<GeoDataSnapshot> load(RoutingPolicy policy) async {
@@ -398,6 +403,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.drag(find.byType(ListView).last, const Offset(0, -1000));
       await tester.pumpAndSettle();
+      expect(
+        find.textContaining(GeoDataSource.comparison.description),
+        findsOneWidget,
+      );
       await tester.enterText(
         find.widgetWithText(TextField, 'Domain'),
         'www.example.com',
@@ -889,6 +898,7 @@ void main() {
       backend: FakeBackend(),
       zapretManager: MemoryZapretManager(),
       xrayInstaller: installer,
+      geoDataLoader: WindowsGeoDataLoader(environment: const {}),
     );
     await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));
@@ -905,6 +915,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(installer.installCount, 1);
     expect(find.text('Verified Xray v26.10.31 installed'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Routing data'),
+      220,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(
+      find.textContaining(GeoDataSource.pinned.description),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Other saves the chosen proxy profile', (tester) async {

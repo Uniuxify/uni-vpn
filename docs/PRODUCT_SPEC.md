@@ -102,6 +102,7 @@ Selector and destination nodes may appear at different positions in the drawing,
 - **UI:** shared phone-first design in a narrow portrait Windows window, one main connection control, a typed graph, equivalent path list/editor, profile management, Zapret management, and diagnostics.
 - **Policy service:** validates graph shapes and selector logic, resolves precedence, computes effective paths, and generates backend configurations. It must be testable without a running UI.
 - **Rule-data manager:** pins and updates compatible `geosite` and `geoip` datasets, validates referenced categories, records dataset provenance/version, and supports rollback. Explain that category membership and IP geolocation are approximations that can change.
+- Settings identifies routing data from the pinned Xray release, a locally selected comparison executable, or an unavailable core. Category inspection reports the actual source used without exposing local paths.
 - **Xray adapter:** manages the pinned Xray-core version, profile import, configuration validation, lifecycle, TUN/system-routing integration, and logs with secrets redacted.
 - The Settings installer can repair an incomplete Xray installation. Verify the complete replacement before moving the old directory aside and preserve that directory for recovery.
 - **Zapret adapter:** manages the pinned Windows package, release metadata, strategy selection, test execution, lifecycle, and update rollback. Use official release assets; verify source and integrity before execution.

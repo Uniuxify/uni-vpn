@@ -10,9 +10,11 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/credential_store_io.dart';
+import 'package:uni_vpn_client/application/geodata_loader_io.dart';
 import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/application/windows_privileges.dart';
+import 'package:uni_vpn_client/application/xray_executable_io.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/application/xray_installer_io.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
@@ -235,6 +237,13 @@ void main() {
         backend: _OfflineBackend(),
         zapretManager: MemoryZapretManager(),
         xrayInstaller: installer,
+        geoDataLoader: WindowsGeoDataLoader(
+          environment: const {},
+          selectCore: () => selectXrayCore(
+            supportDirectory: () async => support,
+            environment: const {},
+          ),
+        ),
       );
       try {
         final release = await Directory('${support.path}/xray/$xrayVersion')
@@ -293,6 +302,17 @@ void main() {
               'Settings must confirm the pinned release after verification.',
         );
         expect(install, findsNothing);
+        await tester.scrollUntilVisible(
+          find.text('Routing data'),
+          220,
+          scrollable: settingsList,
+        );
+        expect(
+          find.textContaining(
+            'Routing data bundled with verified Xray $xrayVersion.',
+          ),
+          findsOneWidget,
+        );
 
         final marker = File('${release.path}/.verified-release');
         expect(

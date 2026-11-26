@@ -8,11 +8,33 @@ import 'geodata_loader.dart';
 import 'xray_executable_io.dart';
 
 class WindowsGeoDataLoader implements GeoDataLoader {
-  WindowsGeoDataLoader({Future<File> Function()? findExecutable})
-    : _findExecutable =
-          findExecutable ??
-          (() => findXrayExecutable(action: 'inspecting geodata'));
-  final Future<File> Function() _findExecutable;
+  WindowsGeoDataLoader({
+    Future<XrayCoreSelection> Function()? selectCore,
+    Map<String, String>? environment,
+  }) : _environment = environment ?? Platform.environment,
+       _selectCore =
+           selectCore ??
+           (() => selectXrayCore(
+             action: 'inspecting geodata',
+             environment: environment,
+           ));
+  final Map<String, String> _environment;
+  final Future<XrayCoreSelection> Function() _selectCore;
+
+  GeoDataSource _source(XrayCoreSelection core) =>
+      core.comparison ? GeoDataSource.comparison : GeoDataSource.pinned;
+
+  @override
+  Future<GeoDataSource> source({required bool pinnedInstalled}) async {
+    if (!_environment.containsKey('UNI_VPN_XRAY_PATH')) {
+      return pinnedInstalled ? GeoDataSource.pinned : GeoDataSource.unavailable;
+    }
+    try {
+      return _source(await _selectCore());
+    } catch (_) {
+      return GeoDataSource.unavailable;
+    }
+  }
 
   @override
   Future<GeoDataSnapshot> load(RoutingPolicy policy) async {
@@ -30,11 +52,12 @@ class WindowsGeoDataLoader implements GeoDataLoader {
         .toSet();
     if (sites.isEmpty && ips.isEmpty) return const GeoDataSnapshot();
     try {
-      final executable = await _findExecutable();
+      final core = await _selectCore();
+      final source = _source(core).description;
       Future<Uint8List?> read(String name) async {
         try {
           final file = File(
-            '${executable.parent.path}${Platform.pathSeparator}$name.dat',
+            '${core.executable.parent.path}${Platform.pathSeparator}$name.dat',
           );
           if (await file.length() > 64 * 1024 * 1024) return null;
           return await file.readAsBytes();
@@ -72,7 +95,7 @@ class WindowsGeoDataLoader implements GeoDataLoader {
           sites: foundSites,
           ips: foundIps,
           note:
-              '${foundSites.length + foundIps.length}/${sites.length + ips.length} categories read from selected Xray data files. Missing or unsupported matches remain uncertain; category membership is approximate.',
+              '$source ${foundSites.length + foundIps.length}/${sites.length + ips.length} categories read. Missing or unsupported matches remain uncertain; category membership is approximate.',
         );
       });
     } catch (_) {

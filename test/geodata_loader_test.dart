@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uni_vpn_client/application/geodata_loader.dart';
 import 'package:uni_vpn_client/application/geodata_loader_io.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/route_inspector.dart';
@@ -38,11 +39,18 @@ void main() {
       priority: 0,
     );
     final policy = RoutingPolicy(paths: [path], defaultExit: ExitKind.block);
+    final comparison = await File('${root.path}/comparison.exe').create();
     final loader = WindowsGeoDataLoader(
-      findExecutable: () async => File('${root.path}/xray.exe'),
+      environment: {'UNI_VPN_XRAY_PATH': comparison.path},
+    );
+    expect(
+      await loader.source(pinnedInstalled: true),
+      GeoDataSource.comparison,
     );
     final data = await loader.load(policy);
     expect(data.note, contains('2/2 categories'));
+    expect(data.note, contains(GeoDataSource.comparison.description));
+    expect(data.note, isNot(contains(comparison.path)));
     expect(
       inspectRoute(
         policy,
@@ -83,5 +91,10 @@ void main() {
     );
     await siteFile.writeAsBytes([10, 99, 1]);
     expect((await loader.load(policy)).sites, isEmpty);
+    await comparison.delete();
+    expect(
+      await loader.source(pinnedInstalled: true),
+      GeoDataSource.unavailable,
+    );
   });
 }

@@ -2037,11 +2037,12 @@ class _SettingsScreenState extends State<_SettingsScreen> {
         ),
       ),
       const SizedBox(height: 13),
-      const _SettingsCard(
+      _SettingsCard(
         title: 'Routing data',
         child: Text(
-          'Geosite and GeoIP categories are interpreted by the Xray rule data.',
-          style: TextStyle(color: _muted, fontSize: 12),
+          '${widget.controller.geoDataSource.description}\n'
+          'GeoSite and GeoIP membership can change between releases.',
+          style: const TextStyle(color: _muted, fontSize: 12),
         ),
       ),
       const SizedBox(height: 13),

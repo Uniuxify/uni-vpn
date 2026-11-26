@@ -73,6 +73,11 @@ void main() {
       await wintun.create();
 
       expect((await resolve()).uri, executable.uri);
+      final selected = await selectXrayCore(
+        supportDirectory: () async => support,
+        environment: const {},
+      );
+      expect(selected.comparison, isFalse);
     },
   );
 
