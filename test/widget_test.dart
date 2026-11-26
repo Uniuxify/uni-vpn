@@ -492,7 +492,7 @@ void main() {
       );
     },
   );
-  testWidgets('Graph explains a shadowed path without changing policy', (
+  testWidgets('Routing explains overlaps and shadowed paths without editing', (
     tester,
   ) async {
     final broad = createPath(
@@ -507,8 +507,17 @@ void main() {
       exit: ExitKind.direct,
       priority: 1,
     );
+    final partial = createPath(
+      name: 'Partial',
+      conditions: const [
+        Condition(ConditionKind.domain, 'chat.example.com'),
+        Condition(ConditionKind.domain, 'other.test'),
+      ],
+      exit: ExitKind.direct,
+      priority: 2,
+    );
     final repository = MemoryRepository()
-      ..policy = RoutingPolicy(paths: [broad, narrow]);
+      ..policy = RoutingPolicy(paths: [broad, narrow, partial]);
     final controller = AppController(
       repository: repository,
       backend: FakeBackend(),
@@ -534,7 +543,15 @@ void main() {
       find.textContaining('Shadowed by Broad: this path cannot win.'),
       findsOneWidget,
     );
-    expect(repository.policy.paths.map((p) => p.id), [broad.id, narrow.id]);
+    expect(
+      find.textContaining('Overlaps Broad, which comes first.'),
+      findsOneWidget,
+    );
+    expect(repository.policy.paths.map((p) => p.id), [
+      broad.id,
+      narrow.id,
+      partial.id,
+    ]);
   });
   testWidgets('Connection error offers cleanup without reconnecting', (
     tester,

@@ -606,7 +606,7 @@ class _GraphScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final paths = [...controller.policy.paths]
       ..sort((a, b) => a.priority.compareTo(b.priority));
-    final shadowed = shadowedPaths(controller.policy);
+    final conflicts = pathConflicts(controller.policy);
     final canSwitch =
         !controller.busy && controller.status != ConnectionStatus.connected;
     return ListView(
@@ -728,7 +728,13 @@ class _GraphScreen extends StatelessWidget {
             child: ListTile(
               title: Text(path.name),
               subtitle: Text(
-                '${analyzePath(path).processor == null ? '' : 'Zapret → '}${analyzePath(path).exit.exit!.name}${shadowed.containsKey(path.id) ? '\nShadowed by ${shadowed[path.id]!.name}: this path cannot win.' : ''}',
+                [
+                  '${analyzePath(path).processor == null ? '' : 'Zapret → '}${analyzePath(path).exit.exit!.name}',
+                  if (conflicts[path.id] case final conflict?)
+                    conflict.shadowed
+                        ? 'Shadowed by ${conflict.earlier.name}: this path cannot win.'
+                        : 'Overlaps ${conflict.earlier.name}, which comes first.',
+                ].join('\n'),
               ),
               onTap: () => _edit(context, path),
               trailing: Row(

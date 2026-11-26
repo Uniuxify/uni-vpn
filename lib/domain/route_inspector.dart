@@ -107,39 +107,58 @@ RouteMatch _matches(
   }
 }
 
-int? _ipv4(String value) {
-  final parts = value.split('.');
-  if (parts.length != 4) return null;
-  var result = 0;
-  for (final part in parts) {
-    final octet = int.tryParse(part);
-    if (octet == null || octet < 0 || octet > 255) return null;
-    result = (result << 8) | octet;
-  }
-  return result;
-}
-
-/// Returns only proven containment by a single earlier enabled path.
-/// Absence from this map does not prove that paths never overlap.
-Map<String, RoutePath> shadowedPaths(RoutingPolicy policy) {
+/// Reports a proven intersection with an earlier enabled path. Prefer full
+/// containment when one earlier path covers all of the later path's conditions.
+Map<String, ({RoutePath earlier, bool shadowed})> pathConflicts(
+  RoutingPolicy policy,
+) {
   validatePolicy(policy);
   final ordered = policy.paths.where((path) => path.enabled).toList()
     ..sort((a, b) => a.priority.compareTo(b.priority));
-  final result = <String, RoutePath>{};
+  final selectors = ordered
+      .map(
+        (path) => _expandGroups(analyzePath(path).selector.conditions).toList(),
+      )
+      .toList();
+  final result = <String, ({RoutePath earlier, bool shadowed})>{};
   for (var index = 0; index < ordered.length; index++) {
-    final later = analyzePath(ordered[index]).selector.conditions;
-    for (final earlier in ordered.take(index)) {
-      final conditions = analyzePath(earlier).selector.conditions;
-      if (selectorCovers(conditions, later)) {
-        result[ordered[index].id] = earlier;
+    final id = ordered[index].id;
+    final later = selectors[index];
+    for (var previous = 0; previous < index; previous++) {
+      final earlier = selectors[previous];
+      if (_selectorCovers(earlier, later)) {
+        result[id] = (earlier: ordered[previous], shadowed: true);
         break;
+      }
+      if (!result.containsKey(id) &&
+          earlier.any(
+            (a) => later.any((b) => _covers(a, b) || _covers(b, a)),
+          )) {
+        result[id] = (earlier: ordered[previous], shadowed: false);
       }
     }
   }
   return result;
 }
 
+Iterable<Condition> _expandGroups(List<Condition> conditions) sync* {
+  for (final condition in conditions) {
+    if (condition.kind == ConditionKind.serviceGroup) {
+      for (final suffix in serviceGroupById(
+        condition.value.trim(),
+      )!.domainSuffixes) {
+        yield Condition(ConditionKind.domainSuffix, suffix);
+      }
+    } else {
+      yield condition;
+    }
+  }
+}
+
 bool selectorCovers(List<Condition> broad, List<Condition> narrow) =>
+    _selectorCovers(_expandGroups(broad).toList(), _expandGroups(narrow));
+
+bool _selectorCovers(List<Condition> broad, Iterable<Condition> narrow) =>
     narrow.every(
       (candidate) => broad.any((condition) => _covers(condition, candidate)),
     );
@@ -153,36 +172,22 @@ bool _covers(Condition broad, Condition narrow) {
           : a == b)) {
     return true;
   }
-  List<String>? domains(Condition condition) => switch (condition.kind) {
-    ConditionKind.domainSuffix => [condition.value.toLowerCase()],
-    ConditionKind.serviceGroup => serviceGroupById(
-      condition.value.toLowerCase(),
-    )!.domainSuffixes,
-    _ => null,
-  };
-  final suffixes = domains(broad);
-  if (suffixes != null) {
-    final candidates = narrow.kind == ConditionKind.domain
-        ? [b]
-        : domains(narrow);
-    return candidates != null &&
-        candidates.every(
-          (candidate) => suffixes.any(
-            (suffix) => candidate == suffix || candidate.endsWith('.$suffix'),
-          ),
-        );
+  if (broad.kind == ConditionKind.domainSuffix &&
+      (narrow.kind == ConditionKind.domain ||
+          narrow.kind == ConditionKind.domainSuffix)) {
+    return b == a || b.endsWith('.$a');
   }
-  if (broad.kind == ConditionKind.cidr) {
-    if (narrow.kind == ConditionKind.ip) {
-      return _matches(broad, null, b) == RouteMatch.yes;
-    }
-    if (narrow.kind == ConditionKind.cidr) {
-      final first = a.split('/');
-      final second = b.split('/');
-      if (_ipv4(first[0]) == null || _ipv4(second[0]) == null) return false;
-      return int.parse(first[1]) <= int.parse(second[1]) &&
-          _matches(broad, null, second[0]) == RouteMatch.yes;
-    }
+  if ((broad.kind == ConditionKind.ip || broad.kind == ConditionKind.cidr) &&
+      (narrow.kind == ConditionKind.ip || narrow.kind == ConditionKind.cidr)) {
+    final first = a.split('/');
+    final second = b.split('/');
+    final firstBits = _prefix(first);
+    return firstBits <= _prefix(second) &&
+        ipInNetwork(second.first, first.first, firstBits);
   }
   return false;
 }
+
+int _prefix(List<String> network) => network.length == 2
+    ? int.parse(network.last)
+    : (network.first.contains(':') ? 128 : 32);

@@ -21,20 +21,20 @@ void main() {
     final other = rule('Boundary', 2, [
       const Condition(ConditionKind.domain, 'notexample.com'),
     ]);
-    expect(shadowedPaths(RoutingPolicy(paths: [other, narrow, broad])), {
-      narrow.id: broad,
+    expect(pathConflicts(RoutingPolicy(paths: [other, narrow, broad])), {
+      narrow.id: (earlier: broad, shadowed: true),
     });
     expect(
-      shadowedPaths(
+      pathConflicts(
         RoutingPolicy(paths: [broad.copyWith(enabled: false), narrow]),
       ),
       isEmpty,
     );
     expect(
-      shadowedPaths(
+      pathConflicts(
         RoutingPolicy(paths: [broad.copyWith(priority: 3), narrow]),
       ),
-      isEmpty,
+      {broad.id: (earlier: narrow, shadowed: false)},
     );
     final net = rule('Network', 0, [
       const Condition(ConditionKind.cidr, '192.0.2.128/25'),
@@ -45,8 +45,8 @@ void main() {
     final outside = rule('Outside', 2, [
       const Condition(ConditionKind.ip, '192.0.2.127'),
     ]);
-    expect(shadowedPaths(RoutingPolicy(paths: [net, subnet, outside])), {
-      subnet.id: net,
+    expect(pathConflicts(RoutingPolicy(paths: [net, subnet, outside])), {
+      subnet.id: (earlier: net, shadowed: true),
     });
   });
 
@@ -71,10 +71,13 @@ void main() {
         const Condition(ConditionKind.domain, 'elsewhere.test'),
       ]);
       expect(
-        shadowedPaths(
+        pathConflicts(
           RoutingPolicy(paths: [alternatives, domain, geo, site, partial]),
         ),
-        {domain.id: alternatives},
+        {
+          domain.id: (earlier: alternatives, shadowed: true),
+          partial.id: (earlier: alternatives, shadowed: false),
+        },
       );
       final group = rule('Discord', 0, [
         const Condition(ConditionKind.serviceGroup, 'discord'),
@@ -82,9 +85,42 @@ void main() {
       final endpoint = rule('Discord endpoint', 1, [
         const Condition(ConditionKind.domainSuffix, 'cdn.discord.com'),
       ]);
-      expect(shadowedPaths(RoutingPolicy(paths: [group, endpoint])), {
-        endpoint.id: group,
+      expect(pathConflicts(RoutingPolicy(paths: [group, endpoint])), {
+        endpoint.id: (earlier: group, shadowed: true),
       });
     },
   );
+
+  test('An exact service host overlaps the later group', () {
+    final earlier = rule('Voice host', 0, [
+      const Condition(ConditionKind.domain, 'voice.discord.media'),
+    ]);
+    final group = rule('Discord group', 1, [
+      const Condition(ConditionKind.serviceGroup, 'discord'),
+    ]);
+    expect(pathConflicts(RoutingPolicy(paths: [earlier, group])), {
+      group.id: (earlier: earlier, shadowed: false),
+    });
+  });
+
+  test('IPv6 networks shadow contained addresses and networks only', () {
+    final network = rule('IPv6 network', 0, [
+      const Condition(ConditionKind.cidr, '2001:db8:1::/48'),
+    ]);
+    final subnet = rule('IPv6 subnet', 1, [
+      const Condition(ConditionKind.cidr, '2001:0DB8:1:2::/64'),
+    ]);
+    final outside = rule('Outside network', 2, [
+      const Condition(ConditionKind.ip, '2001:db8:10::1'),
+    ]);
+    final otherFamily = rule('IPv4 only', 3, [
+      const Condition(ConditionKind.cidr, '192.0.2.0/24'),
+    ]);
+    expect(
+      pathConflicts(
+        RoutingPolicy(paths: [network, subnet, outside, otherFamily]),
+      ),
+      {subnet.id: (earlier: network, shadowed: true)},
+    );
+  });
 }
