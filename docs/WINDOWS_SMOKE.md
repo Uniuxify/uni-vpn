@@ -2,6 +2,10 @@
 
 Status: Manual release gate. Run on Windows with a working VLESS + REALITY subscription and administrator rights. Record the results without sharing credentials, subscription URLs, or public IP addresses.
 
+## Start the portable release
+
+Verify the ZIP and manifest using the [portable preview instructions](PORTABLE_WINDOWS.md). Extract the archive on a test machine with no previous Uni VPN installation. Record the Windows edition and build, display scaling, and whether the Visual C++ runtime had to be installed. Launch the extracted executable as a standard user and check that it opens the portrait Home window, switches to Routing and Settings, and closes normally. Record whether the Settings dependency installs and system tunnel checks below were exercised from the packaged application or from the development test runner.
+
 ## Install Xray from Settings
 
 The opt-in native smoke uses a temporary support directory and downloads the pinned official Xray archive from GitHub. It exercises the Settings button, validates the installed state and verification marker, and runs the installed binary with `version`. It does not require administrator rights, a subscription, or a TUN connection.

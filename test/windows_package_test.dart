@@ -129,6 +129,77 @@ void main() {
       expect(hash.exitCode, 0);
       expect(entry['sha256'], hash.stdout.toString().trim().toLowerCase());
     }
+    Future<ProcessResult> verifyArchive() => _powershell([
+      '-NoProfile',
+      '-NonInteractive',
+      '-File',
+      File('scripts/verify-windows-package.ps1').absolute.path,
+      '-ArchivePath',
+      archive.path,
+    ]);
+    final verified = await verifyArchive();
+    expect(verified.exitCode, 0, reason: '${verified.stderr}');
+    expect(verified.stdout, contains('${entries.length} packaged files'));
+
+    final sidecar = File('${archive.path}.sha256');
+    final originalSidecar = await sidecar.readAsString();
+    await sidecar.writeAsString(
+      originalSidecar.replaceFirst(RegExp(r'^[a-f0-9]{64}'), '0' * 64),
+    );
+    final wrongArchiveHash = await verifyArchive();
+    expect(wrongArchiveHash.exitCode, isNot(0));
+    expect(
+      wrongArchiveHash.stderr,
+      contains('Windows archive checksum mismatch'),
+    );
+    await sidecar.writeAsString(originalSidecar);
+
+    Future<void> alterArchive(String path, String contents) async {
+      final edit = await _powershell(
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          r'''
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$item = Get-Item -LiteralPath $env:PACKAGE_ARCHIVE
+$zip = [IO.Compression.ZipFile]::Open($item.FullName, 'Update')
+try {
+    $root = [IO.Path]::GetFileNameWithoutExtension($item.Name)
+    $name = "$root\$env:PACKAGE_ENTRY"
+    $existing = $zip.GetEntry($name)
+    if ($null -ne $existing) { $existing.Delete() }
+    $writer = [IO.StreamWriter]::new($zip.CreateEntry($name).Open())
+    try { $writer.Write($env:PACKAGE_CONTENTS) } finally { $writer.Dispose() }
+} finally { $zip.Dispose() }
+$hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$($item.FullName).sha256", "$hash  $($item.Name)")
+''',
+        ],
+        environment: {
+          'PACKAGE_ARCHIVE': archive.path,
+          'PACKAGE_ENTRY': path,
+          'PACKAGE_CONTENTS': contents,
+        },
+      );
+      expect(edit.exitCode, 0, reason: '${edit.stderr}');
+    }
+
+    final originalArchive = await archive.readAsBytes();
+    await alterArchive('uni_vpn_client.exe', 'RUNNER');
+    final changedBinary = await verifyArchive();
+    expect(changedBinary.exitCode, isNot(0));
+    expect(
+      changedBinary.stderr,
+      contains('Windows package file checksum mismatch: uni_vpn_client.exe'),
+    );
+    await archive.writeAsBytes(originalArchive);
+    await alterArchive('extra.dll', 'unlisted');
+    final extraFile = await verifyArchive();
+    expect(extraFile.exitCode, isNot(0));
+    expect(extraFile.stderr, contains('files missing from its manifest'));
+
     final repeated = await packageRunner();
     expect(repeated.exitCode, isNot(0));
   }, skip: !Platform.isWindows ? 'Windows packaging contract.' : false);
