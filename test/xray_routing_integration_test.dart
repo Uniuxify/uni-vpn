@@ -369,6 +369,98 @@ void main() {
   );
 
   test(
+    'Real Xray routes an IP-addressed TLS voice connection by its Discord SNI',
+    () async {
+      final loopback = InternetAddress.loopbackIPv4;
+      final target = await ServerSocket.bind(loopback, 0);
+      addTearDown(target.close);
+      final received = <List<int>>[];
+      target.listen((socket) {
+        socket.listen((data) {
+          received.add(data);
+          // This fixture only observes the ClientHello.
+          socket.destroy();
+        }, onDone: socket.destroy);
+      });
+      final reserved = await ServerSocket.bind(loopback, 0);
+      final port = reserved.port;
+      await reserved.close();
+      final discord = standardRoutingPolicy().paths.singleWhere(
+        (path) => path.id == 'standard-discord',
+      );
+      final config = compileXrayConfig(
+        RoutingPolicy(paths: [discord], defaultExit: ExitKind.block),
+        [],
+      );
+      const voiceHost = 'voice-probe.discord.media';
+      // If route-only sniffing regresses, keep the attempted dial on loopback.
+      config['dns'] = {
+        'hosts': {voiceHost: '127.0.0.2'},
+        'servers': [loopback.address],
+      };
+      (config['outbounds'] as List<Map<String, Object?>>).first['settings'] = {
+        'domainStrategy': 'UseIPv4',
+      };
+      final sniffing =
+          (config['inbounds'] as List<Map<String, Object?>>).single['sniffing'];
+      config['inbounds'] = [
+        {
+          'listen': loopback.address,
+          'port': port,
+          'protocol': 'dokodemo-door',
+          'settings': {
+            'address': loopback.address,
+            'port': target.port,
+            'network': 'tcp',
+          },
+          'sniffing': sniffing,
+        },
+      ];
+      final root = await Directory.systemTemp.createTemp(
+        'uni-vpn-voice-route-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final file = File.fromUri(root.uri.resolve('config.json'));
+      await file.writeAsString(jsonEncode(config));
+      final process = await Process.start(executable.path, [
+        'run',
+        '-c',
+        file.path,
+      ], environment: environment);
+      addTearDown(() async {
+        process.kill();
+        await process.exitCode.timeout(const Duration(seconds: 3));
+      });
+      process.stdout.drain<void>();
+      process.stderr.drain<void>();
+      await _waitForTcp(port);
+
+      Future<void> sendClientHello(String sni) async {
+        final socket = await Socket.connect(loopback, port);
+        try {
+          final tls = await SecureSocket.secure(
+            socket,
+            host: sni,
+          ).timeout(const Duration(seconds: 3));
+          tls.destroy();
+          fail('The raw TCP target must never complete a TLS handshake.');
+        } on HandshakeException {
+          // Both the target and Blackhole close without negotiating TLS.
+        } finally {
+          socket.destroy();
+        }
+      }
+
+      await sendClientHello('unrelated.test');
+      expect(received, isEmpty, reason: 'The unrelated SNI must use Block.');
+      await sendClientHello(voiceHost);
+      expect(received, hasLength(1), reason: 'Discord SNI must select Direct.');
+      expect(received.single.first, 0x16, reason: 'TLS handshake record');
+    },
+    skip: skip,
+  );
+
+  test(
     'Real Xray selects the Standard BitTorrent route for TCP and UDP',
     () async {
       final loopback = InternetAddress.loopbackIPv4;
