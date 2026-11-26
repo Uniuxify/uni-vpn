@@ -498,6 +498,8 @@ void main() {
       Platform.environment['UNI_VPN_LIVE_ZAPRET_PROXY_EXIT_TEST'] == '1';
   final testTrafficLog =
       appOrder && Platform.environment['UNI_VPN_LIVE_TRAFFIC_LOG_TEST'] == '1';
+  final testStunProcess =
+      Platform.environment['UNI_VPN_LIVE_UDP_PROCESS_TEST'] == '1';
   final physicalCapture =
       Platform.environment['UNI_VPN_LIVE_ZAPRET_PHYSICAL_INTERFACE'] == '1';
   final strategy =
@@ -656,7 +658,15 @@ void main() {
             ),
           createPath(
             name: 'VLESS STUN fixture',
-            conditions: [Condition(ConditionKind.ip, stunServer.address)],
+            conditions: [
+              if (testStunProcess)
+                Condition(
+                  ConditionKind.process,
+                  File(Platform.resolvedExecutable).uri.pathSegments.last,
+                )
+              else
+                Condition(ConditionKind.ip, stunServer.address),
+            ],
             exit: ExitKind.vless,
             profileId: profile.id,
             priority: 25,
@@ -1101,12 +1111,39 @@ void main() {
                 reason: 'The explicit VLESS path must change its public IPv4.',
               );
             }
-            stunPhases['during'] = await _checkStunPhase(
-              stunServer,
-              stunBaseline,
-              withZapret ? 'during' : 'TUN',
-              baseRoute,
-            );
+            final traffic = backend.coreDiagnostics.trafficLog;
+            if (testStunProcess) traffic.setRecording(true);
+            try {
+              stunPhases['during'] = await _checkStunPhase(
+                stunServer,
+                stunBaseline,
+                withZapret ? 'during' : 'TUN',
+                baseRoute,
+              );
+              if (testStunProcess) {
+                final destination = 'udp:${stunServer.address}:3478';
+                bool observedProxy() => traffic.entries.any(
+                  (entry) =>
+                      entry.destination == destination &&
+                      entry.route == 'Proxy',
+                );
+                final deadline = DateTime.now().add(const Duration(seconds: 2));
+                while (!observedProxy() && DateTime.now().isBefore(deadline)) {
+                  await Future<void>.delayed(const Duration(milliseconds: 50));
+                }
+                expect(
+                  observedProxy(),
+                  isTrue,
+                  reason:
+                      'UDP from the matched process must log a Proxy decision.',
+                );
+                debugPrint(
+                  'The process-only route logged Proxy for the UDP probe.',
+                );
+              }
+            } finally {
+              if (testStunProcess) traffic.setRecording(false);
+            }
             expect(
               (await _request(_blockedHost, address: blockedAddress)).exitCode,
               anyOf(7, 28, 35, 52, 56),

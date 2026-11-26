@@ -91,6 +91,8 @@ The test checks the Windows token and the selected physical IPv4 route before st
 
 The automated check also sends a UDP binding request to [Cloudflare's STUN service](https://developers.cloudflare.com/realtime/turn/#service-address-and-ports). It checks the Windows route for the exact IPv4 destination of the request, requires the reflected IPv4 to differ from the direct baseline while TUN is connected, and verifies that both the physical route and the baseline IPv4 return after disconnect. This checks UDP through TUN independently of any Discord account or session.
 
+Set `UNI_VPN_LIVE_UDP_PROCESS_TEST=1` together with `UNI_VPN_LIVE_TUN_TEST=1` to replace the STUN destination IP rule with the Windows executable name of the native test runner. Keep Zapret disabled for the first comparison. The test requires a Proxy route decision for the exact UDP probe in addition to the reflected IPv4 comparison and route restoration. Clear both flags after the run. This isolates system TUN process matching from Discord's own voice negotiation.
+
 The test also queries Windows for the selected route to a public IPv6 address before Connect, while connected, and after Disconnect. It requires `uni-vpn` during the connection and the original route state after Disconnect. The check sends no IPv6 traffic. A dual-stack host and IPv6-capable VPS are needed to verify forwarding and bypass behavior separately.
 
 Set `UNI_VPN_LIVE_IPV6_EGRESS_TEST=1` to add an IPv6 HTTPS probe through VLESS. It resolves one AAAA record for [the ipify IPv6 endpoint](https://www.ipify.org/), keeps that destination fixed, and verifies that the public IPv6 is different while connected and that baseline behavior returns after disconnect. The result reports statuses without printing addresses.

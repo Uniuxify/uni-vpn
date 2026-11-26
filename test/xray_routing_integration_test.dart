@@ -374,7 +374,7 @@ void main() {
       final loopback = InternetAddress.loopbackIPv4;
       final target = await ServerSocket.bind(loopback, 0);
       addTearDown(target.close);
-      final udpTarget = await RawDatagramSocket.bind(loopback, target.port);
+      final udpTarget = await RawDatagramSocket.bind(loopback, 0);
       addTearDown(udpTarget.close);
       udpTarget.listen((event) {
         if (event != RawSocketEvent.read) return;
@@ -394,6 +394,9 @@ void main() {
       final reserved = await ServerSocket.bind(loopback, 0);
       final port = reserved.port;
       await reserved.close();
+      final reservedUdp = await RawDatagramSocket.bind(loopback, 0);
+      final udpPort = reservedUdp.port;
+      reservedUdp.close();
       final discord = standardRoutingPolicy().paths.singleWhere(
         (path) => path.id == 'standard-discord',
       );
@@ -426,17 +429,21 @@ void main() {
       final sniffing =
           (config['inbounds'] as List<Map<String, Object?>>).single['sniffing'];
       config['inbounds'] = [
-        {
-          'listen': loopback.address,
-          'port': port,
-          'protocol': 'dokodemo-door',
-          'settings': {
-            'address': loopback.address,
-            'port': target.port,
-            'network': 'tcp,udp',
+        for (final (network, inboundPort, destinationPort) in [
+          ('tcp', port, target.port),
+          ('udp', udpPort, udpTarget.port),
+        ])
+          {
+            'listen': loopback.address,
+            'port': inboundPort,
+            'protocol': 'dokodemo-door',
+            'settings': {
+              'address': loopback.address,
+              'port': destinationPort,
+              'network': network,
+            },
+            'sniffing': sniffing,
           },
-          'sniffing': sniffing,
-        },
       ];
       final root = await Directory.systemTemp.createTemp(
         'uni-vpn-voice-route-',
@@ -490,12 +497,12 @@ void main() {
           .where((packet) => packet != null)
           .first;
       const payload = [0x56, 0x4f, 0x49, 0x43, 0x45];
-      expect(udpClient.send(payload, loopback, port), payload.length);
+      expect(udpClient.send(payload, loopback, udpPort), payload.length);
       expect((await reply.timeout(const Duration(seconds: 3)))?.data, payload);
 
       final voiceDecisions = <String, String>{
         'tcp:$voiceHost:${target.port}': 'Zapret → Direct',
-        'udp:${loopback.address}:${target.port}': 'Direct',
+        'udp:${loopback.address}:${udpTarget.port}': 'Direct',
         'tcp:unrelated.test:${target.port}': 'Block',
       };
       Map<String, String> observedDecisions() => {
