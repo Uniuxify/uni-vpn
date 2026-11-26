@@ -48,7 +48,7 @@ class AppController extends ChangeNotifier {
        xrayInstaller = xrayInstaller ?? createXrayInstaller() {
     this.ruleDataValidator = ruleDataValidator ?? createRuleDataValidator();
     this.geoDataLoader = geoDataLoader ?? createGeoDataLoader();
-    _backendSubscription = backend.unexpectedExits.listen(_onBackendExit);
+    _backendSubscription = backend.unexpectedExits.listen(_onComponentExit);
     final diagnosticSource = backend;
     if (diagnosticSource is CoreDiagnosticSource) {
       _coreDiagnostics =
@@ -56,7 +56,7 @@ class AppController extends ChangeNotifier {
       _coreDiagnostics!.addListener(notifyListeners);
     }
     _zapretSubscription = this.zapretManager.unexpectedExits.listen(
-      _onZapretExit,
+      _onComponentExit,
     );
     this.zapretStrategyTester =
         zapretStrategyTester ??
@@ -166,7 +166,11 @@ class AppController extends ChangeNotifier {
     _cleanupRequired = false;
   }
 
-  Future<void> _onBackendExit(String message) async {
+  Future<void> _onComponentExit(String message) async {
+    if (status == ConnectionStatus.connecting) {
+      _componentFailure ??= message;
+      return;
+    }
     if (status != ConnectionStatus.connected) return;
     busy = true;
     status = ConnectionStatus.error;
@@ -182,12 +186,11 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  void _onZapretExit(String message) {
-    if (status == ConnectionStatus.connecting) {
-      _componentFailure = message;
-      return;
+  void _checkStartupHealth() {
+    _checkConnectCancelled();
+    if (_componentFailure case final failure?) {
+      throw StateError(failure);
     }
-    _onBackendExit(message);
   }
 
   @override
@@ -803,13 +806,10 @@ class AppController extends ChangeNotifier {
               bindToPhysicalInterface: true,
             );
           }
-          _checkConnectCancelled();
+          _checkStartupHealth();
         },
       );
-      _checkConnectCancelled();
-      if (_componentFailure != null) {
-        throw StateError(_componentFailure!);
-      }
+      _checkStartupHealth();
       status = ConnectionStatus.connected;
     } catch (exception) {
       final cancelled = _connectCancelled;

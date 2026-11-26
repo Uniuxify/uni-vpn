@@ -105,6 +105,25 @@ class _PendingZapretUpdate extends MemoryZapretManager {
   }
 }
 
+class _ExitingZapret extends MemoryZapretManager {
+  @override
+  Future<void> start(
+    ZapretPlan plan, {
+    required String version,
+    required String strategy,
+    bool bindToPhysicalInterface = false,
+  }) async {
+    await super.start(
+      plan,
+      version: version,
+      strategy: strategy,
+      bindToPhysicalInterface: bindToPhysicalInterface,
+    );
+    exitEvents.add('Zapret stopped just after readiness.');
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
 class _StrategyProbe implements ZapretProbe {
   _StrategyProbe(this.manager);
   final MemoryZapretManager manager;
@@ -695,6 +714,47 @@ void main() {
     expect(zapret.stopCount, 1);
     controller.dispose();
     await zapret.exitEvents.close();
+  });
+
+  test('An observed Zapret exit prevents Xray startup', () async {
+    final backend = _Backend();
+    final zapret = _ExitingZapret();
+    final (controller, _) = await _setup(backend, zapretManager: zapret);
+    addTearDown(zapret.exitEvents.close);
+    addTearDown(controller.dispose);
+    await controller.connect();
+    expect(backend.connectCount, 0);
+    expect(controller.status, ConnectionStatus.error);
+    expect(controller.error, 'Zapret stopped just after readiness.');
+    expect(zapret.stopCount, 1);
+  });
+
+  test('An Xray exit just before activation never reports Connected', () async {
+    final ready = Completer<void>();
+    final backend = _Backend(connectGate: ready);
+    final (controller, zapret) = await _setup(backend);
+    addTearDown(backend.exitEvents.close);
+    addTearDown(controller.dispose);
+    final states = <ConnectionStatus>[];
+    controller.addListener(() => states.add(controller.status));
+    final connecting = controller.connect();
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.status, ConnectionStatus.connecting);
+    expect(backend.connectCount, 1);
+
+    backend.exitEvents.add('Xray stopped just after readiness.');
+    await Future<void>.delayed(Duration.zero);
+    ready.complete();
+    await connecting;
+    expect(states, isNot(contains(ConnectionStatus.connected)));
+    expect(controller.status, ConnectionStatus.error);
+    expect(controller.error, 'Xray stopped just after readiness.');
+    expect(backend.disconnectCount, 1);
+    expect(zapret.stopCount, 1);
+
+    await controller.connect();
+    expect(controller.status, ConnectionStatus.connected);
+    await controller.disconnect();
   });
 
   test(
