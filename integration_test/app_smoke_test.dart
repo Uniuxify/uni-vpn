@@ -799,4 +799,101 @@ void main() {
       reloaded.dispose();
     },
   );
+
+  testWidgets('Canvas editor saves path order, enablement, and deletion', (
+    tester,
+  ) async {
+    final root = await Directory.systemTemp.createTemp(
+      'uni-vpn-native-actions-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final repository = _PolicySmokeRepository(root);
+    final first = createPath(
+      name: 'First path',
+      conditions: const [Condition(ConditionKind.domain, 'example.com')],
+      exit: ExitKind.block,
+      priority: 10,
+    );
+    final second = createPath(
+      name: 'Second path',
+      conditions: const [Condition(ConditionKind.domain, 'example.com')],
+      exit: ExitKind.direct,
+      priority: 20,
+    );
+    await repository.savePolicy(RoutingPolicy(paths: [first, second]));
+
+    Future<void> openGraph() async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Routing'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Expand graph'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Fit graph'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openPath(RoutePath path) async {
+      final selectorId = analyzePath(path).selector.id;
+      await tester.tap(find.byKey(ValueKey('canvas-node:$selectorId')));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit path'), findsOneWidget);
+    }
+
+    Future<AppController> openApp() async {
+      final controller = AppController(
+        repository: _PolicySmokeRepository(root),
+        backend: _OfflineBackend(),
+        xrayInstaller: MemoryXrayInstaller(),
+        zapretManager: MemoryZapretManager(),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      await openGraph();
+      return controller;
+    }
+
+    await openApp();
+    await openPath(first);
+    final enabled = find.widgetWithText(SwitchListTile, 'Path enabled');
+    await tester.ensureVisible(enabled);
+    await tester.tap(enabled);
+    await tester.pumpAndSettle();
+    final order = find.byKey(const Key('pathOrder'));
+    await tester.ensureVisible(order);
+    await tester.tap(order);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move down').last);
+    await tester.pumpAndSettle();
+    final save = find.text('Save path');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    final reloaded = await openApp();
+    final paths = reloaded.policy.paths.toList()
+      ..sort((a, b) => a.priority.compareTo(b.priority));
+    expect(paths.map((path) => path.id), [second.id, first.id]);
+    expect(paths.map((path) => path.enabled), [true, false]);
+    await openPath(second);
+    final delete = find.widgetWithText(TextButton, 'Delete path');
+    await tester.ensureVisible(delete);
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete path?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit path'), findsNothing);
+    final remaining = (await _PolicySmokeRepository(
+      root,
+    ).loadPolicy()).paths.single;
+    expect(remaining.id, first.id);
+    expect(remaining.enabled, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

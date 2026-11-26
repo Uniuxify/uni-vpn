@@ -450,7 +450,11 @@ class _GraphScreen extends StatelessWidget {
       showDragHandle: true,
       backgroundColor: _surface,
       constraints: const BoxConstraints(maxWidth: 480),
-      builder: (context) => _PathEditor(controller: controller, existing: path),
+      builder: (context) => _PathEditor(
+        controller: controller,
+        existing: path,
+        onDelete: path == null ? null : (context) => _delete(context, path),
+      ),
     );
   }
 
@@ -482,7 +486,7 @@ class _GraphScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _delete(BuildContext context, RoutePath path) async {
+  Future<bool> _delete(BuildContext context, RoutePath path) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -500,15 +504,20 @@ class _GraphScreen extends StatelessWidget {
         ],
       ),
     );
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !context.mounted) return false;
+    await controller.savePolicy(
+      controller.policy.copyWith(
+        paths: controller.policy.paths
+            .where((item) => item.id != path.id)
+            .toList(),
+      ),
+    );
+    return true;
+  }
+
+  Future<void> _deleteFromList(BuildContext context, RoutePath path) async {
     try {
-      await controller.savePolicy(
-        controller.policy.copyWith(
-          paths: controller.policy.paths
-              .where((item) => item.id != path.id)
-              .toList(),
-        ),
-      );
+      await _delete(context, path);
     } catch (error) {
       if (context.mounted) _showError(context, error);
     }
@@ -766,7 +775,7 @@ class _GraphScreen extends StatelessWidget {
                     onSelected: (action) {
                       if (action == 'up') _move(context, path, -1);
                       if (action == 'down') _move(context, path, 1);
-                      if (action == 'delete') _delete(context, path);
+                      if (action == 'delete') _deleteFromList(context, path);
                     },
                     itemBuilder: (_) => [
                       PopupMenuItem(
@@ -989,9 +998,10 @@ class _ZapretNodeEditorState extends State<_ZapretNodeEditor> {
 }
 
 class _PathEditor extends StatefulWidget {
-  const _PathEditor({required this.controller, this.existing});
+  const _PathEditor({required this.controller, this.existing, this.onDelete});
   final AppController controller;
   final RoutePath? existing;
+  final Future<bool> Function(BuildContext)? onDelete;
   @override
   State<_PathEditor> createState() => _PathEditorState();
 }
@@ -1004,6 +1014,8 @@ class _PathEditorState extends State<_PathEditor> {
   String? zapretId;
   String? profileId;
   bool saving = false;
+  late bool pathEnabled;
+  int moveDirection = 0;
   String? saveError;
   final conditionErrors = <TextEditingController, String>{};
   final categoryChecks = <TextEditingController, Object>{};
@@ -1098,6 +1110,7 @@ class _PathEditorState extends State<_PathEditor> {
         ? null
         : analyzePath(widget.existing!);
     name = TextEditingController(text: widget.existing?.name ?? '');
+    pathEnabled = widget.existing?.enabled ?? true;
     final conditions =
         analysis?.selector.conditions ??
         [const Condition(ConditionKind.domain, '')];
@@ -1136,7 +1149,7 @@ class _PathEditorState extends State<_PathEditor> {
                         .map((path) => path.priority)
                         .reduce((a, b) => a > b ? a : b) +
                     10);
-      var path = createPath(
+      final path = createPath(
         name: name.text.trim(),
         conditions: [
           for (var i = 0; i < values.length; i++)
@@ -1149,17 +1162,17 @@ class _PathEditorState extends State<_PathEditor> {
             : node.profileId,
         zapretNode: node,
         existingId: widget.existing?.id,
-      );
-      if (widget.existing != null) {
-        path = path.copyWith(enabled: widget.existing!.enabled);
-      }
+      ).copyWith(enabled: pathEnabled);
       final paths = widget.existing == null
           ? [...policy.paths, path]
           : [
               for (final item in policy.paths)
                 item.id == widget.existing!.id ? path : item,
             ];
-      await widget.controller.savePolicy(policy.copyWith(paths: paths));
+      final edited = policy.copyWith(paths: paths);
+      await widget.controller.savePolicy(
+        moveDirection == 0 ? edited : movePath(edited, path.id, moveDirection),
+      );
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (!mounted) return;
@@ -1179,6 +1192,49 @@ class _PathEditorState extends State<_PathEditor> {
     } finally {
       if (mounted) setState(() => saving = false);
     }
+  }
+
+  Future<void> delete() async {
+    if (saving || widget.onDelete == null) return;
+    setState(() {
+      saving = true;
+      saveError = null;
+    });
+    try {
+      if (await widget.onDelete!(context) && mounted) {
+        Navigator.of(context).pop();
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => saveError = error is FormatException ? error.message : '$error',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Widget _orderControl(RoutePath path) {
+    final paths = widget.controller.policy.paths;
+    final canMoveUp = paths.any((other) => other.priority < path.priority);
+    final canMoveDown = paths.any((other) => other.priority > path.priority);
+    return DropdownButtonFormField<int>(
+      key: const Key('pathOrder'),
+      initialValue: moveDirection,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Path order'),
+      items: [
+        const DropdownMenuItem(value: 0, child: Text('Keep current order')),
+        if (canMoveUp)
+          const DropdownMenuItem(value: -1, child: Text('Move up')),
+        if (canMoveDown)
+          const DropdownMenuItem(value: 1, child: Text('Move down')),
+      ],
+      onChanged: saving
+          ? null
+          : (value) => setState(() => moveDirection = value!),
+    );
   }
 
   @override
@@ -1362,6 +1418,18 @@ class _PathEditorState extends State<_PathEditor> {
                 ),
               ),
             ),
+          if (widget.existing case final path?) ...[
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Path enabled'),
+              value: pathEnabled,
+              onChanged: saving
+                  ? null
+                  : (value) => setState(() => pathEnabled = value),
+            ),
+            if (widget.controller.policy.paths.length > 1) _orderControl(path),
+          ],
           const SizedBox(height: 10),
           if (saveError case final message?)
             Text(
@@ -1372,6 +1440,11 @@ class _PathEditorState extends State<_PathEditor> {
             onPressed: canSave ? save : null,
             child: const Text('Save path'),
           ),
+          if (widget.onDelete != null)
+            TextButton(
+              onPressed: saving ? null : delete,
+              child: const Text('Delete path'),
+            ),
         ],
       ),
     ),
