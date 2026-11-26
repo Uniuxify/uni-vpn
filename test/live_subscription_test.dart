@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uni_vpn_client/application/private_config_directory.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
@@ -30,14 +31,12 @@ void main() {
         );
         expect(config['outbounds'], isNotEmpty);
         final executable = File('runtime/xray/v26.10.31/xray.exe');
-        if (await executable.exists()) {
+        if (Platform.isWindows && await executable.exists()) {
           final directory = await Directory.systemTemp.createTemp(
             'uni-vpn-live-',
           );
-          final file = File(
-            '${directory.path}${Platform.pathSeparator}config.json',
-          );
           try {
+            final file = await PrivateConfigDirectory(directory).prepare();
             await file.writeAsString(jsonEncode(config), flush: true);
             final result = await Process.run(
               executable.absolute.path,
@@ -52,8 +51,7 @@ void main() {
               reason: 'Xray rejected the imported profile configuration.',
             );
           } finally {
-            if (await file.exists()) await file.delete();
-            await directory.delete();
+            await directory.delete(recursive: true);
           }
         }
       } finally {

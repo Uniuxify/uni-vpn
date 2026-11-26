@@ -70,6 +70,13 @@ void main() {
             path('Advertising fallback control', 60, [
               const Condition(ConditionKind.domainSuffix, 'doubleclick.net'),
             ], ExitKind.direct),
+            path('Allow by domain or IPv6 network', 70, [
+              const Condition(ConditionKind.domain, 'either-v6.test'),
+              const Condition(ConditionKind.cidr, '2001:db8::/32'),
+            ], ExitKind.direct),
+            path('Allow one IPv6 address', 80, [
+              const Condition(ConditionKind.ip, '2001:db9::5'),
+            ], ExitKind.direct),
           ],
         );
         final config = compileXrayConfig(policy, []);
@@ -100,6 +107,9 @@ void main() {
             'yandex.ru': '5.255.255.70',
             'mail.ru': '192.0.2.1',
             'outside.test': '5.255.255.70',
+            'either-v6.test': '2001:db9::1',
+            'address-v6.test': '2001:db8:1234::1',
+            'unmatched-v6.test': '2001:db9::2',
           },
           'servers': ['127.0.0.1'],
         };
@@ -207,7 +217,29 @@ void main() {
           reason: 'The earlier explicit exception must win over the advertising category.',
         );
         expect(await request('default.test'), isFalse);
-        expect(reached, 8);
+        expect(
+          await request('either-v6.test'),
+          isTrue,
+          reason: 'The explicit domain must match outside the IPv6 network.',
+        );
+        expect(
+          await request('address-v6.test'),
+          isTrue,
+          reason: 'The IPv6 network must match a different hostname.',
+        );
+        expect(
+          await request('unmatched-v6.test'),
+          isFalse,
+          reason: 'Neither alternative matches this IPv6 destination.',
+        );
+        expect(
+          await request('[2001:0db9:0:0:0:0:0:5]'),
+          isTrue,
+          reason:
+              'Equivalent IPv6 address spellings must select the same route.',
+        );
+        expect(await request('[2001:db9::6]'), isFalse);
+        expect(reached, 11);
       } finally {
         process?.kill();
         if (process != null) {

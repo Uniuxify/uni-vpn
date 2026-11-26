@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uni_vpn_client/application/private_config_directory.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/domain/health_probe.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
@@ -101,9 +102,7 @@ void main() {
         directory = await Directory.systemTemp.createTemp(
           'uni-vpn-live-proxy-',
         );
-        final file = File(
-          '${directory.path}${Platform.pathSeparator}config.json',
-        );
+        final file = await PrivateConfigDirectory(directory).prepare();
         await file.writeAsString(jsonEncode(config), flush: true);
         process = await Process.start(
           executable.absolute.path,
@@ -139,17 +138,15 @@ void main() {
             onTimeout: () => -1,
           );
         }
-        if (directory != null) {
-          final file = File(
-            '${directory.path}${Platform.pathSeparator}config.json',
-          );
-          if (await file.exists()) await file.delete();
-          await directory.delete();
-        }
+        if (directory != null) await directory.delete(recursive: true);
         subscription.close();
       }
     },
-    skip: !enabled || !fixture.existsSync() || !executable.existsSync(),
+    skip:
+        !Platform.isWindows ||
+        !enabled ||
+        !fixture.existsSync() ||
+        !executable.existsSync(),
     timeout: const Timeout(Duration(minutes: 2)),
   );
 }
