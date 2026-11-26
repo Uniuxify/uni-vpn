@@ -546,6 +546,21 @@ class AppController extends ChangeNotifier {
     await _changeSavedState(() => _savePolicy(next));
   }
 
+  Future<void> validateRoutingCategory(Condition condition) =>
+      ruleDataValidator.validate(
+        RoutingPolicy(
+          paths: [
+            createPath(
+              existingId: 'category-preview',
+              name: 'Category preview',
+              conditions: [condition],
+              exit: ExitKind.direct,
+              priority: 0,
+            ),
+          ],
+        ),
+      );
+
   Future<void> createRoutingProfile(String name) =>
       _changeRoutingProfiles((profiles) => profiles.add(name));
 

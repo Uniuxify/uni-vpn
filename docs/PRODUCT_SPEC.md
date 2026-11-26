@@ -69,7 +69,7 @@ Build an open-source Windows desktop client that makes traffic routing understan
 - A graph edge describes an intended policy relationship. The effective path is evaluated per connection; a web page can contact multiple domains and therefore use multiple paths. Show the difference between intended and observed behavior when diagnostics are available.
 - DNS, IPv4/IPv6, sniffing, QUIC/UDP, and applications using their own encrypted DNS can affect matching. The application must show limitations rather than imply perfect domain identification.
 - Apply only policies that pass graph, schema, rule-data, and backend validation. The Routing screen uses named profiles and has no manual previous-policy restore action.
-- The route editor shows local validation errors below the relevant field when it loses focus, uses grey placeholder text, and uses Path name as the empty name label. Selecting VLESS proxy initially selects the most recently added available proxy profile. Zapret is selected by connecting to a processor node.
+- The route editor shows validation errors below the relevant field when it loses focus, including category errors from the installed Xray data. Ignore results for fields edited or removed while a check was pending. Use grey placeholder text and Path name as the empty name label. Selecting VLESS proxy initially selects the most recently added available proxy profile. Zapret is selected by connecting to a processor node.
 
 ### Standard routing profile
 

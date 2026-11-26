@@ -998,6 +998,7 @@ class _PathEditorState extends State<_PathEditor> {
   bool saving = false;
   String? saveError;
   final conditionErrors = <TextEditingController, String>{};
+  final categoryChecks = <TextEditingController, Object>{};
   ZapretNode? get zapretNode => widget.controller.policy.availableZapretNodes
       .where((node) => node.id == zapretId)
       .firstOrNull;
@@ -1012,6 +1013,8 @@ class _PathEditorState extends State<_PathEditor> {
 
   bool get canSave =>
       !saving &&
+      categoryChecks.isEmpty &&
+      conditionErrors.isEmpty &&
       name.text.trim().isNotEmpty &&
       List.generate(
         values.length,
@@ -1021,8 +1024,64 @@ class _PathEditorState extends State<_PathEditor> {
 
   void _fieldChanged([TextEditingController? field]) => setState(() {
     conditionErrors.remove(field);
+    categoryChecks.remove(field);
     saveError = null;
   });
+
+  Future<void> _checkCategory(TextEditingController field) async {
+    final index = values.indexOf(field);
+    if (!mounted || saving || index == -1) return;
+    final kind = kinds[index];
+    if (kind != ConditionKind.geosite && kind != ConditionKind.geoip) return;
+    final value = field.text.trim();
+    if (_valueError(index, value) != null) return;
+
+    final request = Object();
+    setState(() {
+      conditionErrors.remove(field);
+      categoryChecks[field] = request;
+    });
+    String? error;
+    try {
+      await widget.controller.validateRoutingCategory(Condition(kind, value));
+    } catch (failure) {
+      error = switch (failure) {
+        FormatException(:final message) => message,
+        StateError(:final message) => message,
+        _ => 'Category validation failed. Check the installed Xray core.',
+      };
+    }
+    if (!mounted || categoryChecks[field] != request) return;
+    setState(() {
+      categoryChecks.remove(field);
+      if (error != null) conditionErrors[field] = error;
+    });
+  }
+
+  Widget _conditionValueField(int index) {
+    final field = values[index];
+    return Focus(
+      key: ObjectKey(field),
+      canRequestFocus: false,
+      onFocusChange: (focused) {
+        if (!focused) _checkCategory(field);
+      },
+      child: TextFormField(
+        controller: field,
+        autovalidateMode: AutovalidateMode.onUnfocus,
+        validator: (value) => _valueError(index, value ?? ''),
+        forceErrorText: conditionErrors[field],
+        onChanged: (_) => _fieldChanged(field),
+        decoration: InputDecoration(
+          labelText: 'Value',
+          errorMaxLines: 3,
+          helperText: categoryChecks.containsKey(field)
+              ? 'Checking category…'
+              : null,
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -1171,6 +1230,7 @@ class _PathEditorState extends State<_PathEditor> {
                       ],
                       onChanged: (kind) => setState(() {
                         conditionErrors.remove(values[i]);
+                        categoryChecks.remove(values[i]);
                         saveError = null;
                         kinds[i] = kind!;
                         values[i].text = kind == ConditionKind.serviceGroup
@@ -1198,24 +1258,14 @@ class _PathEditorState extends State<_PathEditor> {
                             ],
                             onChanged: (id) => values[i].text = id!,
                           )
-                        : TextFormField(
-                            key: ObjectKey(values[i]),
-                            controller: values[i],
-                            autovalidateMode: AutovalidateMode.onUnfocus,
-                            validator: (value) => _valueError(i, value ?? ''),
-                            forceErrorText: conditionErrors[values[i]],
-                            onChanged: (_) => _fieldChanged(values[i]),
-                            decoration: const InputDecoration(
-                              labelText: 'Value',
-                              errorMaxLines: 3,
-                            ),
-                          ),
+                        : _conditionValueField(i),
                   ),
                   if (values.length > 1)
                     IconButton(
                       onPressed: () => setState(() {
                         final removed = values.removeAt(i);
                         conditionErrors.remove(removed);
+                        categoryChecks.remove(removed);
                         removed.dispose();
                         kinds.removeAt(i);
                         saveError = null;

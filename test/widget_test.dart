@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 import 'dart:typed_data';
 
@@ -13,6 +14,7 @@ import 'package:http/testing.dart';
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
 import 'package:uni_vpn_client/application/repository.dart';
+import 'package:uni_vpn_client/application/rule_data_validator.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/application/zapret_strategy_test.dart';
@@ -21,6 +23,21 @@ import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/ui/app.dart';
 import 'package:uni_vpn_client/domain/zapret_release.dart';
+
+class _CategoryChecks implements RuleDataValidator {
+  final requests = <(Condition, Completer<void>)>[];
+
+  @override
+  Future<void> validate(RoutingPolicy policy) {
+    final condition = analyzePath(policy.paths.single)
+        .selector
+        .conditions
+        .single;
+    final result = Completer<void>();
+    requests.add((condition, result));
+    return result.future;
+  }
+}
 
 class FakeBackend implements VpnBackend {
   int disconnectCount = 0;
@@ -92,6 +109,80 @@ class _StrategyTesterStub extends ZapretStrategyTester {
 }
 
 void main() {
+  testWidgets(
+    'Category blur checks installed data and discards stale results',
+    (tester) async {
+      final checks = _CategoryChecks();
+      final repository = MemoryRepository();
+      final controller = AppController(
+        repository: repository,
+        backend: FakeBackend(),
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+        ruleDataValidator: checks,
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Routing'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add path'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Path name'),
+        'Categories',
+      );
+      await tester.tap(find.byType(DropdownButtonFormField<ConditionKind>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Geosite').last);
+      await tester.pumpAndSettle();
+      final value = find.widgetWithText(TextField, 'Value');
+      final save = find.widgetWithText(FilledButton, 'Save path');
+      Future<void> blur() async {
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+      }
+
+      await tester.enterText(value, 'missing-category');
+      await tester.pump();
+      expect(checks.requests, isEmpty);
+      await blur();
+      expect(checks.requests, hasLength(1));
+      expect(checks.requests.single.$1.value, 'missing-category');
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      checks.requests.single.$2.completeError(
+        const FormatException('Unknown category.'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(value).decoration?.errorText,
+        'Unknown category.',
+      );
+      expect(find.byType(SnackBar), findsNothing);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+      await tester.enterText(value, 'outdated');
+      await blur();
+      await tester.enterText(value, 'twitch');
+      checks.requests[1].$2.completeError(
+        const FormatException('Outdated response.'),
+      );
+      await tester.pump();
+      expect(find.text('Outdated response.'), findsNothing);
+      await blur();
+      expect(checks.requests.last.$1.value, 'twitch');
+      checks.requests.last.$2.complete();
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+      expect(repository.policy.paths, isEmpty);
+    },
+  );
+
   testWidgets('Two sites share an editable Zapret node and its proxy exit', (
     tester,
   ) async {
