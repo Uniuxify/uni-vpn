@@ -385,6 +385,11 @@ void main() {
           find.text('Latest official release: ${release!.version}'),
           findsOneWidget,
         );
+        final installed = await Directory(
+          '${support.path}/zapret/${release.version}',
+        ).create(recursive: true);
+        await File('${installed.path}/incomplete.txt')
+            .writeAsString('incomplete install');
         final install = find.text('Install verified release');
         await Scrollable.ensureVisible(tester.element(install), alignment: 0.4);
         await tester.pumpAndSettle();
@@ -420,13 +425,18 @@ void main() {
           ),
           findsOneWidget,
         );
-        final installed = Directory(
-          '${support.path}/zapret/${release.version}',
-        );
         final marker = File('${installed.path}/.verified-release');
         expect(
           (await marker.readAsString()).trim(),
           '${release.version} ${release.sha256}',
+        );
+        final backup = await installed.parent
+            .list()
+            .where((entry) => entry.path.endsWith('.incomplete'))
+            .single;
+        expect(
+          await File('${backup.path}/incomplete.txt').readAsString(),
+          'incomplete install',
         );
         expect(
           await File('${support.path}/install-zapret.ps1').exists(),

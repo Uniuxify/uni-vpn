@@ -105,6 +105,7 @@ Selector and destination nodes may appear at different positions in the drawing,
 - **Xray adapter:** manages the pinned Xray-core version, profile import, configuration validation, lifecycle, TUN/system-routing integration, and logs with secrets redacted.
 - The Settings installer can repair an incomplete Xray installation. Verify the complete replacement before moving the old directory aside and preserve that directory for recovery.
 - **Zapret adapter:** manages the pinned Windows package, release metadata, strategy selection, test execution, lifecycle, and update rollback. Use official release assets; verify source and integrity before execution.
+- The Settings installer can replace an incomplete Zapret installation of the selected release. Keep the incomplete directory as a backup and leave complete older releases available.
 - **Privileged operations:** isolate administrator-only work in a narrow component. The UI should not need elevated privileges for ordinary editing and viewing.
 - **Local state:** persist policy and non-secret preferences with schema migration; store credentials separately using a Windows credential facility.
 
