@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uni_vpn_client/application/connection_health_io.dart';
 import 'package:uni_vpn_client/application/private_config_directory.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/domain/health_probe.dart';
@@ -205,6 +206,8 @@ void main() {
         await _waitForProxy(port);
         stage = 'IPv4 HTTPS';
         await _publicIp(proxyPort: port, host: 'api.ipify.org');
+        stage = 'VLESS health check';
+        await checkConnectionHealth(port, useVless: true);
         if (testIPv6) {
           stage = 'IPv6 egress comparison';
           await _compareIpv6Egress(port);

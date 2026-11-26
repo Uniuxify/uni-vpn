@@ -3,6 +3,7 @@ import 'dart:io';
 Future<void> checkConnectionHealth(
   int proxyPort, {
   required bool useVless,
+  Duration timeout = const Duration(seconds: 10),
 }) async {
   final client = HttpClient();
   client.findProxy = (_) => 'PROXY 127.0.0.1:$proxyPort';
@@ -24,11 +25,10 @@ Future<void> checkConnectionHealth(
       });
       target = Uri.parse('http://127.0.0.1:${localTarget.port}/health');
     }
-    final request = await client
+    final response = await client
         .getUrl(target)
-        .timeout(const Duration(seconds: 10));
-    final response = await request.close().timeout(const Duration(seconds: 10));
-    await response.drain<void>();
+        .then((request) => request.close())
+        .timeout(timeout);
     if (response.statusCode != HttpStatus.noContent) {
       throw StateError('Unexpected health check response.');
     }

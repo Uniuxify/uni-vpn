@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -39,6 +40,63 @@ void main() {
       throwsStateError,
     );
   });
+
+  for (final sendHeaders in [true, false]) {
+    test(
+      'Direct health closes a proxy with ${sendHeaders ? 'an incomplete error body' : 'no response headers'}',
+      () async {
+        final proxy = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final requested = Completer<void>();
+        final disconnected = Completer<void>();
+        Socket? connection;
+        final subscription = proxy.listen((peer) {
+          connection = peer;
+          peer.listen(
+            (_) {
+              if (requested.isCompleted) return;
+              requested.complete();
+              if (sendHeaders) {
+                peer.write(
+                  'HTTP/1.1 200 OK\r\nContent-Length: 100\r\n'
+                  'Connection: keep-alive\r\n\r\nincomplete',
+                );
+              }
+            },
+            onDone: () {
+              if (!disconnected.isCompleted) disconnected.complete();
+            },
+            onError: (Object _) {
+              if (!disconnected.isCompleted) disconnected.complete();
+            },
+          );
+        });
+        try {
+          await expectLater(
+            checkConnectionHealth(
+              proxy.port,
+              useVless: false,
+              timeout: sendHeaders
+                  ? const Duration(seconds: 10)
+                  : const Duration(milliseconds: 300),
+            ).timeout(const Duration(seconds: 3)),
+            throwsA(
+              isA<StateError>().having(
+                (error) => error.message,
+                'message',
+                'Local direct health check failed. Verify Xray startup.',
+              ),
+            ),
+          );
+          expect(requested.isCompleted, isTrue);
+          await disconnected.future.timeout(const Duration(seconds: 2));
+        } finally {
+          connection?.destroy();
+          await subscription.cancel();
+          await proxy.close();
+        }
+      },
+    );
+  }
 
   test(
     'direct-only policy passes a local Xray health check without TUN or VPS',
