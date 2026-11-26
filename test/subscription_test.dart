@@ -163,6 +163,70 @@ void main() {
     },
   );
   test(
+    'Subscription header deadline aborts the request and allows another import',
+    () async {
+      final stalled = Completer<http.StreamedResponse>();
+      final transportAborted = Completer<void>();
+      http.StreamedResponse successfulResponse() =>
+          http.StreamedResponse(Stream.value(utf8.encode(link)), 200);
+      final client = SubscriptionClient(
+        timeout: const Duration(milliseconds: 100),
+        client: MockClient.streaming((request, _) async {
+          if (request.url.path == '/stalled') {
+            if (request case http.AbortableRequest(:final abortTrigger?)) {
+              unawaited(
+                abortTrigger.then((_) {
+                  transportAborted.complete();
+                  stalled.completeError(
+                    http.RequestAbortedException(request.url),
+                  );
+                }),
+              );
+            }
+            return stalled.future;
+          }
+          return successfulResponse();
+        }),
+      );
+      addTearDown(() {
+        if (!stalled.isCompleted) stalled.complete(successfulResponse());
+        client.close();
+      });
+      final repository = MemoryRepository();
+      final controller = AppController(
+        repository: repository,
+        backend: _Backend(),
+        subscriptionClient: client,
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+
+      await expectLater(
+        controller.importSubscription(
+          'https://example.com/stalled?token=fixture-secret',
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'Could not fetch the subscription. Check the network and URL.',
+          ),
+        ),
+      );
+      await transportAborted.future.timeout(const Duration(seconds: 1));
+      expect(controller.busy, isFalse);
+      expect(repository.subscriptionUrl, isNull);
+      expect(repository.profiles, isEmpty);
+
+      const retryUrl = 'https://example.com/retry';
+      expect(await controller.importSubscription(retryUrl), 1);
+      expect(repository.subscriptionUrl, retryUrl);
+      expect(repository.profiles.single.name, 'Example');
+    },
+  );
+  test(
     'Subscription body errors redact credentials and cancel the response',
     () async {
       var cancelled = false;

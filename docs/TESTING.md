@@ -30,6 +30,8 @@ The native smoke suite now also opens Settings against the verified Xray process
 
 ## Deterministic checks
 
+The subscription header-deadline test stalls an HTTP transport before it returns headers, waits for the abort signal, checks that the error omits the request URL, and imports another profile on the same client. Removing the abort signal made the transport acknowledgement time out. The restored suite passed 183 cases with six optional skips. An independent local TLS check used the real HTTP client and a temporary certificate. The test server received the request, deliberately withheld its headers, and observed the connection close before the subscription client was disposed. The opt-in private fixture also imported successfully and the pinned Xray validated the generated configuration. [Dart HTTP request cancellation](https://pub.dev/documentation/http/1.6.0/http/AbortableRequest-class.html)
+
 The Windows packaging contract requires the repository's MIT license in the extracted archive and compares its bytes with the source file. Omitting the packaging copy failed the manifest entry assertion for `LICENSE`. The restored package passed with the license covered by its per-file checksum.
 
 The [physical-interface DNS audit](WINDOWS_SMOKE.md#audit-plain-dns-on-a-physical-adapter) has a documented disconnected/connected/disconnected procedure, with independent positive controls and counter-only PktMon sampling. The local PktMon help confirms the filter, component, flow, and counters-only options. The four baseline queries to the two configured public resolvers returned answers over TCP and UDP. The physical packet measurements were deferred. Baseline reachability is not evidence of leak prevention.

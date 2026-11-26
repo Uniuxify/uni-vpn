@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
@@ -25,10 +25,25 @@ class SubscriptionClient {
   Future<List<VlessProfile>> fetch(String url) async {
     final uri = parseSubscriptionUrl(url);
     final elapsed = Stopwatch()..start();
-    final request = http.Request('GET', uri)..followRedirects = false;
+    final abort = Completer<void>();
+    final request = http.AbortableRequest(
+      'GET',
+      uri,
+      abortTrigger: abort.future,
+    )..followRedirects = false;
     final http.StreamedResponse response;
     try {
-      response = await _client.send(request).timeout(timeout);
+      response = await _client
+          .send(request)
+          .timeout(
+            timeout,
+            onTimeout: () {
+              abort.complete();
+              throw TimeoutException(
+                'Subscription response deadline exceeded.',
+              );
+            },
+          );
     } catch (_) {
       throw StateError(
         'Could not fetch the subscription. Check the network and URL.',

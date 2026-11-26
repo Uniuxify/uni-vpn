@@ -113,6 +113,7 @@ Selector and destination nodes may appear at different positions in the drawing,
 - The Settings installer can replace an incomplete Zapret installation of the selected release. Keep the incomplete directory as a backup and leave complete older releases available.
 - **Privileged operations:** isolate administrator-only work in a narrow component. The UI should not need elevated privileges for ordinary editing and viewing.
 - **Local state:** persist policy and non-secret preferences with schema migration; store credentials separately using a Windows credential facility.
+- Subscription import uses a total download deadline. Abort a request that exceeds the deadline while waiting for response headers. A failed import displays a credential-free error and leaves saved profiles and subscription preferences intact.
 
 The preferred starting stack is Flutter for the UI and Xray-core for the VLESS + REALITY and routing engine. Choose the Windows integration mechanism after a proof of concept confirms TUN operation and coexistence with the selected Zapret strategy. Record that choice in an ADR.
 
