@@ -6,6 +6,8 @@ Status: Manual release gate. Run on Windows with a working VLESS + REALITY subsc
 
 Verify the ZIP and manifest using the [portable preview instructions](PORTABLE_WINDOWS.md). Extract the archive on a test machine with no previous Uni VPN installation. Record the Windows edition and build, display scaling, and whether the Visual C++ runtime had to be installed. Launch the extracted executable as a standard user and check that it opens the portrait Home window, switches to Routing and Settings, and closes normally. Record whether the Settings dependency installs and system tunnel checks below were exercised from the packaged application or from the development test runner.
 
+On a short display at 150% scaling, verify that the entire window opens above the taskbar and the navigation is reachable. On a two-monitor setup with different scales, move the window between monitors. Confirm it remains within the destination monitor's work area and can still resize vertically.
+
 ## Edit paths from the graph
 
 Open a destination node in Routing. Change **Path enabled** and select **Move up** or **Move down** under **Path order**, then save. Reopen the application and verify the list order and enabled state. Open another graph node, choose **Delete path**, and confirm. The path must disappear from both Routing views. The native test runner covers this journey with temporary policy storage and does not start networking.

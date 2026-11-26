@@ -8,7 +8,9 @@ The host had no selected physical IPv4 route or selected IPv6 route and already 
 
 Development preview `dc6e514` adds the live traffic viewer. The Windows Release build and all 181 deterministic tests passed with six optional skips. The ZIP verifier checked the archive digest and all 19 manifest entries. The packaged Flutter application matched the Release build. The archive check found no local subscription, routing policy, or active core configuration.
 
-The native test runner compiled the opt-in traffic log scenario. Eight offline Windows smoke cases passed, with two opt-in installer cases skipped. Windows canceled the elevation request before the live scenario started, so the four TUN log observations remain pending. The loopback mutation below verifies that losing the Zapret marker mislabels a real Xray decision. No live mutation was run.
+The native test runner compiled the opt-in traffic log scenario. Eight offline Windows smoke cases passed, with two opt-in installer cases skipped. An initial elevation request was canceled before the live test started.
+
+The subsequent elevated Windows TUN smoke observed Direct, Zapret → Direct, Proxy, and Block for controlled HTTPS requests in the Settings viewer. It checked the hidden-by-default timestamp, enabled minute format, and cleared history when the viewer closed. The same run imported the private fixture, exercised the mixed routing policy and Zapret ALT11 YouTube HTTPS, verified VLESS IPv4 egress and UDP STUN, and checked restoration after disconnect. It used the native Debug test runner with temporary app state. The loopback mutation below provides the negative comparison without deliberately altering live traffic or cleanup.
 
 The native smoke suite now also opens Settings against the verified Xray process. The allowed HTTP request reached a loopback server and returned 204. The blocked request failed without reaching that server. The Windows viewer displayed both destinations with their respective Zapret → Direct and Block labels, then cleared its history. Disabling recognition of Zapret tags made the native test fail because the Zapret → Direct label disappeared. Restoring the code passed the test. This run used a standard user token, left Ethernet selected, and started no Winws process.
 
@@ -23,6 +25,8 @@ The native smoke suite now also opens Settings against the verified Xray process
 | Platform and rule-data boundaries | Editing works under a standard Windows token. Networking still requires an elevated application run. The separately privileged boundary and independent geodata rollback are open design work. |
 
 ## Deterministic checks
+
+The Win32 work-area regression checks the normal 460 × 680 startup, a short 150% display, a DPI change to a monitor left of the primary, and scaled resize limits. Temporarily removing the height cap made the short-display case return a bottom coordinate of 1020 when it expected 728. After restoration all four CTest cases passed. The bounds cases supply synthetic monitor rectangles. A physical mixed-DPI transition remains a separate check. [Win32 DPI change](https://learn.microsoft.com/en-us/windows/win32/hidpi/wm-dpichanged) [Monitor work area](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-monitorinfo)
 
 The connected Routing regression opens both canvas views during a running test connection. It checks that route editing, connection handles, and list actions are unavailable while a node drag persists its position and preserves the saved route. Disconnect re-enables editing. Re-enabling the expanded canvas while connected made the test find a reconnection handle where it expected none, and the restored test passed.
 

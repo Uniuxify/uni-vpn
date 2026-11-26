@@ -4,6 +4,7 @@
 #include <flutter_windows.h>
 
 #include "resource.h"
+#include "window_bounds.h"
 
 namespace {
 
@@ -35,6 +36,15 @@ using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
 // scale factor
 int Scale(int source, double scale_factor) {
   return static_cast<int>(source * scale_factor);
+}
+
+RECT FitWindowToMonitor(HMONITOR monitor, const RECT& desired) {
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  if (!GetMonitorInfoW(monitor, &info)) {
+    return desired;
+  }
+  return FitWindowToWorkArea(desired, info.rcWork);
 }
 
 // Dynamically loads the |EnableNonClientDpiScaling| from the User32 module.
@@ -133,11 +143,16 @@ bool Win32Window::Create(const std::wstring& title,
   HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
+  const LONG left = Scale(origin.x, scale_factor);
+  const LONG top = Scale(origin.y, scale_factor);
+  const RECT bounds = FitWindowToMonitor(
+      monitor, {left, top, left + Scale(size.width, scale_factor),
+                top + Scale(size.height, scale_factor)});
 
   HWND window = CreateWindow(
       window_class, title.c_str(), WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
+      bounds.left, bounds.top, bounds.right - bounds.left,
+      bounds.bottom - bounds.top,
       nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
@@ -182,10 +197,11 @@ Win32Window::MessageHandler(HWND hwnd,
     case WM_GETMINMAXINFO: {
       auto limits = reinterpret_cast<MINMAXINFO*>(lparam);
       HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-      double scale_factor = FlutterDesktopGetDpiForMonitor(monitor) / 96.0;
-      limits->ptMinTrackSize.x = Scale(380, scale_factor);
-      limits->ptMaxTrackSize.x = Scale(500, scale_factor);
-      limits->ptMinTrackSize.y = Scale(500, scale_factor);
+      MONITORINFO info{};
+      info.cbSize = sizeof(info);
+      ApplyPortraitTrackLimits(*limits, FlutterDesktopGetDpiForMonitor(monitor),
+                               GetMonitorInfoW(monitor, &info) ? &info.rcWork
+                                                              : nullptr);
       return 0;
     }
     case WM_DESTROY:
@@ -197,12 +213,13 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
 
     case WM_DPICHANGED: {
-      auto newRectSize = reinterpret_cast<RECT*>(lparam);
-      LONG newWidth = newRectSize->right - newRectSize->left;
-      LONG newHeight = newRectSize->bottom - newRectSize->top;
-
-      SetWindowPos(hwnd, nullptr, newRectSize->left, newRectSize->top, newWidth,
-                   newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+      const auto* suggested = reinterpret_cast<const RECT*>(lparam);
+      const HMONITOR monitor =
+          MonitorFromRect(suggested, MONITOR_DEFAULTTONEAREST);
+      const RECT bounds = FitWindowToMonitor(monitor, *suggested);
+      SetWindowPos(hwnd, nullptr, bounds.left, bounds.top,
+                   bounds.right - bounds.left, bounds.bottom - bounds.top,
+                   SWP_NOZORDER | SWP_NOACTIVATE);
 
       return 0;
     }

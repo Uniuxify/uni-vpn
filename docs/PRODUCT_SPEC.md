@@ -120,6 +120,7 @@ The preferred starting stack is Flutter for the UI and Xray-core for the VLESS +
 
 - A user can import a valid VLESS + REALITY profile for their VPS, connect, disconnect, and receive accurate status and useful errors without using a terminal.
 - The Windows window opens at a phone-like portrait size without empty side panels. The primary connection control is visually central, keyboard accessible, and clearly reports every transition and failure. Resizing and display-scaling checks keep all essential controls usable.
+- The Windows runner fits the window within the monitor work area at startup and when the DPI changes. If the display is too small for the normal minimum size, allow resizing down to the available space.
 - The connection control displays the appropriate user-provided disconnected or connected artwork when available, preserves an accessible label, and uses a fallback if an image is absent or fails to load. It never shows the connected artwork before successful activation.
 - The single Connect action activates all components required by the saved policy; Disconnect removes app-managed network changes and stops app-managed processes. Missing dependencies and partial startup or cleanup failures are visible and covered by integration and smoke tests.
 - A user can create, connect, reorder, edit, disable, and delete typed paths in either the graph or list. Both views remain consistent after restart. Invalid chains are rejected with actionable explanations.
