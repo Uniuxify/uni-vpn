@@ -12,6 +12,10 @@ On a short display at 150% scaling, verify that the entire window opens above th
 
 Open a destination node in Routing. Change **Path enabled** and select **Move up** or **Move down** under **Path order**, then save. Reopen the application and verify the list order and enabled state. Open another graph node, choose **Delete path**, and confirm. The path must disappear from both Routing views. The native test runner covers this journey with temporary policy storage and does not start networking.
 
+## Recover an interrupted credential save
+
+Close Uni VPN and run `powershell -NoProfile -File scripts/test-windows-credential-interruption.ps1` from the repository. The first native runner exits after reading back a new encrypted snapshot and before replacing its selection file. A second runner checks that it still reads the previously committed profiles and subscription together, retries the write, and removes the two isolated test keys. The script saves stage logs under `test-results/`. The check uses synthetic profiles, requires no administrator token, and does not start TUN.
+
 ## Install Xray from Settings
 
 The opt-in native smoke starts with an incomplete installation in a temporary support directory and downloads the pinned official Xray archive from GitHub. It exercises the Settings button, validates the installed state and verification marker, checks that the incomplete directory was preserved, and runs the installed binary with `version`. It does not require administrator rights, a subscription, or a TUN connection.

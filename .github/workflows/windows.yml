@@ -65,6 +65,9 @@ jobs:
       - name: Run native offline UI and secure-storage smoke tests
         run: flutter test integration_test/app_smoke_test.dart -d windows
 
+      - name: Verify recovery after an interrupted credential commit
+        run: ./scripts/test-windows-credential-interruption.ps1
+
       - name: Build Windows release runner
         run: flutter build windows --release
 
