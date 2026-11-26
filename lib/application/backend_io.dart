@@ -35,6 +35,7 @@ class WindowsXrayBackend
   @override
   final coreDiagnostics = CoreDiagnostics();
   Process? _process;
+  Process? _startupRouteQuery;
   ConnectionMonitor? _monitor;
   ActiveConfigFile? _configFile;
   Completer<void>? _startupCancellation;
@@ -85,7 +86,9 @@ class WindowsXrayBackend
     if (!Platform.isWindows) {
       throw StateError('This backend is available on Windows only.');
     }
-    if (_process != null || _startupCancellation != null) {
+    if (_process != null ||
+        _startupRouteQuery != null ||
+        _startupCancellation != null) {
       throw StateError('Xray is already running or starting.');
     }
     final cancellation = Completer<void>();
@@ -203,7 +206,10 @@ class WindowsXrayBackend
           checkConnectionHealth(probePort, useVless: useVless),
         );
         checkCancelled();
-        await untilCancelled(WindowsTunReadiness().verify());
+        await WindowsTunReadiness().verify(
+          cancellation: cancellation,
+          trackQuery: (process) => _startupRouteQuery = process,
+        );
         checkCancelled();
         if (_earlyExitCode != null) {
           throw StateError('Xray stopped before connection became ready.');
@@ -240,6 +246,11 @@ class WindowsXrayBackend
     if (process != null) {
       await stopOwnedProcess(process, 'Xray');
       _process = null;
+    }
+    final routeQuery = _startupRouteQuery;
+    if (routeQuery != null) {
+      await stopOwnedProcess(routeQuery, 'Windows route check');
+      _startupRouteQuery = null;
     }
     await _configFile?.removeStale();
     _configFile = null;

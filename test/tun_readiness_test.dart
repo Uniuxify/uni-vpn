@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -137,6 +138,75 @@ void main() {
       await verifier.verify();
       expect(attempts, 2);
     },
+  );
+
+  test(
+    'Cancelling TUN readiness stops the owned Windows query before returning',
+    () async {
+      final cancellation = Completer<void>();
+      final started = Completer<void>();
+      var exits = 0;
+      var launches = 0;
+      var tracked = 0;
+      final verifier = WindowsTunReadiness(
+        startProcess: (_) async {
+          launches++;
+          final child = await Process.start('powershell.exe', [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            'Start-Sleep -Seconds 30',
+          ]);
+          addTearDown(() async {
+            child.kill();
+            await child.exitCode.timeout(const Duration(seconds: 3));
+          });
+          unawaited(
+            child.exitCode.then((_) {
+              exits++;
+            }),
+          );
+          started.complete();
+          return child;
+        },
+      );
+      final verification = verifier.verify(
+        cancellation: cancellation,
+        trackQuery: (process) {
+          if (process != null) {
+            tracked++;
+          } else {
+            expect(
+              exits,
+              1,
+              reason: 'Retain the handle until the query exits.',
+            );
+            tracked--;
+          }
+        },
+      );
+      final checked = expectLater(
+        verification.timeout(const Duration(seconds: 3)),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'Windows TUN readiness check cancelled.',
+          ),
+        ),
+      );
+      await started.future.timeout(const Duration(seconds: 2));
+      cancellation.complete();
+      await checked;
+      expect(
+        exits,
+        1,
+        reason: 'The query must exit before cancellation returns.',
+      );
+      expect(launches, 1, reason: 'Cancellation must not schedule a retry.');
+      expect(tracked, 0);
+    },
+    skip: !Platform.isWindows,
   );
 
   final activeAdapter = Platform.environment['UNI_VPN_TUN_READONLY_ADAPTER'];

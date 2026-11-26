@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'process_shutdown_io.dart';
+
+typedef _StartRoutingQuery = Future<Process> Function(List<String> arguments);
+
 class TunSnapshot {
   const TunSnapshot({
     required this.interfaceName,
@@ -80,8 +84,9 @@ class WindowsTunReadiness {
   WindowsTunReadiness({
     this.interfaceName = 'uni-vpn',
     this.attempts = 6,
-    Future<String> Function(String interfaceName)? readSnapshot,
-  }) : _readSnapshot = readSnapshot ?? _readWindowsSnapshot {
+    this._readSnapshot,
+    this._startProcess,
+  }) {
     if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(interfaceName)) {
       throw ArgumentError.value(interfaceName, 'interfaceName');
     }
@@ -90,17 +95,28 @@ class WindowsTunReadiness {
 
   final String interfaceName;
   final int attempts;
-  final Future<String> Function(String interfaceName) _readSnapshot;
+  final Future<String> Function(String interfaceName)? _readSnapshot;
+  final _StartRoutingQuery? _startProcess;
 
-  Future<void> verify() async {
+  Future<void> verify({
+    Completer<void>? cancellation,
+    void Function(Process?)? trackQuery,
+  }) async {
     var lastProblem =
         'Could not read the Windows TUN adapter, route, and DNS settings.';
     for (var attempt = 0; attempt < attempts; attempt++) {
+      _checkCancelled(cancellation);
       try {
-        final snapshot = TunSnapshot.fromJson(
-          await _readSnapshot(interfaceName),
-          interfaceName,
-        );
+        final text =
+            await (_readSnapshot?.call(interfaceName) ??
+                _readWindowsSnapshot(
+                  interfaceName,
+                  cancellation,
+                  _startProcess,
+                  trackQuery,
+                ));
+        _checkCancelled(cancellation);
+        final snapshot = TunSnapshot.fromJson(text, interfaceName);
         final problem = snapshot.problem;
         if (problem == null) return;
         lastProblem = problem;
@@ -108,7 +124,10 @@ class WindowsTunReadiness {
         // A transient adapter query is retried while Xray finishes setup.
       }
       if (attempt < attempts - 1) {
-        await Future<void>.delayed(const Duration(milliseconds: 500));
+        await Future.any<void>([
+          Future<void>.delayed(const Duration(milliseconds: 500)),
+          if (cancellation != null) cancellation.future,
+        ]);
       }
     }
     throw StateError(lastProblem);
@@ -133,7 +152,18 @@ $best.InterfaceIndex
   return index;
 }
 
-Future<String> _readWindowsSnapshot(String interfaceName) async {
+void _checkCancelled(Completer<void>? cancellation) {
+  if (cancellation?.isCompleted == true) {
+    throw StateError('Windows TUN readiness check cancelled.');
+  }
+}
+
+Future<String> _readWindowsSnapshot(
+  String interfaceName,
+  Completer<void>? cancellation,
+  _StartRoutingQuery? startProcess,
+  void Function(Process?)? trackQuery,
+) async {
   final script =
       '''
 \$ErrorActionPreference = 'Stop'
@@ -160,28 +190,51 @@ if (-not \$adapter) {
   dnsServers = \$dns
 } | ConvertTo-Json -Compress
 ''';
-  return await _queryWindowsRouting(script) ?? '{}';
+  return await _queryWindowsRouting(
+        script,
+        cancellation: cancellation,
+        startProcess: startProcess,
+        trackQuery: trackQuery,
+      ) ??
+      '{}';
 }
 
-Future<String?> _queryWindowsRouting(String script) async {
-  final process = await Process.start('powershell.exe', [
+Future<String?> _queryWindowsRouting(
+  String script, {
+  Completer<void>? cancellation,
+  _StartRoutingQuery? startProcess,
+  void Function(Process?)? trackQuery,
+}) async {
+  final arguments = [
     '-NoProfile',
     '-NonInteractive',
     '-WindowStyle',
     'Hidden',
     '-Command',
     script,
-  ]);
+  ];
+  final process =
+      await (startProcess?.call(arguments) ??
+          Process.start('powershell.exe', arguments));
+  trackQuery?.call(process);
   final output = process.stdout.transform(utf8.decoder).join();
   process.stderr.drain<void>();
-  final exitCode = await process.exitCode.timeout(
-    const Duration(seconds: 8),
-    onTimeout: () async {
-      process.kill();
-      await process.exitCode.timeout(const Duration(seconds: 2));
-      throw TimeoutException('TUN route check timed out.');
-    },
-  );
+  final int? exitCode;
+  try {
+    exitCode = await Future.any<int?>([
+      process.exitCode,
+      if (cancellation != null) cancellation.future.then((_) => null),
+    ]).timeout(const Duration(seconds: 8));
+  } on TimeoutException {
+    await stopOwnedProcess(process, 'Windows route check');
+    trackQuery?.call(null);
+    throw TimeoutException('TUN route check timed out.');
+  }
+  if (exitCode == null) {
+    await stopOwnedProcess(process, 'Windows route check');
+  }
+  trackQuery?.call(null);
+  _checkCancelled(cancellation);
   final text = await output;
   return exitCode == 0 ? text : null;
 }
