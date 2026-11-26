@@ -12,6 +12,7 @@
 *.key
 *.pem
 local.properties
+.codex
 
 # Editors and operating systems
 .idea/

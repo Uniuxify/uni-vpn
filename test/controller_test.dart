@@ -15,9 +15,10 @@ import 'package:uni_vpn_client/domain/zapret_plan.dart';
 import 'package:uni_vpn_client/domain/zapret_release.dart';
 
 class _Backend implements VpnBackend {
-  _Backend({this.fail = false, this.connectGate});
+  _Backend({this.fail = false, this.connectGate, this.validationGate});
   final bool fail;
   final Completer<void>? connectGate;
+  final Completer<void>? validationGate;
   int disconnectCount = 0;
   int prepareCount = 0;
   int connectCount = 0;
@@ -31,7 +32,12 @@ class _Backend implements VpnBackend {
   }
 
   @override
-  Future<void> connect(Map<String, Object?> configuration) async {
+  Future<void> connect(
+    Map<String, Object?> configuration, {
+    Future<void> Function()? beforeNetworking,
+  }) async {
+    if (validationGate != null) await validationGate!.future;
+    if (beforeNetworking != null) await beforeNetworking();
     connectCount++;
     if (connectGate != null) await connectGate!.future;
     if (fail) throw StateError('Xray failed');
@@ -777,6 +783,24 @@ void main() {
     expect(controller.status, ConnectionStatus.error);
     expect(zapret.startCount, 1);
     expect(zapret.stopCount, 1);
+  });
+
+  test('Xray validation must succeed before starting Zapret', () async {
+    final validation = Completer<void>();
+    final backend = _Backend(validationGate: validation);
+    final (controller, zapret) = await _setup(backend);
+    addTearDown(controller.dispose);
+    final pending = controller.connect();
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.status, ConnectionStatus.preparing);
+    expect(zapret.startCount, 0);
+    validation.completeError(StateError('Xray rejected the configuration.'));
+    await pending;
+    expect(controller.status, ConnectionStatus.error);
+    expect(controller.error, 'Xray rejected the configuration.');
+    expect(zapret.startCount, 0);
+    expect(backend.connectCount, 0);
+    expect(controller.cleanupRequired, isFalse);
   });
 
   test(

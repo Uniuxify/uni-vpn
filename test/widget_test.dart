@@ -49,7 +49,11 @@ class FakeBackend implements VpnBackend {
   @override
   Future<void> prepare() async {}
   @override
-  Future<void> connect(Map<String, Object?> configuration) async {
+  Future<void> connect(
+    Map<String, Object?> configuration, {
+    Future<void> Function()? beforeNetworking,
+  }) async {
+    if (beforeNetworking != null) await beforeNetworking();
     connectCount++;
   }
 

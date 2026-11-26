@@ -20,7 +20,13 @@ class _DiagnosticBackend implements VpnBackend, CoreDiagnosticSource {
   @override
   Future<void> prepare() async {}
   @override
-  Future<void> connect(Map<String, Object?> configuration) async {}
+  Future<void> connect(
+    Map<String, Object?> configuration, {
+    Future<void> Function()? beforeNetworking,
+  }) async {
+    await beforeNetworking?.call();
+  }
+
   @override
   Future<void> disconnect() async {
     disconnects++;

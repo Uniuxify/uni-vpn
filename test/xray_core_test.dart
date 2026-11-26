@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uni_vpn_client/application/backend_io.dart';
+import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/health_probe.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
@@ -9,6 +11,78 @@ import 'package:uni_vpn_client/domain/xray_config.dart';
 
 void main() {
   final executable = File('runtime/xray/v26.10.31/xray.exe');
+  test(
+    'Windows backend rejects invalid configuration before networking',
+    () async {
+      final support = await Directory.systemTemp.createTemp(
+        'uni-vpn-xray-preflight-',
+      );
+      addTearDown(() => support.delete(recursive: true));
+      final source = executable.parent;
+      final installed = await Directory('${support.path}/xray/$xrayVersion')
+          .create(recursive: true);
+      for (final name in [
+        '.verified-release',
+        'xray.exe',
+        'wintun.dll',
+        'geosite.dat',
+        'geoip.dat',
+      ]) {
+        await File('${source.path}/$name').copy('${installed.path}/$name');
+      }
+      final backend = WindowsXrayBackend(supportDirectory: () async => support);
+      final invalid = RoutingPolicy(
+        paths: [
+          createPath(
+            name: 'Missing category',
+            conditions: const [
+              Condition(ConditionKind.geosite, 'uni-vpn-nonexistent-category'),
+            ],
+            exit: ExitKind.block,
+            priority: 0,
+          ),
+        ],
+      );
+      final stoppedBeforeNetwork = StateError('Do not start TUN in this test.');
+      var calls = 0;
+      Future<void> beforeNetworking() async {
+        calls++;
+        throw stoppedBeforeNetwork;
+      }
+
+      await expectLater(
+        backend.connect(
+          compileXrayConfig(invalid, []),
+          beforeNetworking: beforeNetworking,
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'Xray rejected the generated configuration.',
+          ),
+        ),
+      );
+      expect(calls, 0);
+      await expectLater(
+        backend.connect(
+          compileXrayConfig(const RoutingPolicy(), []),
+          beforeNetworking: beforeNetworking,
+        ),
+        throwsA(same(stoppedBeforeNetwork)),
+      );
+      expect(calls, 1);
+      expect(
+        await File('${support.path}/private/active-config.json').exists(),
+        isFalse,
+      );
+    },
+    skip:
+        !Platform.isWindows ||
+        !executable.existsSync() ||
+        Platform.environment.containsKey('UNI_VPN_XRAY_PATH'),
+  );
+
   test(
     'pinned Xray accepts generated VLESS, TUN, and geodata configuration',
     () async {

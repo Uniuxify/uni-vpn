@@ -59,7 +59,10 @@ class WindowsXrayBackend
   }
 
   @override
-  Future<void> connect(Map<String, Object?> configuration) async {
+  Future<void> connect(
+    Map<String, Object?> configuration, {
+    Future<void> Function()? beforeNetworking,
+  }) async {
     if (!Platform.isWindows) {
       throw StateError('This backend is available on Windows only.');
     }
@@ -69,7 +72,7 @@ class WindowsXrayBackend
     final cancellation = Completer<void>();
     _startupCancellation = cancellation;
     try {
-      await _connect(configuration, cancellation);
+      await _connect(configuration, cancellation, beforeNetworking);
     } finally {
       _startupCancellation = null;
     }
@@ -86,6 +89,7 @@ class WindowsXrayBackend
   Future<void> _connect(
     Map<String, Object?> configuration,
     Completer<void> cancellation,
+    Future<void> Function()? beforeNetworking,
   ) async {
     void checkCancelled() {
       if (cancellation.isCompleted) throw StateError('Xray startup cancelled.');
@@ -132,6 +136,8 @@ class WindowsXrayBackend
         if (validation.exitCode != 0) {
           throw StateError('Xray rejected the generated configuration.');
         }
+        checkCancelled();
+        await beforeNetworking?.call();
         checkCancelled();
         final process = await Process.start(
           executable.path,

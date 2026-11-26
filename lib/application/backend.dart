@@ -5,7 +5,12 @@ import 'backend_io.dart'
 abstract interface class VpnBackend {
   Stream<String> get unexpectedExits;
   Future<void> prepare();
-  Future<void> connect(Map<String, Object?> configuration);
+
+  /// Calls [beforeNetworking] after validation and before starting network traffic.
+  Future<void> connect(
+    Map<String, Object?> configuration, {
+    Future<void> Function()? beforeNetworking,
+  });
   Future<void> disconnect();
 }
 

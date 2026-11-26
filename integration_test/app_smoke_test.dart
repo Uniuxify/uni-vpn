@@ -29,8 +29,10 @@ class _OfflineBackend implements VpnBackend {
   @override
   Future<void> prepare() async {}
   @override
-  Future<void> connect(Map<String, Object?> configuration) async =>
-      throw StateError('Offline smoke test does not start networking.');
+  Future<void> connect(
+    Map<String, Object?> configuration, {
+    Future<void> Function()? beforeNetworking,
+  }) async => throw StateError('Offline smoke test does not start networking.');
   @override
   Future<void> disconnect() async {}
 }
@@ -61,7 +63,11 @@ class _ControlledBackend extends _OfflineBackend
   }
 
   @override
-  Future<void> connect(Map<String, Object?> configuration) {
+  Future<void> connect(
+    Map<String, Object?> configuration, {
+    Future<void> Function()? beforeNetworking,
+  }) async {
+    if (beforeNetworking != null) await beforeNetworking();
     starts++;
     return starting.future;
   }

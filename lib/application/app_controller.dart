@@ -778,30 +778,34 @@ class AppController extends ChangeNotifier {
       _requireLoadedRouting();
       final configuration = compileXrayConfig(policy, profiles);
       final zapretPlan = ZapretPlan.fromPolicy(policy, profiles: profiles);
-      await verifyNetworkPrivileges?.call();
-      _checkConnectCancelled();
-      status = ConnectionStatus.connecting;
-      notifyListeners();
-      _checkConnectCancelled();
-      if (zapretPlan != null) {
-        final version = zapretInstalled;
-        final strategy = selectedZapretStrategy;
-        if (version == null || strategy == null) {
-          throw StateError(
-            'Install Zapret and select a strategy before connecting.',
-          );
-        }
-        attemptedStartup = true;
-        await zapretManager.start(
-          zapretPlan,
-          version: version,
-          strategy: strategy,
-          bindToPhysicalInterface: true,
+      final version = zapretInstalled;
+      final strategy = selectedZapretStrategy;
+      if (zapretPlan != null && (version == null || strategy == null)) {
+        throw StateError(
+          'Install Zapret and select a strategy before connecting.',
         );
       }
+      await verifyNetworkPrivileges?.call();
       _checkConnectCancelled();
       attemptedStartup = true;
-      await backend.connect(configuration);
+      await backend.connect(
+        configuration,
+        beforeNetworking: () async {
+          _checkConnectCancelled();
+          status = ConnectionStatus.connecting;
+          notifyListeners();
+          _checkConnectCancelled();
+          if (zapretPlan != null) {
+            await zapretManager.start(
+              zapretPlan,
+              version: version!,
+              strategy: strategy!,
+              bindToPhysicalInterface: true,
+            );
+          }
+          _checkConnectCancelled();
+        },
+      );
       _checkConnectCancelled();
       if (_componentFailure != null) {
         throw StateError(_componentFailure!);
