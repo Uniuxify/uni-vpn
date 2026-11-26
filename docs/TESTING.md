@@ -30,6 +30,8 @@ The native smoke suite now also opens Settings against the verified Xray process
 
 ## Deterministic checks
 
+The [physical-interface DNS audit](WINDOWS_SMOKE.md#audit-plain-dns-on-a-physical-adapter) has a documented disconnected/connected/disconnected procedure, with independent positive controls and counter-only PktMon sampling. The local PktMon help confirms the filter, component, flow, and counters-only options. The four baseline queries to the two configured public resolvers returned answers over TCP and UDP. The physical packet measurements were deferred. Baseline reachability is not evidence of leak prevention.
+
 The Win32 work-area regression checks the normal 460 × 680 startup, a short 150% display, a DPI change to a monitor left of the primary, and scaled resize limits. Temporarily removing the height cap made the short-display case return a bottom coordinate of 1020 when it expected 728. After restoration all four CTest cases passed. The bounds cases supply synthetic monitor rectangles. A physical mixed-DPI transition remains a separate check. [Win32 DPI change](https://learn.microsoft.com/en-us/windows/win32/hidpi/wm-dpichanged) [Monitor work area](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-monitorinfo)
 
 The connected Routing regression opens both canvas views during a running test connection. It checks that route editing, connection handles, and list actions are unavailable while a node drag persists its position and preserves the saved route. Disconnect re-enables editing. Re-enabling the expanded canvas while connected made the test find a reconnection handle where it expected none, and the restored test passed.

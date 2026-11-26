@@ -68,7 +68,46 @@ Set `UNI_VPN_LIVE_IPV6_EGRESS_TEST=1` to add an IPv6 HTTPS probe through VLESS. 
 
 To compare the VPS path without TUN, disconnect Uni VPN, set `UNI_VPN_LIVE_TEST=1` and `UNI_VPN_LIVE_PROXY_IPV6_TEST=1`, and run `flutter test test/live_proxy_connectivity_test.dart`. The temporary loopback proxy checks IPv4 HTTPS first, then probes the ipify IPv6 hostname and the same Cloudflare HTTPS resolver through fixed IPv4 and IPv6 addresses. Curl uses a literal CONNECT destination and keeps TLS hostname validation enabled. Record the per-probe status. Clear the added variables after testing. [Cloudflare resolver endpoints](https://developers.cloudflare.com/1.1.1.1/infrastructure/network-operators/) [curl connection override](https://curl.se/docs/manpage.html#--connect-to)
 
-Set `UNI_VPN_LIVE_DNS_TEST=1` to query both configured IPv4 resolvers with `nslookup` in UDP and TCP modes before Connect, while connected, and after Disconnect. This checks reachable DNS over the expected route. A DNS bypass or leak audit requires separate observation of traffic on the physical interfaces.
+Set `UNI_VPN_LIVE_DNS_TEST=1` to query both configured IPv4 resolvers with `nslookup` in UDP and TCP modes before Connect, while connected, and after Disconnect. This checks DNS reachability. Use the separate [physical-interface audit](#audit-plain-dns-on-a-physical-adapter) to observe packet egress.
+
+### Audit plain DNS on a physical adapter
+
+Run from an administrator PowerShell on a test machine with a physical uplink and no other VPN. Put specific IP conditions for `1.1.1.1` and `8.8.8.8` before broader rules in a disposable Uni VPN policy, and route both through a working VLESS profile. Use the current portable package when validating the package. Confirm via the live log that the connected probe matches **Proxy**. Record the Windows build, app revision, and physical adapter type.
+
+Use `Get-NetAdapter -Physical` and `pktmon list` to identify the matching PktMon component for the adapter. Its component ID can differ from the interface index. If several adapters are active, audit each egress adapter. Before each capture, check `pktmon status` and `pktmon filter list`. Proceed only with an idle monitor and an empty filter list, because filter removal affects the global list. [PktMon components](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-list) [PktMon filters](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-filter)
+
+Run one short sample per resolver and transport in each phase. Set `$component` to the selected numeric component ID before running the block. Change `$resolver` and `$transport` for the other samples.
+
+```powershell
+$resolver = '1.1.1.1'
+$transport = 'UDP'
+$mode = if ($transport -eq 'TCP') { '-vc' } else { '-novc' }
+pktmon filter add UniVpnDnsProbe -i $resolver -t $transport -p 53
+if ($LASTEXITCODE -ne 0) { throw 'Could not install the test filter.' }
+try {
+    pktmon start --capture --counters-only --comp $component --type flow
+    if ($LASTEXITCODE -ne 0) { throw 'Could not start the test capture.' }
+    try {
+        pktmon counters --type flow --zero
+        nslookup.exe $mode -type=A -timeout=3 -retry=1 example.com. $resolver
+        pktmon counters --type flow --zero
+    } finally {
+        pktmon stop
+    }
+} finally {
+    pktmon filter remove
+}
+```
+
+Compare transmitted packet counts on the selected physical component before and after the query. Record only the DNS answer status and the counter delta for each phase. Keep unrelated queries to these resolvers idle while sampling. [Counter-only capture](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-start) [Endpoint and port filters](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-filter-add)
+
+| Phase | Expected result for each resolver and transport |
+| --- | --- |
+| Disconnected baseline | DNS answer and positive transmit delta on the physical uplink. |
+| Connected | DNS answer, Proxy decision, and zero transmit delta for matching port 53 traffic on audited physical adapters. |
+| Disconnected again | DNS answer and positive transmit delta on the original physical uplink. |
+
+A missing positive control, a failed answer, or an ambiguous counter makes the sample inconclusive. A positive connected delta identifies physical port 53 activity that needs attribution before calling it a leak. This audit covers the two IPv4 resolvers and transports named above. It does not cover IPv6, alternate resolvers, encrypted or multicast DNS, or a policy that intentionally sends DNS directly.
 
 To run the same check with Zapret, install the pinned fixture using `scripts/install-zapret.ps1`, stop any existing Zapret process, and also set `UNI_VPN_LIVE_ZAPRET_TEST=1` in the administrator PowerShell. The test copies the verified fixture to temporary storage, starts the scoped `general.bat` strategy through the application adapter, and verifies that it stays active during the routing checks and stops at disconnect. It also checks that an unrelated Direct HTTPS destination remains reachable. Clear both environment variables when done. This confirms coexistence and cleanup. A service-level comparison is still needed to show a change in reachability caused by the strategy.
 
