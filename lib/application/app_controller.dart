@@ -134,6 +134,8 @@ class AppController extends ChangeNotifier {
   bool _busy = false;
   bool _stateBusy = false;
   bool _connectCancelled = false;
+  bool _cleanupRequired = false;
+  bool get cleanupRequired => _cleanupRequired;
   bool get busy => _busy || _stateBusy;
   set busy(bool value) => _busy = value;
   bool get canCancelConnect =>
@@ -155,11 +157,13 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _stopComponents() async {
+    _cleanupRequired = true;
     try {
       await backend.disconnect();
     } finally {
       await zapretManager.stop();
     }
+    _cleanupRequired = false;
   }
 
   Future<void> _onBackendExit(String message) async {
@@ -761,11 +765,14 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> connect() async {
-    if (busy || status == ConnectionStatus.connected) return;
+    if (busy || _cleanupRequired || status == ConnectionStatus.connected) {
+      return;
+    }
     busy = true;
     status = ConnectionStatus.preparing;
     error = '';
     _componentFailure = null;
+    var attemptedStartup = false;
     notifyListeners();
     try {
       _requireLoadedRouting();
@@ -784,6 +791,7 @@ class AppController extends ChangeNotifier {
             'Install Zapret and select a strategy before connecting.',
           );
         }
+        attemptedStartup = true;
         await zapretManager.start(
           zapretPlan,
           version: version,
@@ -792,34 +800,33 @@ class AppController extends ChangeNotifier {
         );
       }
       _checkConnectCancelled();
-      try {
-        await backend.connect(configuration);
-      } catch (_) {
-        if (!_connectCancelled && zapretPlan != null) {
-          await zapretManager.stop();
-        }
-        rethrow;
-      }
+      attemptedStartup = true;
+      await backend.connect(configuration);
       _checkConnectCancelled();
       if (_componentFailure != null) {
-        await _stopComponents();
         throw StateError(_componentFailure!);
       }
       status = ConnectionStatus.connected;
     } catch (exception) {
-      if (_connectCancelled) {
-        try {
+      final cancelled = _connectCancelled;
+      final message = exception is FormatException
+          ? exception.message
+          : exception.toString().replaceFirst('Bad state: ', '');
+      try {
+        if (attemptedStartup) {
+          status = ConnectionStatus.disconnecting;
+          notifyListeners();
           await _stopComponents();
-          status = ConnectionStatus.disconnected;
-        } catch (cleanupError) {
-          status = ConnectionStatus.error;
-          error = 'Connection cancellation cleanup failed: $cleanupError';
         }
-      } else {
+        status = cancelled
+            ? ConnectionStatus.disconnected
+            : ConnectionStatus.error;
+        if (!cancelled) error = message;
+      } catch (cleanupError) {
         status = ConnectionStatus.error;
-        error = exception is FormatException
-            ? exception.message
-            : exception.toString().replaceFirst('Bad state: ', '');
+        error = cancelled
+            ? 'Connection cancellation cleanup failed: $cleanupError'
+            : '$message Cleanup failed: $cleanupError';
       }
     } finally {
       _connectCancelled = false;

@@ -105,6 +105,8 @@ void main() {
         find.text('Choose a proxy profile for Other in Routing.'),
         findsOneWidget,
       );
+      expect(find.text('Connect'), findsOneWidget);
+      expect(find.text('Retry cleanup'), findsNothing);
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),

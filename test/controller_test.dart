@@ -780,6 +780,30 @@ void main() {
   });
 
   test(
+    'Failed startup rollback prevents Connect until cleanup succeeds',
+    () async {
+      final backend = _Backend(fail: true)..failDisconnect = true;
+      final (controller, zapret) = await _setup(backend);
+      addTearDown(controller.dispose);
+      await controller.connect();
+      expect(controller.status, ConnectionStatus.error);
+      expect(controller.error, contains('Xray failed Cleanup failed:'));
+      expect(controller.cleanupRequired, isTrue);
+      expect(zapret.stopCount, 1);
+
+      await controller.connect();
+      expect(backend.connectCount, 1);
+      expect(zapret.startCount, 1);
+      backend.failDisconnect = false;
+      await controller.disconnect();
+      expect(controller.status, ConnectionStatus.disconnected);
+      expect(controller.cleanupRequired, isFalse);
+      await controller.connect();
+      expect(backend.connectCount, 2);
+    },
+  );
+
+  test(
     'Connect does not require Zapret when an earlier Direct path shadows it',
     () async {
       final backend = _Backend();

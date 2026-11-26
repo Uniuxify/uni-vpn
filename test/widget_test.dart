@@ -42,15 +42,21 @@ class _CategoryChecks implements RuleDataValidator {
 
 class FakeBackend implements VpnBackend {
   int disconnectCount = 0;
+  int connectCount = 0;
+  bool failDisconnect = false;
   @override
   Stream<String> get unexpectedExits => const Stream<String>.empty();
   @override
   Future<void> prepare() async {}
   @override
-  Future<void> connect(Map<String, Object?> configuration) async {}
+  Future<void> connect(Map<String, Object?> configuration) async {
+    connectCount++;
+  }
+
   @override
   Future<void> disconnect() async {
     disconnectCount++;
+    if (failDisconnect) throw StateError('Cleanup is incomplete.');
   }
 }
 
@@ -553,7 +559,7 @@ void main() {
       partial.id,
     ]);
   });
-  testWidgets('Connection error offers cleanup without reconnecting', (
+  testWidgets('The main control retries failed cleanup before reconnecting', (
     tester,
   ) async {
     final backend = FakeBackend();
@@ -564,12 +570,24 @@ void main() {
       xrayInstaller: MemoryXrayInstaller(),
     );
     addTearDown(controller.dispose);
-    controller.status = ConnectionStatus.error;
-    controller.error = 'Cleanup is incomplete.';
+    await controller.initialize();
     await tester.pumpWidget(UniVpnApp(controller: controller));
-    await tester.tap(find.text('Retry cleanup'));
+    final power = find.byKey(const Key('connectionButton'));
+    await tester.tap(power);
     await tester.pumpAndSettle();
-    expect(backend.disconnectCount, 1);
+    expect(find.text('Connected'), findsOneWidget);
+    backend.failDisconnect = true;
+    await tester.tap(power);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: power, matching: find.text('Retry cleanup')),
+      findsOneWidget,
+    );
+    backend.failDisconnect = false;
+    await tester.tap(power);
+    await tester.pumpAndSettle();
+    expect(backend.disconnectCount, 2);
+    expect(backend.connectCount, 1);
     expect(find.text('Disconnected'), findsOneWidget);
     expect(find.text('Retry cleanup'), findsNothing);
   });

@@ -187,10 +187,17 @@ class _HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final connected = controller.status == ConnectionStatus.connected;
     final canCancel = controller.canCancelConnect;
+    final retryCleanup =
+        controller.status == ConnectionStatus.error &&
+        controller.cleanupRequired;
     final action = canCancel
         ? 'Cancel'
         : controller.cancellingConnect
         ? 'Cancelling…'
+        : controller.status == ConnectionStatus.disconnecting
+        ? 'Disconnecting…'
+        : retryCleanup
+        ? 'Retry cleanup'
         : connected
         ? 'Disconnect'
         : 'Connect';
@@ -232,11 +239,6 @@ class _HomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (controller.status == ConnectionStatus.error)
-                  TextButton(
-                    onPressed: controller.busy ? null : controller.disconnect,
-                    child: const Text('Retry cleanup'),
-                  ),
                 Padding(
                   padding: EdgeInsets.symmetric(vertical: gap),
                   child: Center(
@@ -251,7 +253,7 @@ class _HomeScreen extends StatelessWidget {
                             ? controller.cancelConnect
                             : controller.busy
                             ? null
-                            : () => connected
+                            : () => connected || retryCleanup
                                   ? controller.disconnect()
                                   : controller.connect(),
                         child: Ink(
