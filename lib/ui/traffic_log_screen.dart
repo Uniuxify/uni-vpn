@@ -13,6 +13,22 @@ class TrafficLogScreen extends StatefulWidget {
 
 class _TrafficLogScreenState extends State<TrafficLogScreen> {
   bool _showTime = false;
+  bool _captureMatchingOnly = false;
+  String _destinationFilter = '';
+  String? _routeFilter;
+
+  bool get _hasFilter => _destinationFilter.isNotEmpty || _routeFilter != null;
+
+  void _updateFilters(VoidCallback update) {
+    setState(() {
+      update();
+      if (!_hasFilter) _captureMatchingOnly = false;
+    });
+    widget.log.setCaptureFilter(
+      destination: _captureMatchingOnly ? _destinationFilter : '',
+      route: _captureMatchingOnly ? _routeFilter : null,
+    );
+  }
 
   @override
   void initState() {
@@ -33,6 +49,16 @@ class _TrafficLogScreenState extends State<TrafficLogScreen> {
       listenable: widget.log,
       builder: (context, _) {
         final entries = widget.log.entries;
+        final visibleEntries = !_hasFilter
+            ? entries
+            : entries
+                  .where(
+                    (entry) => entry.matchesFilters(
+                      destinationQuery: _destinationFilter,
+                      routeFilter: _routeFilter,
+                    ),
+                  )
+                  .toList(growable: false);
         final colors = Theme.of(context).colorScheme;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -41,6 +67,53 @@ class _TrafficLogScreenState extends State<TrafficLogScreen> {
               title: const Text('Show time'),
               value: _showTime,
               onChanged: (value) => setState(() => _showTime = value),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TextField(
+                decoration: const InputDecoration(
+                  labelText: 'Filter destinations',
+                  hintText: 'Host, IP, port, or protocol',
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (value) => _updateFilters(
+                  () => _destinationFilter = value.trim().toLowerCase(),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: DropdownButtonFormField<String>(
+                initialValue: '',
+                decoration: const InputDecoration(labelText: 'Filter routes'),
+                items: const [
+                  DropdownMenuItem(value: '', child: Text('All routes')),
+                  DropdownMenuItem(value: 'Direct', child: Text('Direct')),
+                  DropdownMenuItem(value: 'Proxy', child: Text('Proxy')),
+                  DropdownMenuItem(value: 'Block', child: Text('Block')),
+                  DropdownMenuItem(
+                    value: 'Zapret → Direct',
+                    child: Text('Zapret → Direct'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'Zapret → Proxy',
+                    child: Text('Zapret → Proxy'),
+                  ),
+                ],
+                onChanged: (value) => _updateFilters(
+                  () => _routeFilter = value == '' ? null : value,
+                ),
+              ),
+            ),
+            CheckboxListTile(
+              title: const Text('Capture matching traffic only'),
+              dense: true,
+              value: _captureMatchingOnly,
+              onChanged: !_hasFilter
+                  ? null
+                  : (enabled) => _updateFilters(
+                      () => _captureMatchingOnly = enabled == true,
+                    ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -61,11 +134,13 @@ class _TrafficLogScreenState extends State<TrafficLogScreen> {
             Expanded(
               child: entries.isEmpty
                   ? const Center(child: Text('Waiting for Xray traffic…'))
+                  : visibleEntries.isEmpty
+                  ? const Center(child: Text('No matching connections.'))
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                      itemCount: entries.length,
+                      itemCount: visibleEntries.length,
                       itemBuilder: (context, index) {
-                        final entry = entries[index];
+                        final entry = visibleEntries[index];
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 14),
                           child: Column(

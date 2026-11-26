@@ -18,6 +18,13 @@ class TrafficLogEntry {
   final String route;
   final String? proxyName;
 
+  bool matchesFilters({
+    required String destinationQuery,
+    String? routeFilter,
+  }) =>
+      (routeFilter == null || route == routeFilter) &&
+      destination.toLowerCase().contains(destinationQuery);
+
   // Xray's dispatcher logs the selected rule even for inbounds without access logs.
   static final _routed = RegExp(
     r'^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}):\d{2}\.\d{6} '
@@ -52,6 +59,8 @@ class TrafficLog extends ChangeNotifier {
   static const capacity = 500;
   final _entries = Queue<TrafficLogEntry>();
   Map<String, String> _proxyNames = const {};
+  String _captureDestination = '';
+  String? _captureRoute;
   Timer? _refresh;
   bool _recording = false;
 
@@ -77,13 +86,25 @@ class TrafficLog extends ChangeNotifier {
 
   void setRecording(bool enabled) {
     _recording = enabled;
+    setCaptureFilter();
     clear();
+  }
+
+  void setCaptureFilter({String destination = '', String? route}) {
+    _captureDestination = destination;
+    _captureRoute = route;
   }
 
   void record(String line) {
     if (!_recording) return;
     final entry = TrafficLogEntry.parse(line, proxyNames: _proxyNames);
     if (entry == null) return;
+    if (!entry.matchesFilters(
+      destinationQuery: _captureDestination,
+      routeFilter: _captureRoute,
+    )) {
+      return;
+    }
     if (_entries.length == capacity) _entries.removeFirst();
     _entries.addLast(entry);
     _refresh ??= Timer(const Duration(milliseconds: 250), () {

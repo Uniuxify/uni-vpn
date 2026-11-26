@@ -82,6 +82,7 @@ Build an open-source Windows desktop client that makes traffic routing understan
 - For a proxy exit, show the saved profile name when it is available as a display label. Keep the generic Proxy label for unknown exits and names containing profile credentials or connection URLs.
 - The route inspector validates destination input and displays results only for the domain and IP currently entered. Editing either field clears any previous result.
 - DNS, IPv4/IPv6, sniffing, QUIC/UDP, and applications using their own encrypted DNS can affect matching. The application must show limitations rather than imply perfect domain identification.
+- The live traffic viewer can filter by selected route and by destination substring, including a hostname, IP, port, or transport prefix. Direct and Proxy have separate options from their Zapret chains. An optional capture switch limits new entries to matches. Changing or clearing the filters leaves existing entries intact.
 - Apply only policies that pass graph, schema, rule-data, and backend validation. The Routing screen uses named profiles and has no manual previous-policy restore action.
 - The route editor shows validation errors below the relevant field when it loses focus, including category errors from the installed Xray data. Ignore results for fields edited or removed while a check was pending. Use grey placeholder text and Path name as the empty name label. Selecting VLESS proxy initially selects the most recently added available proxy profile. Zapret is selected by connecting to a processor node.
 

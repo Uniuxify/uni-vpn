@@ -37,7 +37,7 @@ class _DiagnosticBackend implements VpnBackend, CoreDiagnosticSource {
 
 void main() {
   testWidgets(
-    'Settings shows the selected proxy profiles and can toggle the minute timestamp',
+    'Settings filters live destinations while preserving routes and timestamps',
     (tester) async {
       final backend = _DiagnosticBackend();
       const profileLink =
@@ -118,6 +118,76 @@ void main() {
       await tester.tap(find.text('Show time'));
       await tester.pumpAndSettle();
       expect(time, findsNothing);
+
+      final filter = find.widgetWithText(TextField, 'Filter destinations');
+      await tester.enterText(filter, ' EXAMPLE.TEST ');
+      await tester.pumpAndSettle();
+      expect(find.text('tcp:example.test:443'), findsOneWidget);
+      expect(find.text('tcp:travel.test:443'), findsNothing);
+      await tester.enterText(filter, 'udp:');
+      await tester.pumpAndSettle();
+      expect(find.text('No matching connections.'), findsOneWidget);
+      await backend.coreDiagnostics.consume(
+        Stream.value(
+          utf8.encode(
+            '2026/11/26 15:09:51.000001 [Info] app/dispatcher: Hit route rule: '
+            '[default] so taking detour [direct] for [udp:192.0.2.1:50000]\n',
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('udp:192.0.2.1:50000'), findsOneWidget);
+      expect(find.text('No matching connections.'), findsNothing);
+      expect(find.text('tcp:example.test:443'), findsNothing);
+      await tester.tap(find.text('Capture matching traffic only'));
+      await tester.pumpAndSettle();
+      const background =
+          '2026/11/26 15:09:51.000002 [Info] app/dispatcher: Hit route rule: '
+          '[default] so taking detour [direct] for [tcp:background.test:443]\n';
+      await backend.coreDiagnostics.consume(
+        Stream.value(utf8.encode(List.filled(501, background).join())),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('udp:192.0.2.1:50000'), findsOneWidget);
+      await tester.enterText(filter, '');
+      await tester.pumpAndSettle();
+      expect(find.text('tcp:example.test:443'), findsOneWidget);
+      expect(find.text('tcp:background.test:443'), findsNothing);
+      await backend.coreDiagnostics.consume(
+        Stream.value(utf8.encode(background)),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('tcp:background.test:443'), findsOneWidget);
+
+      Future<void> selectRoute(String route) async {
+        await tester.tap(find.byType(DropdownButtonFormField<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(route).last);
+        await tester.pumpAndSettle();
+      }
+
+      await selectRoute('Proxy');
+      expect(find.text('Proxy profile Travel'), findsOneWidget);
+      expect(find.text('tcp:background.test:443'), findsNothing);
+      expect(find.text('tcp:example.test:443'), findsNothing);
+      await tester.tap(find.text('Capture matching traffic only'));
+      await backend.coreDiagnostics.consume(
+        Stream.value(
+          utf8.encode(
+            background.replaceFirst('background.test', 'excluded.test'),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await selectRoute('Direct');
+      expect(find.text('udp:192.0.2.1:50000'), findsOneWidget);
+      expect(find.text('tcp:example.test:443'), findsNothing);
+      expect(find.text('Proxy profile Travel'), findsNothing);
+      await selectRoute('Zapret → Direct');
+      expect(find.text('tcp:example.test:443'), findsOneWidget);
+      expect(find.text('udp:192.0.2.1:50000'), findsNothing);
+      await selectRoute('All routes');
+      expect(find.text('tcp:excluded.test:443'), findsNothing);
       await tester.tap(find.text('Clear logs'));
       await tester.pumpAndSettle();
       expect(find.text('Zapret → Direct'), findsNothing);
