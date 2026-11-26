@@ -40,6 +40,8 @@ Remove-Item Env:UNI_VPN_LIVE_ZAPRET_DRY_RUN
 
 ## Live traffic logs
 
+The ordinary Windows native smoke suite runs the viewer against the verified local Xray fixture when installed. It uses loopback networking and needs neither administrator rights nor a subscription.
+
 Connect with a policy that has an explicit Direct rule, a Block rule, a VLESS exit, and a Zapret path. Open **Settings > Traffic logs > View live logs** and initiate a new connection matching each rule. Check that the destination and selected route appear, including **Zapret → Direct** for a matching Zapret path. The log label describes the selected policy path. Toggle **Show time** and verify the default is off and the enabled format is `[YYYY-MM-DD hh:mm]`. Clear the list and initiate another connection. Close and reopen the viewer and confirm that the previous entries are gone.
 
 To automate the system-tunnel portion, set `UNI_VPN_LIVE_TRAFFIC_LOG_TEST=1` with the Zapret app-connect flags below. The test opens the viewer through Settings, sends new HTTPS requests to pinned probe addresses, and checks the observed destination and route for each result. It also checks the timestamp switch and that closing the viewer clears the history.

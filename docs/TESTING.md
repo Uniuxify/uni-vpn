@@ -10,6 +10,8 @@ Development preview `dc6e514` adds the live traffic viewer. The Windows Release 
 
 The native test runner compiled the opt-in traffic log scenario. Eight offline Windows smoke cases passed, with two opt-in installer cases skipped. Windows canceled the elevation request before the live scenario started, so the four TUN log observations remain pending. The loopback mutation below verifies that losing the Zapret marker mislabels a real Xray decision. No live mutation was run.
 
+The native smoke suite now also opens Settings against the verified Xray process. The allowed HTTP request reached a loopback server and returned 204. The blocked request failed without reaching that server. The Windows viewer displayed both destinations with their respective Zapret → Direct and Block labels, then cleared its history. Disabling recognition of Zapret tags made the native test fail because the Zapret → Direct label disappeared. Restoring the code passed the test. This run used a standard user token, left Ethernet selected, and started no Winws process.
+
 | Requirement | Evidence and remaining work |
 | --- | --- |
 | VLESS + REALITY and secure profiles | Private fixture passed subscription import, IPv4 HTTPS, UDP DNS, and UDP STUN through the local proxy. Native secure-storage tests use isolated keys. |

@@ -278,7 +278,9 @@ Future<void> _verifyTrafficLog(
           )
           .first,
     );
-    await tester.tap(button);
+    await Scrollable.ensureVisible(tester.element(button), alignment: 0.4);
+    await tester.pumpAndSettle();
+    await tester.tap(button.hitTestable());
     await tester.pumpAndSettle();
     try {
       final log = controller.trafficLog!;

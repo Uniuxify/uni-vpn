@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -9,8 +10,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend.dart';
+import 'package:uni_vpn_client/application/core_diagnostics.dart';
 import 'package:uni_vpn_client/application/credential_store_io.dart';
 import 'package:uni_vpn_client/application/geodata_loader_io.dart';
+import 'package:uni_vpn_client/application/process_shutdown_io.dart';
 import 'package:uni_vpn_client/application/repository.dart';
 import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/application/windows_privileges.dart';
@@ -37,6 +40,11 @@ class _OfflineBackend implements VpnBackend {
   }) async => throw StateError('Offline smoke test does not start networking.');
   @override
   Future<void> disconnect() async {}
+}
+
+class _LogSmokeBackend extends _OfflineBackend implements CoreDiagnosticSource {
+  @override
+  final coreDiagnostics = CoreDiagnostics();
 }
 
 class _PolicySmokeRepository extends WindowsRepository {
@@ -83,6 +91,157 @@ class _ControlledBackend extends _OfflineBackend
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'Native Settings renders live decisions from the verified Xray core',
+    (tester) async {
+      final executable = await WindowsXrayInstaller(
+        supportDirectory: () async => Directory('runtime').absolute,
+      ).verifiedExecutable();
+      expect(
+        executable,
+        isNotNull,
+        reason: 'The local fixture must be verified.',
+      );
+      final root = await Directory.systemTemp.createTemp('uni-vpn-log-smoke-');
+      addTearDown(() => root.delete(recursive: true));
+      final local = InternetAddress.loopbackIPv4;
+      final target = await HttpServer.bind(local, 0);
+      addTearDown(() => target.close(force: true));
+      var deliveries = 0;
+      target.listen((request) async {
+        deliveries++;
+        request.response.statusCode = HttpStatus.noContent;
+        await request.response.close();
+      });
+      final reservation = await ServerSocket.bind(local, 0);
+      final proxyPort = reservation.port;
+      await reservation.close();
+      const directHost = 'log-allowed.example.test';
+      const blockedHost = 'log-blocked.example.test';
+      final configuration = compileXrayConfig(
+        RoutingPolicy(
+          defaultExit: ExitKind.block,
+          paths: [
+            createPath(
+              name: 'Zapret log control',
+              conditions: [const Condition(ConditionKind.domain, directHost)],
+              exit: ExitKind.direct,
+              zapret: true,
+              priority: 0,
+            ),
+          ],
+        ),
+        [],
+      );
+      configuration['inbounds'] = [
+        {
+          'tag': 'test-http',
+          'listen': local.address,
+          'port': proxyPort,
+          'protocol': 'http',
+        },
+      ];
+      (configuration['outbounds'] as List<Map<String, Object?>>)
+          .first['settings'] = {
+        'redirect': '${local.address}:${target.port}',
+      };
+      final config = await File('${root.path}/config.json')
+          .writeAsString(jsonEncode(configuration));
+      final backend = _LogSmokeBackend();
+      addTearDown(backend.coreDiagnostics.dispose);
+      final controller = AppController(
+        repository: MemoryRepository(),
+        backend: backend,
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Settings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.text('View live logs');
+      await tester.scrollUntilVisible(
+        button,
+        250,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await Scrollable.ensureVisible(tester.element(button), alignment: 0.4);
+      await tester.pumpAndSettle();
+      await tester.tap(button.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Waiting for Xray traffic…'), findsOneWidget);
+      final process = await Process.start(
+        executable!.path,
+        ['run', '-c', config.path],
+        environment: {'XRAY_LOCATION_ASSET': executable.parent.path},
+      );
+      final streams = Future.wait([
+        backend.coreDiagnostics.consume(process.stdout),
+        backend.coreDiagnostics.consume(process.stderr),
+      ]);
+      try {
+        Future<ProcessResult> request(String host) => Process.run('curl.exe', [
+          '--disable',
+          '--silent',
+          '--fail',
+          '--noproxy',
+          '',
+          '--proxy',
+          'http://${local.address}:$proxyPort',
+          if (host == directHost) ...['--retry', '2', '--retry-connrefused'],
+          '--max-time',
+          '3',
+          '--output',
+          'NUL',
+          '--write-out',
+          '%{http_code}',
+          'http://$host:${target.port}/probe',
+        ]);
+        final allowed = await request(directHost);
+        expect(allowed.exitCode, 0);
+        expect(allowed.stdout, '204');
+        final blocked = await request(blockedHost);
+        expect(blocked.stdout, isNot('204'));
+        expect(deliveries, 1);
+        final route = find.text('Zapret → Direct');
+        final deadline = DateTime.now().add(const Duration(seconds: 4));
+        while ((route.evaluate().isEmpty ||
+                find.text('Block').evaluate().isEmpty) &&
+            DateTime.now().isBefore(deadline)) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(route, findsOneWidget);
+        expect(find.text('Block'), findsOneWidget);
+        expect(find.text('tcp:$directHost:${target.port}'), findsOneWidget);
+        expect(find.text('tcp:$blockedHost:${target.port}'), findsOneWidget);
+        await tester.tap(find.text('Clear logs'));
+        await tester.pumpAndSettle();
+        expect(find.text('Waiting for Xray traffic…'), findsOneWidget);
+      } finally {
+        try {
+          await stopOwnedProcess(process, 'Xray log smoke');
+          await streams;
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      }
+    },
+    skip:
+        !Platform.isWindows ||
+        !File('runtime/xray/$xrayVersion/xray.exe').existsSync(),
+  );
 
   testWidgets(
     'Fresh Windows selects Standard and shows its missing dependencies',
