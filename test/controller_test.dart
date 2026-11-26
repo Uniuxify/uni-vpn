@@ -738,8 +738,8 @@ void main() {
       final (controller, _) = await _setup(_Backend());
       final original = controller.policy;
       final invalid = createPath(
-        name: 'Exact Discord',
-        conditions: [const Condition(ConditionKind.domain, 'discord.com')],
+        name: 'IP-only Zapret',
+        conditions: [const Condition(ConditionKind.ip, '192.0.2.1')],
         exit: ExitKind.direct,
         priority: 30,
         zapret: true,

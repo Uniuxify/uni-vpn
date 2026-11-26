@@ -43,22 +43,25 @@ class ZapretPlan {
       }
       if (conditions.any(
         (condition) =>
+            condition.kind != ConditionKind.domain &&
             condition.kind != ConditionKind.domainSuffix &&
             condition.kind != ConditionKind.serviceGroup,
       )) {
         throw FormatException(
-          'Zapret path ${path.name} needs domain suffix or service group alternatives. Other selectors cannot be isolated by this WinDivert strategy.',
+          'Zapret path ${path.name} needs exact domains, domain suffixes, or service groups. Other selectors cannot be isolated by this WinDivert strategy.',
         );
       }
-      final suffixes = conditions.expand(
+      final hosts = conditions.expand(
         (selector) => selector.kind == ConditionKind.serviceGroup
-            ? serviceGroupById(selector.value)!.domainSuffixes
-            : [selector.value.toLowerCase()],
+            ? serviceGroupById(selector.value.trim())!.domainSuffixes.map(
+                (suffix) => Condition(ConditionKind.domainSuffix, suffix),
+              )
+            : [selector],
       );
-      for (final suffix in suffixes) {
-        final member = [Condition(ConditionKind.domainSuffix, suffix)];
-        if (!selectorCovers(earlier, member)) {
-          domains.add(suffix);
+      for (final host in hosts) {
+        final name = host.value.trim().toLowerCase();
+        if (!selectorCovers(earlier, [Condition(host.kind, name)])) {
+          domains.add(host.kind == ConditionKind.domain ? '^$name' : name);
         }
       }
       earlier.addAll(conditions);
@@ -146,7 +149,7 @@ List<String> compileZapretStrategy(
         .toList();
     final inlineDomains = usesHostlist
         ? const <String>[]
-        : _intersectHostSuffixes([
+        : _intersectHostScopes([
             if (usesGoogleList) ...googleDomains,
             for (final token in inlineLists)
               ...token.substring('--hostlist-domains='.length).split(','),
@@ -163,7 +166,8 @@ List<String> compileZapretStrategy(
         !(discordOnly &&
             plan.domains.any(
               (domain) =>
-                  domain == 'discord.com' || domain.endsWith('.discord.com'),
+                  !domain.startsWith('^') &&
+                  _matchesSuffix(domain, 'discord.com'),
             ))) {
       continue;
     }
@@ -200,33 +204,54 @@ List<String> compileZapretStrategy(
       for (final token in selected[i]) _expand(token, binDirectory),
     ],
   ];
-  if (result.any((token) => token.contains('%') || token.contains('^'))) {
+  // Inline hostlists are rebuilt from validated scopes, including exact names.
+  if (result.any(
+    (token) =>
+        token.contains('%') ||
+        (token.contains('^') && !token.startsWith('--hostlist-domains=')),
+  )) {
     throw const FormatException('Zapret strategy uses unsupported variables.');
   }
   return result;
 }
 
-List<String> _intersectHostSuffixes(
+bool _matchesSuffix(String host, String suffix) =>
+    host == suffix || host.endsWith('.$suffix');
+
+List<String> _intersectHostScopes(
   Iterable<String> domains,
   List<String> selected,
 ) {
   final scoped = <String>{};
   final label = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
-  for (final value in domains) {
-    final domain = value.toLowerCase();
-    final labels = domain.split('.');
-    if (domain.length > 253 ||
+  (String, bool) parse(String value) {
+    final exact = value.startsWith('^');
+    final host = (exact ? value.substring(1) : value).toLowerCase();
+    final labels = host.split('.');
+    if (host.length > 253 ||
         labels.length < 2 ||
         labels.any((part) => !label.hasMatch(part))) {
       throw const FormatException(
         'Zapret strategy has an unsupported host selector.',
       );
     }
-    for (final chosen in selected) {
-      if (chosen == domain || chosen.endsWith('.$domain')) {
+    return (host, exact);
+  }
+
+  final scopes = selected.map(parse).toList();
+  for (final value in domains) {
+    final (host, exact) = parse(value);
+    for (final (chosen, chosenExact) in scopes) {
+      if (exact && chosenExact) {
+        if (host == chosen) scoped.add('^$host');
+      } else if (exact) {
+        if (_matchesSuffix(host, chosen)) scoped.add('^$host');
+      } else if (chosenExact) {
+        if (_matchesSuffix(chosen, host)) scoped.add('^$chosen');
+      } else if (_matchesSuffix(chosen, host)) {
         scoped.add(chosen);
-      } else if (domain.endsWith('.$chosen')) {
-        scoped.add(domain);
+      } else if (_matchesSuffix(host, chosen)) {
+        scoped.add(host);
       }
     }
   }

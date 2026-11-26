@@ -21,6 +21,7 @@ import 'package:uni_vpn_client/application/zapret_strategy_test.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
+import 'package:uni_vpn_client/domain/zapret_plan.dart';
 import 'package:uni_vpn_client/ui/app.dart';
 import 'package:uni_vpn_client/domain/zapret_release.dart';
 
@@ -197,7 +198,12 @@ void main() {
             createPath(
               name: site,
               conditions: [
-                Condition(ConditionKind.domainSuffix, 'site$index.example'),
+                Condition(
+                  index == 0
+                      ? ConditionKind.domain
+                      : ConditionKind.domainSuffix,
+                  'site$index.example',
+                ),
               ],
               exit: ExitKind.direct,
               priority: index,
@@ -253,6 +259,10 @@ void main() {
       [shared.id, shared.id],
     );
     expect(find.text('Shared Zapret'), findsOneWidget);
+    expect(ZapretPlan.fromPolicy(repository.policy)?.domains, [
+      '^site0.example',
+      'site1.example',
+    ]);
 
     await tester.tap(find.byTooltip('Reconnect Shared Zapret'));
     await tester.pumpAndSettle();

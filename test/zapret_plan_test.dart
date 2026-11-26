@@ -166,7 +166,7 @@ start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
 
   test('Zapret inline selector syntax that cannot be scoped is rejected', () {
     for (final selector in [
-      '^discord.media',
+      '^^discord.media',
       '*.discord.media',
       'discord..media',
       'discord.media,',
@@ -296,17 +296,48 @@ start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
   });
 
   test('Zapret plan rejects selectors that cannot be isolated', () {
-    final exact = createPath(
-      name: 'Exact',
-      conditions: [const Condition(ConditionKind.domain, 'discord.com')],
+    final mixed = createPath(
+      name: 'Mixed',
+      conditions: const [
+        Condition(ConditionKind.domain, 'discord.com'),
+        Condition(ConditionKind.ip, '192.0.2.1'),
+      ],
       exit: ExitKind.direct,
       priority: 10,
       zapret: true,
     );
     expect(
-      () => ZapretPlan.fromPolicy(RoutingPolicy(paths: [exact])),
+      () => ZapretPlan.fromPolicy(RoutingPolicy(paths: [mixed])),
       throwsFormatException,
     );
+  });
+
+  test('Zapret retains exact scope across specialized strategy profiles', () {
+    const batch = '''
+start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 --wf-udp=443 ^
+--filter-tcp=443 --hostlist="%LISTS%list-google.txt" --dpi-desync=fake --new ^
+--filter-tcp=443 --hostlist-domains=^voice.discord.com,unrelated.test --dpi-desync=fake --new ^
+--filter-udp=19294-19344 --filter-l7=discord,stun --dpi-desync=fake
+''';
+    List<String> compile(List<String> domains) => compileZapretStrategy(
+      batch,
+      ZapretPlan(domains),
+      binDirectory: r'C:\Zapret\bin',
+      hostlistPath: r'C:\App\selected.txt',
+      googleDomains: ['google.com'],
+    );
+    final exact = compile([
+      '^www.google.com',
+      '^voice.discord.com',
+      '^sub.unrelated.test.invalid',
+    ]);
+    expect(exact.where((arg) => arg.startsWith('--hostlist-domains=')), [
+      '--hostlist-domains=^www.google.com',
+      '--hostlist-domains=^voice.discord.com',
+    ]);
+    expect(exact, isNot(contains('--filter-l7=discord,stun')));
+    final suffix = compile(['google.com', 'discord.com']);
+    expect(suffix, contains('--hostlist-domains=^voice.discord.com'));
   });
 
   test('Zapret strategy removes broad IP sets and uses graph hostlist', () {
