@@ -12,6 +12,8 @@ Development preview `57008ac` passed its archive checksum and all 19 manifest en
 
 The [repeatable portable startup check](WINDOWS_SMOKE.md#start-the-portable-release) passed on the `707437b` archive with all 20 manifest entries. At 120 DPI the extracted Release launched with a 575 × 850 window, its Flutter child filled the client area, and the process exited normally. Temporarily rebuilding and packaging a landscape startup size caused the check to reject the window dimensions. The source and Release build were restored, and the original archive passed again. The hidden launch used the development machine and did not start VPN networking.
 
+The development ZIP built from `0c4a2cf` passed the archive checksum, all 20 manifest entries, and the extracted startup check on Windows build 26200. At 120 DPI, the 575 × 850 frame fit in the 2560 × 1380 work area and Flutter filled the 557 × 803 client area. The runner exited with code 0. The archived Flutter binary matched the current Release and differed from the `707437b` preview. This run did not exercise live networking or a clean Windows installation.
+
 Static analysis passed, as did 182 deterministic tests and nine native Windows smoke cases. The six optional deterministic and two opt-in installer cases were skipped. A resource inspection found Flutter's template copyright placeholder in the `57008ac` executable. The rebuilt Release executable has the same product name, original filename, and file version with the placeholder removed.
 
 The native test runner compiled the opt-in traffic log scenario. Eight offline Windows smoke cases passed, with two opt-in installer cases skipped. An initial elevation request was canceled before the live test started.
