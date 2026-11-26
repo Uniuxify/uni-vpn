@@ -65,8 +65,11 @@ class FakeBackend implements VpnBackend {
 }
 
 class _GeoDataStub implements GeoDataLoader {
+  Future<void>? waiting;
+
   @override
   Future<GeoDataSnapshot> load(RoutingPolicy policy) async {
+    await waiting;
     List<int> field(int n, List<int> bytes) => [
       n * 8 + 2,
       bytes.length,
@@ -367,6 +370,7 @@ void main() {
   testWidgets(
     'Diagnostics resolve a loaded geosite category and invalidate stale results',
     (tester) async {
+      final geoData = _GeoDataStub();
       final path = createPath(
         name: 'Category route',
         conditions: [const Condition(ConditionKind.geosite, 'test')],
@@ -378,7 +382,7 @@ void main() {
       final controller = AppController(
         repository: repository,
         backend: FakeBackend(),
-        geoDataLoader: _GeoDataStub(),
+        geoDataLoader: geoData,
         zapretManager: MemoryZapretManager(),
         xrayInstaller: MemoryXrayInstaller(),
       );
@@ -410,6 +414,23 @@ void main() {
         find.text('Policy changed. Inspect the destination again.'),
         findsOneWidget,
       );
+
+      final validation = Completer<void>();
+      geoData.waiting = validation.future;
+      await tester.tap(find.text('Inspect route'));
+      await tester.pump();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Domain'),
+        'different.test',
+      );
+      validation.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Category route → direct'), findsNothing);
+      expect(find.text('Other → direct'), findsNothing);
+
+      await tester.tap(find.text('Inspect route'));
+      await tester.pumpAndSettle();
+      expect(find.text('Other → direct'), findsOneWidget);
     },
   );
   testWidgets(
@@ -1125,6 +1146,16 @@ void main() {
       find.textContaining('Policy preview; no traffic has been observed.'),
       findsOneWidget,
     );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Resolved IP (optional)'),
+      '192.0.2.999',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Example route → block'), findsNothing);
+    await tester.tap(find.text('Inspect route'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid IPv4 or IPv6 address.'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
     await tester.enterText(
       find.widgetWithText(TextField, 'Domain'),
       'other.example.com',

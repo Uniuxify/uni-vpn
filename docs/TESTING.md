@@ -2,6 +2,8 @@
 
 ## Deterministic checks
 
+The route inspector rejects invalid domain names and IP addresses, clears an existing result on edits, and discards a pending result when the destination changes. The widget tests hold geodata loading open while editing the domain and confirm that an invalid IP shows a message without falling through to Other. Disabling domain validation returned a routing decision for a URL. Removing the pending-input comparison showed the previous category result. Disabling field-change handling left the previous Block result visible. The focused tests passed again after restoring each behavior.
+
 The Windows configuration-cleanup regression uses pinned Xray validation and a child process that opens the synthetic temporary file without delete sharing. Startup stops before TUN, reports the deletion failure, and retries against the same file. Cleanup succeeds after the child exits. Clearing the pending reference before deleting made the first retry return success while Windows still held the file. The test passed after restoration. No real credentials, network adapter, or external traffic were used.
 
 The startup exit regressions deliver an unexpected exit before activation finishes. A Zapret exit before Xray starts prevents that launch. An Xray exit while the backend is completing startup rolls back both components without ever reporting Connected. The next clean connection succeeds. Removing the check after Zapret startup allowed one Xray launch. Temporarily ignoring Xray exits while Connecting caused a Connected state after the simulated Xray exit. Both assertions passed again after restoration. Controlled exit notifications exercise the controller without terminating a real network process.

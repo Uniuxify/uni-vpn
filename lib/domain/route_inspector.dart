@@ -24,19 +24,24 @@ RouteInspection inspectRoute(
   RouteMatch Function(Condition, String?, String?)? categoryMatch,
 }) {
   validatePolicy(policy);
-  final normalizedHost = domain?.trim().toLowerCase().replaceFirst(
-    RegExp(r'\.$'),
-    '',
-  );
+  final normalizedHost = domain?.trim().toLowerCase();
   final normalizedAddress = ip?.trim().toLowerCase();
   final host = normalizedHost == null || normalizedHost.isEmpty
       ? null
-      : normalizedHost;
+      : normalizedHost.replaceFirst(RegExp(r'\.$'), '');
   final address = normalizedAddress == null || normalizedAddress.isEmpty
       ? null
       : normalizedAddress;
   if (host == null && address == null) {
     throw const FormatException('Enter a domain or IP address to inspect.');
+  }
+  if (host != null &&
+      (!isValidCondition(Condition(ConditionKind.domain, host)) ||
+          parseIpAddress(host) != null)) {
+    throw const FormatException('Enter a domain name such as example.com.');
+  }
+  if (address != null && parseIpAddress(address) == null) {
+    throw const FormatException('Enter a valid IPv4 or IPv6 address.');
   }
   final paths = policy.paths.where((path) => path.enabled).toList()
     ..sort((a, b) => a.priority.compareTo(b.priority));
@@ -96,7 +101,6 @@ RouteMatch _matches(
       if (ip == null) return RouteMatch.unknown;
       final network = value.split('/');
       final bits = int.parse(network[1]);
-      if (parseIpAddress(ip) == null) return RouteMatch.unknown;
       return ipInNetwork(ip, network[0], bits) ? RouteMatch.yes : RouteMatch.no;
     case ConditionKind.geosite:
     case ConditionKind.geoip:

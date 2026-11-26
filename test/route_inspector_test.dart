@@ -3,6 +3,34 @@ import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/route_inspector.dart';
 
 void main() {
+  test('Invalid destination inputs cannot produce a routing decision', () {
+    const policy = RoutingPolicy();
+    for (final value in ['https://example.com/', '.', '192.0.2.1']) {
+      expect(
+        () => inspectRoute(policy, domain: value),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            'Enter a domain name such as example.com.',
+          ),
+        ),
+      );
+    }
+    expect(
+      () => inspectRoute(policy, domain: 'example.com', ip: '192.0.2.999'),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          'Enter a valid IPv4 or IPv6 address.',
+        ),
+      ),
+    );
+    expect(inspectRoute(policy, domain: ' EXAMPLE.COM. ').conclusive, isTrue);
+    expect(inspectRoute(policy, ip: ' 2001:db8::1 ').conclusive, isTrue);
+  });
+
   test(
     'service group inspector matches member domains with suffix boundaries',
     () {

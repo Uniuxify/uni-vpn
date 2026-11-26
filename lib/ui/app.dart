@@ -1540,6 +1540,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
   RouteInspection? inspectedResult;
   RoutingPolicy? inspectedPolicy;
   String inspectionNote = '';
+  String? inspectionError;
   bool inspecting = false;
   @override
   void dispose() {
@@ -1552,24 +1553,45 @@ class _SettingsScreenState extends State<_SettingsScreen> {
 
   Future<void> inspect() async {
     if (inspecting) return;
-    setState(() => inspecting = true);
+    final domain = inspectDomain.text;
+    final ip = inspectIp.text;
+    bool queryIsCurrent() =>
+        domain == inspectDomain.text && ip == inspectIp.text;
+
+    setState(() {
+      inspecting = true;
+      inspectedResult = null;
+      inspectionError = null;
+    });
     try {
       final report = await widget.controller.inspectDestination(
-        domain: inspectDomain.text,
-        ip: inspectIp.text,
+        domain: domain,
+        ip: ip,
       );
-      if (mounted) {
+      if (mounted && queryIsCurrent()) {
         setState(() {
           inspectedResult = report.result;
           inspectedPolicy = report.policy;
           inspectionNote = report.note;
         });
       }
+    } on FormatException catch (error) {
+      if (mounted && queryIsCurrent()) {
+        setState(() => inspectionError = error.message);
+      }
     } catch (error) {
-      if (mounted) _showError(context, error);
+      if (mounted && queryIsCurrent()) _showError(context, error);
     } finally {
       if (mounted) setState(() => inspecting = false);
     }
+  }
+
+  void clearInspection(String _) {
+    if (inspectedResult == null && inspectionError == null) return;
+    setState(() {
+      inspectedResult = null;
+      inspectionError = null;
+    });
   }
 
   Widget inspectionResult() {
@@ -2062,6 +2084,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: inspectDomain,
+              onChanged: clearInspection,
               decoration: const InputDecoration(
                 labelText: 'Domain',
                 hintText: 'chatgpt.com',
@@ -2070,6 +2093,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
             const SizedBox(height: 8),
             TextField(
               controller: inspectIp,
+              onChanged: clearInspection,
               decoration: const InputDecoration(
                 labelText: 'Resolved IP (optional)',
               ),
@@ -2079,6 +2103,11 @@ class _SettingsScreenState extends State<_SettingsScreen> {
               onPressed: inspecting ? null : inspect,
               child: const Text('Inspect route'),
             ),
+            if (inspectionError case final error?)
+              Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             inspectionResult(),
           ],
         ),
