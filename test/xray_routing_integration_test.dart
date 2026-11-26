@@ -1,9 +1,28 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
+import 'package:uni_vpn_client/domain/standard_routing.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
+
+Future<void> _waitForTcp(int port) async {
+  for (var attempt = 0; attempt < 40; attempt++) {
+    try {
+      final socket = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        port,
+        timeout: const Duration(milliseconds: 100),
+      );
+      socket.destroy();
+      return;
+    } on SocketException {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+  fail('The local Xray TCP inbound did not start.');
+}
 
 void main() {
   final executable = File('runtime/xray/v26.10.31/xray.exe').absolute;
@@ -130,22 +149,7 @@ void main() {
         );
         process.stdout.drain<void>();
         process.stderr.drain<void>();
-        var ready = false;
-        for (var attempt = 0; attempt < 40; attempt++) {
-          try {
-            final socket = await Socket.connect(
-              '127.0.0.1',
-              port,
-              timeout: const Duration(milliseconds: 100),
-            );
-            socket.destroy();
-            ready = true;
-            break;
-          } on SocketException {
-            await Future<void>.delayed(const Duration(milliseconds: 50));
-          }
-        }
-        expect(ready, isTrue, reason: 'Local Xray HTTP inbound must start.');
+        await _waitForTcp(port);
         Future<bool> request(String name) async {
           final client = HttpClient()
             ..connectionTimeout = const Duration(seconds: 2);
@@ -289,5 +293,134 @@ void main() {
     },
     skip: !Platform.isWindows || !executable.existsSync(),
     timeout: const Timeout(Duration(seconds: 40)),
+  );
+
+  test(
+    'Real Xray selects the Standard BitTorrent route for TCP and UDP',
+    () async {
+      final loopback = InternetAddress.loopbackIPv4;
+      final tcpTarget = await ServerSocket.bind(loopback, 0);
+      addTearDown(tcpTarget.close);
+      final udpTarget = await RawDatagramSocket.bind(loopback, 0);
+      addTearDown(udpTarget.close);
+      const response = [0x5a];
+      final accepted = <Socket>{};
+      addTearDown(() {
+        for (final socket in accepted) {
+          socket.destroy();
+        }
+      });
+      tcpTarget.listen((socket) {
+        accepted.add(socket);
+        socket.listen((_) {
+          socket.add(response);
+          unawaited(socket.close());
+        }, onDone: () => accepted.remove(socket));
+      });
+      udpTarget.listen((event) {
+        if (event != RawSocketEvent.read) return;
+        final packet = udpTarget.receive();
+        if (packet != null) {
+          udpTarget.send(response, packet.address, packet.port);
+        }
+      });
+
+      final reserved = await ServerSocket.bind(loopback, 0);
+      final tcpPort = reserved.port;
+      await reserved.close();
+      final reservedUdp = await RawDatagramSocket.bind(loopback, 0);
+      final udpPort = reservedUdp.port;
+      reservedUdp.close();
+      final bitTorrent = standardRoutingPolicy().paths.singleWhere(
+        (path) => path.id == 'standard-bittorrent',
+      );
+      final config = compileXrayConfig(
+        RoutingPolicy(paths: [bitTorrent], defaultExit: ExitKind.block),
+        [],
+      );
+      final sniffing =
+          (config['inbounds'] as List<Map<String, Object?>>).single['sniffing'];
+      config['inbounds'] = [
+        for (final (network, port, targetPort) in [
+          ('tcp', tcpPort, tcpTarget.port),
+          ('udp', udpPort, udpTarget.port),
+        ])
+          {
+            'listen': loopback.address,
+            'port': port,
+            'protocol': 'dokodemo-door',
+            'settings': {
+              'address': loopback.address,
+              'port': targetPort,
+              'network': network,
+            },
+            'sniffing': sniffing,
+          },
+      ];
+      final root = await Directory.systemTemp.createTemp('uni-vpn-bittorrent-');
+      addTearDown(() => root.delete(recursive: true));
+      final file = File('${root.path}/config.json');
+      await file.writeAsString(jsonEncode(config));
+      final process = await Process.start(
+        executable.path,
+        ['run', '-c', file.path],
+        environment: {'XRAY_LOCATION_ASSET': executable.parent.path},
+      );
+      addTearDown(() async {
+        process.kill();
+        await process.exitCode.timeout(const Duration(seconds: 3));
+      });
+      process.stdout.drain<void>();
+      process.stderr.drain<void>();
+      await _waitForTcp(tcpPort);
+
+      Future<List<int>> viaTcp(List<int> payload) async {
+        final socket = await Socket.connect(loopback, tcpPort);
+        try {
+          socket.add(payload);
+          return await socket.first.timeout(const Duration(seconds: 2));
+        } on StateError {
+          return [];
+        } on SocketException {
+          return [];
+        } on TimeoutException {
+          return [];
+        } finally {
+          socket.destroy();
+        }
+      }
+
+      Future<List<int>> viaUdp(List<int> payload) async {
+        final socket = await RawDatagramSocket.bind(loopback, 0);
+        try {
+          final next = socket
+              .where((event) => event == RawSocketEvent.read)
+              .map((_) => socket.receive())
+              .where((packet) => packet != null)
+              .cast<Datagram>()
+              .first;
+          socket.send(payload, loopback, udpPort);
+          return (await next.timeout(const Duration(seconds: 2))).data;
+        } on TimeoutException {
+          return [];
+        } finally {
+          socket.close();
+        }
+      }
+
+      final handshake = [
+        19,
+        ...ascii.encode('BitTorrent protocol'),
+        ...List.filled(48, 0),
+      ];
+      final utpSyn = [0x41, ...List.filled(19, 0)];
+      expect(
+        {'TCP': await viaTcp(handshake), 'uTP': await viaUdp(utpSyn)},
+        {'TCP': response, 'uTP': response},
+      );
+      expect(await viaTcp([0, ...handshake.skip(1)]), isEmpty);
+      expect(await viaUdp([0, ...utpSyn.skip(1)]), isEmpty);
+    },
+    skip: !Platform.isWindows || !executable.existsSync(),
   );
 }
