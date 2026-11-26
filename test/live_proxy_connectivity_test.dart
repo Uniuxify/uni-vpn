@@ -1,12 +1,82 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/private_config_directory.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/domain/health_probe.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
+
+const _cloudflareHost = 'cloudflare-dns.com';
+const _cloudflareIPv4 = '1.1.1.1';
+const _cloudflareIPv6 = '[2606:4700:4700::1111]';
+
+Future<ProcessResult> _cloudflareDns(int proxyPort, String destination) =>
+    Process.run('curl.exe', [
+      '--disable',
+      '--silent',
+      '--show-error',
+      '--fail',
+      '--max-time',
+      '12',
+      '--proxy',
+      'http://127.0.0.1:$proxyPort',
+      '--noproxy',
+      '',
+      '--connect-to',
+      '$_cloudflareHost:443:$destination:443',
+      '--header',
+      'accept: application/dns-json',
+      'https://$_cloudflareHost/dns-query?name=example.com&type=A',
+    ]);
+
+Future<String?> _cloudflareOutcome(int proxyPort, String destination) async {
+  try {
+    final result = await _cloudflareDns(proxyPort, destination);
+    if (result.exitCode != 0) return 'curl exit ${result.exitCode}';
+    final response = jsonDecode(result.stdout as String);
+    if (response case {'Status': 0, 'Answer': final List<dynamic> answers}) {
+      if (answers.isNotEmpty) return null;
+    }
+    return 'no successful DNS answer';
+  } catch (error) {
+    return error.runtimeType.toString();
+  }
+}
+
+Future<void> _compareIpv6Egress(int proxyPort) async {
+  String? ipifyFailure;
+  try {
+    final address = await _publicIp(
+      proxyPort: proxyPort,
+      host: 'api6.ipify.org',
+    );
+    if (address.type != InternetAddressType.IPv6) {
+      ipifyFailure = 'response was not IPv6';
+    }
+  } catch (error) {
+    ipifyFailure = error.runtimeType.toString();
+  }
+  final results = {
+    'ipify IPv6 hostname': ipifyFailure,
+    'Cloudflare IPv4 literal': await _cloudflareOutcome(
+      proxyPort,
+      _cloudflareIPv4,
+    ),
+    'Cloudflare IPv6 literal': await _cloudflareOutcome(
+      proxyPort,
+      _cloudflareIPv6,
+    ),
+  };
+  for (final entry in results.entries) {
+    debugPrint('${entry.key}: ${entry.value ?? 'passed'}');
+  }
+  if (results.values.any((value) => value != null)) {
+    throw StateError('One or more egress comparison probes failed.');
+  }
+}
 
 Future<InternetAddress> _publicIp({
   required int proxyPort,
@@ -66,6 +136,27 @@ void main() {
   final executable = File('runtime/xray/v26.10.31/xray.exe');
   final enabled = Platform.environment['UNI_VPN_LIVE_TEST'] == '1';
   final testIPv6 = Platform.environment['UNI_VPN_LIVE_PROXY_IPV6_TEST'] == '1';
+  test('IPv6 HTTPS probe requests a literal CONNECT destination', () async {
+    final proxy = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(proxy.close);
+    final request = proxy.first.then((connection) async {
+      try {
+        return await utf8.decoder
+            .bind(connection)
+            .transform(const LineSplitter())
+            .first;
+      } finally {
+        connection.destroy();
+      }
+    });
+    final curl = _cloudflareDns(proxy.port, _cloudflareIPv6);
+    expect(
+      await request.timeout(const Duration(seconds: 5)),
+      'CONNECT $_cloudflareIPv6:443 HTTP/1.1',
+    );
+    await curl;
+  }, skip: !Platform.isWindows);
+
   test(
     'private VLESS profile reaches HTTPS through the VPS',
     () async {
@@ -115,16 +206,8 @@ void main() {
         stage = 'IPv4 HTTPS';
         await _publicIp(proxyPort: port, host: 'api.ipify.org');
         if (testIPv6) {
-          stage = 'IPv6 HTTPS';
-          final address = await _publicIp(
-            proxyPort: port,
-            host: 'api6.ipify.org',
-          );
-          if (address.type != InternetAddressType.IPv6) {
-            throw StateError(
-              'The IPv6 endpoint did not report an IPv6 address.',
-            );
-          }
+          stage = 'IPv6 egress comparison';
+          await _compareIpv6Egress(port);
         }
       } catch (error) {
         fail(
