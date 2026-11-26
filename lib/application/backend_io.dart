@@ -25,7 +25,7 @@ class WindowsXrayBackend
   final coreDiagnostics = CoreDiagnostics();
   Process? _process;
   ConnectionMonitor? _monitor;
-  File? _configFile;
+  ActiveConfigFile? _configFile;
   Completer<void>? _startupCancellation;
   bool _ready = false;
   int? _earlyExitCode;
@@ -122,7 +122,7 @@ class WindowsXrayBackend
       'vless:',
     );
     final activeConfig = await _activeConfig();
-    _configFile = activeConfig.file;
+    _configFile = activeConfig;
     final environment = {'XRAY_LOCATION_ASSET': executable.parent.path};
     try {
       await activeConfig.use(jsonEncode(effectiveConfiguration), (path) async {
@@ -211,11 +211,8 @@ class WindowsXrayBackend
       await stopOwnedProcess(process, 'Xray');
       _process = null;
     }
-    final configFile = _configFile;
+    await _configFile?.removeStale();
     _configFile = null;
-    if (configFile != null && await configFile.exists()) {
-      await configFile.delete();
-    }
   }
 }
 

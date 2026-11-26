@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
+import 'package:uni_vpn_client/application/process_shutdown_io.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/health_probe.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
@@ -11,25 +12,33 @@ import 'package:uni_vpn_client/domain/xray_config.dart';
 
 void main() {
   final executable = File('runtime/xray/v26.10.31/xray.exe');
+  final skipInstalledBackend =
+      !Platform.isWindows ||
+      !executable.existsSync() ||
+      Platform.environment.containsKey('UNI_VPN_XRAY_PATH');
+
+  Future<Directory> installTestCore() async {
+    final support = await Directory.systemTemp.createTemp('uni-vpn-xray-core-');
+    addTearDown(() => support.delete(recursive: true));
+    final source = executable.parent;
+    final installed = await Directory('${support.path}/xray/$xrayVersion')
+        .create(recursive: true);
+    for (final name in [
+      '.verified-release',
+      'xray.exe',
+      'wintun.dll',
+      'geosite.dat',
+      'geoip.dat',
+    ]) {
+      await File('${source.path}/$name').copy('${installed.path}/$name');
+    }
+    return support;
+  }
+
   test(
     'Windows backend rejects invalid configuration before networking',
     () async {
-      final support = await Directory.systemTemp.createTemp(
-        'uni-vpn-xray-preflight-',
-      );
-      addTearDown(() => support.delete(recursive: true));
-      final source = executable.parent;
-      final installed = await Directory('${support.path}/xray/$xrayVersion')
-          .create(recursive: true);
-      for (final name in [
-        '.verified-release',
-        'xray.exe',
-        'wintun.dll',
-        'geosite.dat',
-        'geoip.dat',
-      ]) {
-        await File('${source.path}/$name').copy('${installed.path}/$name');
-      }
+      final support = await installTestCore();
       final backend = WindowsXrayBackend(supportDirectory: () async => support);
       final invalid = RoutingPolicy(
         paths: [
@@ -77,10 +86,77 @@ void main() {
         isFalse,
       );
     },
-    skip:
-        !Platform.isWindows ||
-        !executable.existsSync() ||
-        Platform.environment.containsKey('UNI_VPN_XRAY_PATH'),
+    skip: skipInstalledBackend,
+  );
+
+  test(
+    'Windows backend retries deleting a locked temporary configuration',
+    () async {
+      final support = await installTestCore();
+      final backend = WindowsXrayBackend(supportDirectory: () async => support);
+      final config = File('${support.path}/private/active-config.json');
+      final deletionFailed = throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'Could not remove the temporary Xray configuration. Close any program using it and retry cleanup.',
+        ),
+      );
+      Process? lockHolder;
+      try {
+        await expectLater(
+          backend.connect(
+            compileXrayConfig(const RoutingPolicy(), []),
+            beforeNetworking: () async {
+              final holder = await Process.start(
+                'powershell.exe',
+                [
+                  '-NoProfile',
+                  '-NonInteractive',
+                  '-Command',
+                  r'''
+$ErrorActionPreference = 'Stop'
+$handle = [IO.File]::Open($env:UNI_VPN_TEST_CONFIG, 'Open', 'Read', 'Read')
+try {
+    [Console]::WriteLine('locked')
+    Start-Sleep -Seconds 60
+} finally { $handle.Dispose() }
+''',
+                ],
+                environment: {'UNI_VPN_TEST_CONFIG': config.path},
+              );
+              lockHolder = holder;
+              holder.stderr.drain<void>();
+              expect(
+                await holder.stdout
+                    .transform(utf8.decoder)
+                    .transform(const LineSplitter())
+                    .first
+                    .timeout(const Duration(seconds: 10)),
+                'locked',
+              );
+              throw StateError('Stop the test before starting TUN.');
+            },
+          ),
+          deletionFailed,
+        );
+        expect(await config.exists(), isTrue);
+        await expectLater(backend.disconnect(), deletionFailed);
+        expect(await config.exists(), isTrue);
+
+        await stopOwnedProcess(lockHolder!, 'Test file lock');
+        lockHolder = null;
+        await backend.disconnect();
+        expect(await config.exists(), isFalse);
+      } finally {
+        final holder = lockHolder;
+        if (holder != null) {
+          holder.kill();
+          await holder.exitCode.timeout(const Duration(seconds: 10));
+        }
+      }
+    },
+    skip: skipInstalledBackend,
   );
 
   test(

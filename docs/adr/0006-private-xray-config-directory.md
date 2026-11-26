@@ -17,3 +17,5 @@ Use a fixed PowerShell script with the directory path passed through a process e
 Tests on Windows add a broad Everyone permission to a disposable directory, then verify that the protected directory and its newly written file contain only the three expected identities. They also verify removal of the old temporary configuration. The test does not use a real subscription or key.
 
 The file still exists in plaintext for the short Xray validation and startup interval. The current ACL protects against ordinary other-user access, but it is not a defense against an administrator or a process running as the same Windows user. Crash recovery and orphaned Xray processes remain separate work.
+
+When Windows refuses to delete the active configuration, retain it as pending cleanup until deletion succeeds. The main control can retry after the file is available and blocks reconnecting while cleanup remains incomplete. Report the deletion error without the local file path.

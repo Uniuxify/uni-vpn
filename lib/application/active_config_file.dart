@@ -5,7 +5,15 @@ class ActiveConfigFile {
   final File file;
 
   Future<void> removeStale() async {
-    if (await file.exists()) await file.delete();
+    try {
+      await file.delete();
+    } on PathNotFoundException {
+      return;
+    } on FileSystemException {
+      throw StateError(
+        'Could not remove the temporary Xray configuration. Close any program using it and retry cleanup.',
+      );
+    }
   }
 
   Future<T> use<T>(
