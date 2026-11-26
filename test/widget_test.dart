@@ -1072,6 +1072,89 @@ void main() {
     expect(repository.policy.paths.single.id, path.id);
   });
 
+  testWidgets(
+    'Connected Routing locks policy edits and keeps canvas layout movable',
+    (tester) async {
+      final path = createPath(
+        name: 'Example route',
+        conditions: [const Condition(ConditionKind.domain, 'example.test')],
+        exit: ExitKind.block,
+        priority: 0,
+      );
+      final repository = MemoryRepository()
+        ..policy = RoutingPolicy(paths: [path]);
+      final backend = FakeBackend();
+      final controller = AppController(
+        repository: repository,
+        backend: backend,
+        zapretManager: MemoryZapretManager(),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.connect();
+      expect(controller.status, ConnectionStatus.connected);
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      final routing = find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Routing'),
+      );
+      await tester.tap(routing);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Disconnect to edit routes. You can still rearrange nodes.'),
+        findsOneWidget,
+      );
+      final addPath = find.widgetWithText(FilledButton, 'Add path');
+      expect(tester.widget<FilledButton>(addPath).onPressed, isNull);
+      expect(
+        tester
+            .widget<TextButton>(
+              find.widgetWithText(TextButton, 'Edit Other exit'),
+            )
+            .onPressed,
+        isNull,
+      );
+      final handle = find.byTooltip('Reconnect Example route');
+      expect(handle, findsNothing);
+      await tester.tap(find.byTooltip('Expand graph'));
+      await tester.pumpAndSettle();
+      expect(find.text('Routing · Disconnect to edit'), findsOneWidget);
+      expect(handle, findsNothing);
+      final pc = find.byKey(const ValueKey('canvas-node:pc'));
+      await tester.drag(pc, const Offset(24, 12));
+      await tester.pumpAndSettle();
+      expect(repository.policy.nodePositions['pc'], isNotNull);
+      expect(repository.policy.paths.single.toJson(), path.toJson());
+      expect(backend.disconnectCount, 0);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      final row = find.widgetWithText(ListTile, path.name);
+      await tester.scrollUntilVisible(
+        row,
+        180,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(tester.widget<ListTile>(row).onTap, isNull);
+      final toggle = find.descendant(of: row, matching: find.byType(Switch));
+      expect(tester.widget<Switch>(toggle).onChanged, isNull);
+      final actions = find.descendant(
+        of: row,
+        matching: find.byType(PopupMenuButton<String>),
+      );
+      expect(tester.widget<PopupMenuButton<String>>(actions).enabled, isFalse);
+      await controller.disconnect();
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(toggle).onChanged, isNotNull);
+      expect(tester.widget<PopupMenuButton<String>>(actions).enabled, isTrue);
+    },
+  );
+
   testWidgets('path actions reorder and delete the persisted graph', (
     tester,
   ) async {

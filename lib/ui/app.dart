@@ -414,12 +414,21 @@ class _InfoCard extends StatelessWidget {
 class _GraphScreen extends StatelessWidget {
   const _GraphScreen({required this.controller});
   final AppController controller;
+  bool get _connected => controller.status == ConnectionStatus.connected;
+  bool get _canEditPolicy => !controller.busy && !_connected;
 
-  Future<void> _expand(BuildContext context) =>
-      Navigator.of(context).push<void>(
+  Future<void> _expand(BuildContext context) => Navigator.of(context)
+      .push<void>(
         MaterialPageRoute(
           builder: (context) => Scaffold(
-            appBar: AppBar(title: const Text('Routing')),
+            appBar: AppBar(
+              title: AnimatedBuilder(
+                animation: controller,
+                builder: (context, _) => Text(
+                  _connected ? 'Routing · Disconnect to edit' : 'Routing',
+                ),
+              ),
+            ),
             body: SafeArea(
               child: AnimatedBuilder(
                 animation: controller,
@@ -428,6 +437,7 @@ class _GraphScreen extends StatelessWidget {
                     key: ValueKey(controller.activeRoutingProfileId),
                     policy: controller.policy,
                     profiles: controller.profiles,
+                    editable: _canEditPolicy,
                     canvasHeight: (constraints.maxHeight - 48).clamp(100, 2000),
                     onMove: controller.moveCanvasNode,
                     onReconnect: controller.reconnectCanvasPath,
@@ -619,8 +629,7 @@ class _GraphScreen extends StatelessWidget {
     final paths = [...controller.policy.paths]
       ..sort((a, b) => a.priority.compareTo(b.priority));
     final conflicts = pathConflicts(controller.policy);
-    final canSwitch =
-        !controller.busy && controller.status != ConnectionStatus.connected;
+    final canEdit = _canEditPolicy;
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -646,7 +655,7 @@ class _GraphScreen extends StatelessWidget {
                         ),
                       ),
                   ],
-                  onChanged: canSwitch
+                  onChanged: canEdit
                       ? (id) {
                           if (id != null) _selectProfile(context, id);
                         }
@@ -657,7 +666,7 @@ class _GraphScreen extends StatelessWidget {
             IconButton(
               tooltip: 'Add routing profile',
               icon: const Icon(Icons.add),
-              onPressed: canSwitch
+              onPressed: canEdit
                   ? () => showDialog<void>(
                       context: context,
                       builder: (_) =>
@@ -668,15 +677,18 @@ class _GraphScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        const Text(
-          'The first path with any matching condition wins.',
-          style: TextStyle(color: _muted, fontSize: 13),
+        Text(
+          _connected
+              ? 'Disconnect to edit routes. You can still rearrange nodes.'
+              : 'The first path with any matching condition wins.',
+          style: const TextStyle(color: _muted, fontSize: 13),
         ),
         const SizedBox(height: 18),
         RoutingCanvas(
           key: ValueKey(controller.activeRoutingProfileId),
           policy: controller.policy,
           profiles: controller.profiles,
+          editable: canEdit,
           onMove: controller.moveCanvasNode,
           onReconnect: controller.reconnectCanvasPath,
           onEdit: (path) => _edit(context, path),
@@ -693,17 +705,17 @@ class _GraphScreen extends StatelessWidget {
           runSpacing: 4,
           children: [
             FilledButton.icon(
-              onPressed: () => _edit(context),
+              onPressed: canEdit ? () => _edit(context) : null,
               icon: const Icon(Icons.add),
               label: const Text('Add path'),
             ),
             TextButton(
-              onPressed: () => _editOther(context),
+              onPressed: canEdit ? () => _editOther(context) : null,
               child: const Text('Edit Other exit'),
             ),
             if (controller.zapretInstalled != null)
               TextButton.icon(
-                onPressed: canSwitch ? () => _editZapret(context) : null,
+                onPressed: canEdit ? () => _editZapret(context) : null,
                 icon: const Icon(Icons.add),
                 label: const Text('Add Zapret node'),
               ),
@@ -748,30 +760,35 @@ class _GraphScreen extends StatelessWidget {
                         : 'Overlaps ${conflict.earlier.name}, which comes first.',
                 ].join('\n'),
               ),
-              onTap: () => _edit(context, path),
+              onTap: canEdit ? () => _edit(context, path) : null,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Switch(
                     value: path.enabled,
-                    onChanged: (_) async {
-                      try {
-                        await controller.savePolicy(
-                          controller.policy.copyWith(
-                            paths: [
-                              for (final item in controller.policy.paths)
-                                item.id == path.id
-                                    ? item.copyWith(enabled: !item.enabled)
-                                    : item,
-                            ],
-                          ),
-                        );
-                      } catch (error) {
-                        if (context.mounted) _showError(context, error);
-                      }
-                    },
+                    onChanged: !canEdit
+                        ? null
+                        : (_) async {
+                            try {
+                              await controller.savePolicy(
+                                controller.policy.copyWith(
+                                  paths: [
+                                    for (final item in controller.policy.paths)
+                                      item.id == path.id
+                                          ? item.copyWith(
+                                              enabled: !item.enabled,
+                                            )
+                                          : item,
+                                  ],
+                                ),
+                              );
+                            } catch (error) {
+                              if (context.mounted) _showError(context, error);
+                            }
+                          },
                   ),
                   PopupMenuButton<String>(
+                    enabled: canEdit,
                     tooltip: 'Actions for ${path.name}',
                     onSelected: (action) {
                       if (action == 'up') _move(context, path, -1);

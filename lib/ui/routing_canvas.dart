@@ -16,6 +16,7 @@ class RoutingCanvas extends StatefulWidget {
     this.onEditZapret,
     this.onConnectZapret,
     this.showZapret = true,
+    this.editable = true,
     this.onExpand,
     this.canvasHeight = 190,
   });
@@ -28,6 +29,7 @@ class RoutingCanvas extends StatefulWidget {
   final void Function(ZapretNode)? onEditZapret;
   final Future<void> Function(String, String)? onConnectZapret;
   final bool showZapret;
+  final bool editable;
   final VoidCallback? onExpand;
   final double canvasHeight;
 
@@ -54,6 +56,7 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
   }
 
   Future<void> _connect(String pathId, String endpoint) async {
+    if (!widget.editable) return;
     try {
       if (endpoint.startsWith('processor:')) {
         await widget.onConnectZapret?.call(
@@ -97,6 +100,12 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
         center.dy - scene.dy * scale,
         0,
       );
+  }
+
+  @override
+  void didUpdateWidget(covariant RoutingCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.editable) _connectingPath = null;
   }
 
   @override
@@ -314,7 +323,9 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                                   0xFFFFBF5D,
                                 ),
                               ),
-                              onPressed: processors.containsKey(entry.key)
+                              onPressed: !widget.editable
+                                  ? null
+                                  : processors.containsKey(entry.key)
                                   ? () => widget.onEditZapret?.call(
                                       processors[entry.key]!,
                                     )
@@ -344,8 +355,9 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                         ),
                       ),
                     for (final entry in nodes.entries)
-                      if (entry.key.startsWith('exit:') ||
-                          processors.containsKey(entry.key))
+                      if (widget.editable &&
+                          (entry.key.startsWith('exit:') ||
+                              processors.containsKey(entry.key)))
                         Positioned(
                           left: entry.value.position.dx - 18,
                           top: entry.value.position.dy + 14,
@@ -380,9 +392,10 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                           ),
                         ),
                     for (final entry in nodes.entries)
-                      if (entry.key == otherRoutingNodeId ||
-                          processors.containsKey(entry.key) ||
-                          entry.value.path != null)
+                      if (widget.editable &&
+                          (entry.key == otherRoutingNodeId ||
+                              processors.containsKey(entry.key) ||
+                              entry.value.path != null))
                         Positioned(
                           left: entry.value.position.dx + 150,
                           top: entry.value.position.dy + 14,

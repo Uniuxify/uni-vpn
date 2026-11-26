@@ -31,6 +31,8 @@ Run `flutter test integration_test/app_smoke_test.dart -d windows` for the offli
 
 Routing shows **Other** for traffic that does not match an enabled path. Use its connection handle on the canvas or **Edit Other exit** to choose Direct, Block, or a proxy profile.
 
+While connected, you can still move nodes to arrange the graph. To edit a rule, change a connection, or switch the routing profile, disconnect first. Save the changes and reconnect to apply them.
+
 Each Routing path matches any of its conditions. For example, one Direct path can list an exact domain, `geosite:deepseek`, and `geosite:twitch`. The first matching path in the list wins. This also applies to multiple conditions on paths saved by earlier builds.
 
 Use the profile picker in Routing to switch graphs while disconnected. **Add routing profile** creates a blank graph and selects it. Each named profile keeps its own paths, node positions, and Other exit. Creating the first named profile carries the existing graph into **Current routing**. The app saves the graphs and selected profile together in `routing-profiles.json` and preserves the legacy files. Proxy credentials stay in Windows secure storage and are shared by all routing profiles.
