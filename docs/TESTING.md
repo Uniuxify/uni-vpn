@@ -32,6 +32,8 @@ The native smoke suite now also opens Settings against the verified Xray process
 
 ## Deterministic checks
 
+The [Discord voice trace](WINDOWS_SMOKE.md#investigate-a-service-that-hangs-while-connected) checks both renderer log files, excludes events outside the selected window and from an unrelated gateway, and compares the entire sanitized timeline with expected output. Requiring the wrong state-transition arrow hid the `RTC_CONNECTED` event and failed the timeline assertion. Restoring recognition passed the test. A local run also recognized a prior WebSocket error and a separate completed RTC connection from the desktop logs. The latter has no confirmed VPN label. The script did not change system configuration or contact Discord.
+
 The Zapret installer contract uses a local ZIP and a separate Windows PowerShell process. It terminates that process after the incomplete install is moved to its backup and before the verified replacement is published. The previous release remains available, and a retry publishes the complete package and preserves the backup. Temporarily skipping the backup move failed the assertion that the interrupted repair left the publication path empty. Restoring the installer passed the test. The fixture does not download or start Winws.
 
 The live log maps VLESS outbound tags to the saved profile names available when connecting. A Settings test sends decisions for two profiles and checks their distinct labels without exposing the Xray tag. Another test covers an unknown tag and profile labels made from an endpoint, a URL, or a credential. Removing the connection-time mapping hid both UI labels. Removing the URL guard exposed the synthetic URL and failed the parser assertion. Both mutations were restored.

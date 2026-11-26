@@ -231,4 +231,12 @@ Events may come from background applications too. They are clues, not per-site a
 
 For a Discord voice comparison, establish the VPN under test first, fully quit Discord from its tray icon, reopen it, and join the same voice channel. Record the start time and whether voice reaches Connected. Repeat from a fresh Discord launch after switching VPN clients. This controls for an existing Discord gateway or voice session crossing the network switch. In local logs, separate a failure before Voice Hello from a server close after Hello and from a failure after Voice Ready. Discord can close an invalid existing voice session with code 4006. Voice UDP setup starts after Ready. Do not share raw logs, voice URLs, or session identifiers. [Discord voice protocol](https://docs.discord.com/developers/topics/voice-connections).
 
+Run the local trace from the repository root after opening Discord. Join the channel when prompted, then remain in it for the observation window. Save or label the sanitized output separately for each VPN mode.
+
+```powershell
+./scripts/trace-discord-voice.ps1
+```
+
+To review an attempt already recorded, pass its local time window with `-Since 'YYYY-MM-DD HH:mm:ss'` and `-Until 'YYYY-MM-DD HH:mm:ss'`. The tool reads the tail of the current and rotated Discord renderer logs. It outputs recognized voice events and numeric close codes. It makes no network requests and requires no elevation. A UDP send line records Discord's own report. Confirm actual voice separately by speaking and receiving audio in the channel.
+
 For a developer-controlled core-version comparison, disconnect and close the application, then start it from an administrator PowerShell with `UNI_VPN_XRAY_PATH` set to the full path of an already trusted test core. This override affects that process only; it does not replace the installed pinned core. Keep the profile, flow, graph, and service action identical. A core without adjacent geodata cannot validate category rules; the basic no-category policy must be checked separately. Remove the environment variable after launch, disconnect/close after the test, and use an ordinary launch to return to the pinned core. The installed-version label describes the installed package and does not verify a developer override's version.
