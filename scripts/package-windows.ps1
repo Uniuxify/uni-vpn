@@ -11,6 +11,10 @@ $versionLine = Get-Content -LiteralPath (Join-Path $repository 'pubspec.yaml') |
 $version = ($versionLine -replace '^version: ', '').Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+\+\d+$') { throw 'Invalid application version.' }
 $name = "uni-vpn-client-$version-windows-x64-dev"
+$license = Join-Path $repository 'LICENSE'
+if (-not (Test-Path -LiteralPath $license -PathType Leaf)) {
+    throw 'Missing application license.'
+}
 $destination = Join-Path $output $name
 $archive = "$destination.zip"
 if ((Test-Path -LiteralPath $destination) -or (Test-Path -LiteralPath $archive)) {
@@ -45,9 +49,7 @@ if (Test-Path -LiteralPath (Join-Path $source 'native_assets.json')) {
     Copy-Item -LiteralPath (Join-Path $source 'native_assets.json') -Destination $destination
 }
 Copy-Item -LiteralPath (Join-Path $repository 'docs/PORTABLE_WINDOWS.md') -Destination (Join-Path $destination 'README.md')
-if (Test-Path -LiteralPath (Join-Path $repository 'LICENSE')) {
-    Copy-Item -LiteralPath (Join-Path $repository 'LICENSE') -Destination $destination
-}
+Copy-Item -LiteralPath $license -Destination $destination
 $files = @(Get-ChildItem -LiteralPath $destination -File -Recurse | Sort-Object FullName | ForEach-Object {
     [ordered]@{
         path = $_.FullName.Substring($destination.Length + 1).Replace('\', '/')

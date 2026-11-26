@@ -45,13 +45,15 @@ The Graph path list warns when a single earlier enabled rule provably covers eve
 
 The [Windows CI workflow](docs/CI.md) uses a pinned Flutter revision and runs analysis, tests, native build, and preview packaging. Its first hosted execution is still pending.
 
-After building Windows, run `powershell -NoProfile -File scripts/package-windows.ps1`. It creates a development ZIP, a SHA-256 sidecar, and a per-file manifest under ignored `artifacts/`. Existing output is not overwritten. Use `-OutputDirectory <empty directory>` for another package. See [portable preview instructions](docs/PORTABLE_WINDOWS.md). The archive is unsigned and release gates and source-license selection are still pending.
+After building Windows, run `powershell -NoProfile -File scripts/package-windows.ps1`. It creates a development ZIP, a SHA-256 sidecar, and a per-file manifest under ignored `artifacts/`. Existing output is not overwritten. Use `-OutputDirectory <empty directory>` for another package. The archive is unsigned and several release checks remain open. [Portable preview instructions](docs/PORTABLE_WINDOWS.md)
 
 Run `flutter analyze`, `flutter test`, and `flutter build windows --release`. The pinned Xray and Zapret package contract tests run if their verified local binaries are installed. The private subscription checks are opt-in: put the user-supplied URL in ignored `secrets/subscription-url.txt`, set `UNI_VPN_LIVE_TEST=1`, and run `flutter test test/live_subscription_test.dart test/live_proxy_connectivity_test.dart`. The first test checks that Xray accepts a generated configuration. The second starts a local HTTP proxy, sends an HTTPS request through the imported VLESS profile, and stops the process. It does not change system routing. If another VPN is active, the VLESS connection may traverse that VPN; these tests do not validate TUN mode or traffic routing across the whole machine.
 
 Tests for new behavior use a temporary source mutation to verify that the relevant assertion fails, followed by restoration and a passing rerun. Test evidence and remaining release gates are tracked in [docs/TESTING.md](docs/TESTING.md).
 
 ## Security and components
+
+Uni VPN is licensed under the MIT License. Third-party components remain subject to their respective licenses. [Application license](LICENSE)
 
 Profiles and the subscription URL are committed as one versioned snapshot in two alternating Windows secure-storage keys. A small atomic pointer file selects the verified active slot and contains no credentials. Legacy secure keys remain readable before the first new save; they and the prior encrypted slot are retained for recovery, so downgrade to older builds is unsupported. See [ADR 0011](docs/adr/0011-credential-snapshots.md). Native encryption durability and power-loss recovery are not yet verified.
 

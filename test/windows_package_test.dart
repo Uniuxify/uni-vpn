@@ -110,9 +110,14 @@ void main() {
         'native_assets.json',
         'data/flutter_assets/NOTICES.Z',
         'README.md',
+        'LICENSE',
       ]),
     );
     expect(names, isNot(contains('subscription-url.txt')));
+    expect(
+      await File('${package.path}/LICENSE').readAsBytes(),
+      await File('LICENSE').readAsBytes(),
+    );
     expect(await Directory('${package.path}/secrets').exists(), isFalse);
     for (final entry in entries) {
       final file = File('${package.path}/${entry['path']}');

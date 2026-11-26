@@ -25,10 +25,12 @@ The native smoke suite now also opens Settings against the verified Xray process
 | Graph, selectors, and routing profiles | Native tests cover editing, reconnecting, reordering, enablement, deletion, and reload. Pinned Xray loopback tests cover the OR list, precedence, DNS categories, IPv6 selectors, TCP process names, and BitTorrent recognition. Process-name recognition in the game clients through TUN remains unverified. |
 | Zapret installation and traffic | Official installs and recovery have native test coverage. Earlier elevated tests passed scoped HTTPS with Zapret and VLESS and Direct controls. The new hostname exclusions still need packet-level verification. Discord voice and sustained YouTube playback through Zapret remain open. |
 | IPv6 transport | Xray selector tests pass. The IPv6 VLESS probes to ipify and a fixed Cloudflare address failed without TUN while IPv4 passed. The VPS-side cause and dual-stack egress remain open. |
-| Windows support and distribution | The portable ZIP is an unsigned preview. Clean-machine compatibility and minimum Windows version remain unverified. The repository has no configured remote or hosted CI result, and the source license is pending. |
+| Windows support and distribution | The source uses the MIT License. The portable ZIP is an unsigned preview. Clean-machine compatibility and minimum Windows version remain unverified. The repository has no configured remote or hosted CI result. |
 | Platform and rule-data boundaries | Editing works under a standard Windows token. Networking still requires an elevated application run. The separately privileged boundary and independent geodata rollback are open design work. |
 
 ## Deterministic checks
+
+The Windows packaging contract requires the repository's MIT license in the extracted archive and compares its bytes with the source file. Omitting the packaging copy failed the manifest entry assertion for `LICENSE`. The restored package passed with the license covered by its per-file checksum.
 
 The [physical-interface DNS audit](WINDOWS_SMOKE.md#audit-plain-dns-on-a-physical-adapter) has a documented disconnected/connected/disconnected procedure, with independent positive controls and counter-only PktMon sampling. The local PktMon help confirms the filter, component, flow, and counters-only options. The four baseline queries to the two configured public resolvers returned answers over TCP and UDP. The physical packet measurements were deferred. Baseline reachability is not evidence of leak prevention.
 

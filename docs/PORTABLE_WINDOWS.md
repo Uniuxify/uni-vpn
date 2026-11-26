@@ -16,7 +16,7 @@ Profiles and subscription credentials are stored with Windows secure storage. Po
 
 ## Components and notices
 
-The archive includes Flutter's generated dependency notices at `data/flutter_assets/NOTICES.Z`. They are compressed text; the application source and locked dependencies are available in the project repository. Xray and Zapret are downloaded separately through Settings and are not bundled in this archive. Their provenance, pinned versions, and license references are documented in the repository README and installer scripts. The application source license is pending selection; do not publish this preview as a licensed open-source release until it is supplied.
+The archive includes the application's MIT license in `LICENSE` and Flutter's compressed dependency notices in `data/flutter_assets/NOTICES.Z`. The application source and locked dependencies are available in the project repository. Settings downloads Xray and Zapret separately. Their provenance, pinned versions, and license references are documented in the repository README and installer scripts.
 
 `manifest.json` lists the size and SHA-256 of each packaged file except the manifest itself. The adjacent `.zip.sha256` file checks archive integrity but is not a signature or independent proof of publisher identity. No code signing, automatic application update, installer, or uninstall flow is provided yet.
 
