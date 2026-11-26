@@ -7,8 +7,9 @@ import 'package:uni_vpn_client/domain/xray_config.dart';
 
 void main() {
   final executable = File('runtime/xray/v26.10.31/xray.exe').absolute;
+  final curl = File('${Platform.environment['SystemRoot']}/System32/curl.exe');
   test(
-    'Real Xray enforces list order and independent domain and IP alternatives',
+    'Real Xray enforces list order and hostname, IP, and process alternatives',
     () async {
       final target = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       var reached = 0;
@@ -77,6 +78,10 @@ void main() {
             path('Allow one IPv6 address', 80, [
               const Condition(ConditionKind.ip, '2001:db9::5'),
             ], ExitKind.direct),
+            path('Allow the probe process', 90, [
+              const Condition(ConditionKind.process, 'UniVpnRouteProbe.exe'),
+              const Condition(ConditionKind.process, 'curl.exe'),
+            ], ExitKind.direct),
           ],
         );
         final config = compileXrayConfig(policy, []);
@@ -96,6 +101,7 @@ void main() {
               'default.test',
               'doubleclick.net',
               'ad.doubleclick.net',
+              'process-control.test',
             ])
               name: '127.0.0.1',
             'blocked.example.test': '198.51.100.2',
@@ -239,7 +245,39 @@ void main() {
               'Equivalent IPv6 address spellings must select the same route.',
         );
         expect(await request('[2001:db9::6]'), isFalse);
-        expect(reached, 11);
+        expect(
+          await request('process-control.test'),
+          isFalse,
+          reason: 'The different executable must use the Block fallback.',
+        );
+        final alternate = await curl.copy('${root.path}/UniVpnRouteProbe.exe');
+        Future<ProcessResult> requestFrom(File client) =>
+            Process.run(client.path, [
+              '--disable',
+              '--silent',
+              '--fail',
+              '--max-time',
+              '5',
+              '--noproxy',
+              '',
+              '--proxy',
+              'http://127.0.0.1:$port',
+              '--output',
+              'NUL',
+              '--write-out',
+              '%{http_code}',
+              'http://process-control.test:${target.port}/probe',
+            ]);
+        for (final client in [curl, alternate]) {
+          final probe = await requestFrom(client);
+          expect(
+            probe.exitCode,
+            0,
+            reason: 'Both named process alternatives must match.',
+          );
+          expect(probe.stdout, '204');
+        }
+        expect(reached, 13);
       } finally {
         process?.kill();
         if (process != null) {
