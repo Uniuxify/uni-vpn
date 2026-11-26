@@ -3,9 +3,13 @@ import 'profile.dart';
 import 'route_inspector.dart';
 import 'service_groups.dart';
 
+typedef _HostScope = ({List<String> include, List<String> exclude});
+
 class ZapretPlan {
-  const ZapretPlan(this.domains);
+  const ZapretPlan(this.domains) : _scopes = const [];
+  const ZapretPlan._(this.domains, this._scopes);
   final List<String> domains;
+  final List<_HostScope> _scopes;
 
   static ZapretPlan? fromPolicy(
     RoutingPolicy policy, {
@@ -15,12 +19,19 @@ class ZapretPlan {
     final ordered = policy.paths.where((path) => path.enabled).toList()
       ..sort((a, b) => a.priority.compareTo(b.priority));
     final earlier = <Condition>[];
-    final domains = <String>{};
+    final earlierWithoutDirectZapret = <Condition>[];
+    // Hosts with different exclusions must not share one Winws profile.
+    final variants = <String, Set<String>>{};
+    void include(String host, {List<String> excluded = const []}) {
+      variants.putIfAbsent(excluded.join(','), () => {}).add(host);
+    }
+
     for (final path in ordered) {
       final analysis = analyzePath(path);
       final conditions = analysis.selector.conditions;
       if (analysis.processor == null) {
         earlier.addAll(conditions);
+        earlierWithoutDirectZapret.addAll(_hostConditions(conditions));
         continue;
       }
       if (analysis.exit.exit == ExitKind.vless) {
@@ -36,9 +47,10 @@ class ZapretPlan {
               'Zapret path ${path.name} needs a proxy with a DNS name in its REALITY SNI field.',
             );
           }
-          domains.add('^$host');
+          include('^$host');
         }
         earlier.addAll(conditions);
+        earlierWithoutDirectZapret.addAll(_hostConditions(conditions));
         continue;
       }
       if (conditions.any(
@@ -51,25 +63,52 @@ class ZapretPlan {
           'Zapret path ${path.name} needs exact domains, domain suffixes, or service groups. Other selectors cannot be isolated by this WinDivert strategy.',
         );
       }
-      final hosts = conditions.expand(
-        (selector) => selector.kind == ConditionKind.serviceGroup
-            ? serviceGroupById(selector.value.trim())!.domainSuffixes.map(
-                (suffix) => Condition(ConditionKind.domainSuffix, suffix),
-              )
-            : [selector],
-      );
-      for (final host in hosts) {
-        final name = host.value.trim().toLowerCase();
-        if (!selectorCovers(earlier, [Condition(host.kind, name)])) {
-          domains.add(host.kind == ConditionKind.domain ? '^$name' : name);
-        }
+      for (final host in _hostConditions(conditions)) {
+        if (selectorCovers(earlier, [host])) continue;
+        final excluded = {
+          for (final previous in earlierWithoutDirectZapret)
+            if (selectorCovers([host], [previous])) _hostEntry(previous),
+        }.toList()..sort();
+        include(_hostEntry(host), excluded: excluded);
       }
       earlier.addAll(conditions);
     }
-    if (domains.isEmpty) return null;
-    return ZapretPlan(domains.toList()..sort());
+    if (variants.isEmpty) return null;
+    final domains = {for (final variant in variants.values) ...variant}.toList()
+      ..sort();
+    if (variants.length == 1 && variants.containsKey('')) {
+      return ZapretPlan(domains);
+    }
+    return ZapretPlan._(domains, [
+      for (final entry in variants.entries)
+        (
+          include: entry.value.toList()..sort(),
+          exclude: entry.key.isEmpty ? const [] : entry.key.split(','),
+        ),
+    ]);
   }
 }
+
+Iterable<Condition> _hostConditions(List<Condition> conditions) sync* {
+  for (final condition in conditions) {
+    final value = condition.value.trim().toLowerCase();
+    switch (condition.kind) {
+      case ConditionKind.domain:
+      case ConditionKind.domainSuffix:
+        yield Condition(condition.kind, value);
+      case ConditionKind.serviceGroup:
+        for (final suffix in serviceGroupById(value)!.domainSuffixes) {
+          yield Condition(ConditionKind.domainSuffix, suffix);
+        }
+      default:
+        break;
+    }
+  }
+}
+
+String _hostEntry(Condition condition) => condition.kind == ConditionKind.domain
+    ? '^${condition.value}'
+    : condition.value;
 
 List<String> compileZapretStrategy(
   String batch,
@@ -128,6 +167,16 @@ List<String> compileZapretStrategy(
     throw const FormatException('Zapret strategy has no filters.');
   }
   final selected = <List<String>>[];
+  final scoped = plan._scopes.isNotEmpty;
+  final scopes = scoped
+      ? plan._scopes
+      : [(include: plan.domains, exclude: const <String>[])];
+  final discordHosts = serviceGroupById('discord')!.domainSuffixes;
+  final fullDiscordScope = scopes.any(
+    (scope) =>
+        scope.exclude.isEmpty &&
+        scope.include.toSet().containsAll(discordHosts),
+  );
   for (final group in groups) {
     if (group.any(
       (token) => token.startsWith('--ipset=') || token.contains('%GameFilter'),
@@ -147,52 +196,50 @@ List<String> compileZapretStrategy(
     final inlineLists = group
         .where((token) => token.startsWith('--hostlist-domains='))
         .toList();
-    final inlineDomains = usesHostlist
-        ? const <String>[]
-        : _intersectHostScopes([
-            if (usesGoogleList) ...googleDomains,
-            for (final token in inlineLists)
-              ...token.substring('--hostlist-domains='.length).split(','),
-          ], plan.domains);
-    if ((usesGoogleList || (!usesHostlist && inlineLists.isNotEmpty)) &&
-        inlineDomains.isEmpty) {
-      continue;
-    }
-    final discordOnly = group.any(
-      (token) => token.startsWith('--filter-l7=discord'),
-    );
-    if (!usesHostlist &&
-        inlineDomains.isEmpty &&
-        !(discordOnly &&
-            plan.domains.any(
-              (domain) =>
-                  !domain.startsWith('^') &&
-                  _matchesSuffix(domain, 'discord.com'),
-            ))) {
-      continue;
-    }
-    final filtered = <String>[];
-    var addedHostlist = false;
-    for (final token in group) {
-      if (token.startsWith('--hostlist-exclude=') ||
-          token.startsWith('--ipset-exclude=')) {
-        continue;
+    final filterHosts = [
+      if (usesGoogleList) ...googleDomains,
+      for (final token in inlineLists)
+        ...token.substring('--hostlist-domains='.length).split(','),
+    ];
+    if (fileLists.isEmpty && inlineLists.isEmpty) {
+      final discordOnly = group.any(
+        (token) => token.startsWith('--filter-l7=discord'),
+      );
+      if (discordOnly && fullDiscordScope) {
+        selected.add(group.where((token) => !_isExclusion(token)).toList());
       }
-      if (token.startsWith('--hostlist=') ||
-          token.startsWith('--hostlist-domains=')) {
-        if (!addedHostlist) {
-          filtered.add(
-            usesHostlist
-                ? '--hostlist=$hostlistPath'
-                : '--hostlist-domains=${inlineDomains.join(',')}',
-          );
+      continue;
+    }
+    for (final scope in scopes) {
+      final hosts = usesHostlist
+          ? scope.include
+          : _intersectHostScopes(filterHosts, scope.include);
+      if (hosts.isEmpty) continue;
+      final filtered = <String>[];
+      var addedHostlist = false;
+      for (final token in group) {
+        if (_isExclusion(token)) continue;
+        if (token.startsWith('--hostlist=') ||
+            token.startsWith('--hostlist-domains=')) {
+          if (!addedHostlist) {
+            filtered.add(
+              usesHostlist && !scoped
+                  ? '--hostlist=$hostlistPath'
+                  : '--hostlist-domains=${hosts.join(',')}',
+            );
+            if (scope.exclude.isNotEmpty) {
+              filtered.add(
+                '--hostlist-exclude-domains=${scope.exclude.join(',')}',
+              );
+            }
+            addedHostlist = true;
+          }
+          continue;
         }
-        addedHostlist = true;
-        continue;
+        filtered.add(token);
       }
-      filtered.add(token);
+      selected.add(filtered);
     }
-    selected.add(filtered);
   }
   if (selected.isEmpty) {
     throw const FormatException('Zapret strategy has no compatible filters.');
@@ -208,12 +255,19 @@ List<String> compileZapretStrategy(
   if (result.any(
     (token) =>
         token.contains('%') ||
-        (token.contains('^') && !token.startsWith('--hostlist-domains=')),
+        (token.contains('^') &&
+            !token.startsWith('--hostlist-domains=') &&
+            !token.startsWith('--hostlist-exclude-domains=')),
   )) {
     throw const FormatException('Zapret strategy uses unsupported variables.');
   }
   return result;
 }
+
+bool _isExclusion(String token) =>
+    token.startsWith('--hostlist-exclude=') ||
+    token.startsWith('--hostlist-exclude-domains=') ||
+    token.startsWith('--ipset-exclude=');
 
 bool _matchesSuffix(String host, String suffix) =>
     host == suffix || host.endsWith('.$suffix');

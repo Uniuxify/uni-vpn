@@ -26,6 +26,14 @@ flutter test integration_test/app_smoke_test.dart -d windows --plain-name 'Windo
 Remove-Item Env:UNI_VPN_LIVE_ZAPRET_INSTALL_TEST
 ```
 
+To validate the compiled hostname-exclusion arguments with the pinned Winws binary, use an administrator PowerShell and run the dry-run contract. It validates the filter configuration without starting WinDivert.
+
+```powershell
+$env:UNI_VPN_LIVE_ZAPRET_DRY_RUN = '1'
+flutter test test/zapret_package_test.dart --plain-name 'Pinned Winws accepts compiled exact hostname exclusions'
+Remove-Item Env:UNI_VPN_LIVE_ZAPRET_DRY_RUN
+```
+
 ## Automated IPv4 TUN check
 
 Close Uni VPN, disconnect other VPNs, and open an administrator PowerShell in the repository. Use `scripts/install-xray.ps1` to install the pinned fixture under `runtime/xray` and provide the ignored `secrets/subscription-url.txt` fixture. The test copies the verified core into temporary app storage and checks the running process path. Clear `UNI_VPN_XRAY_PATH` before this run. Then run:

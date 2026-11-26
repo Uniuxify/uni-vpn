@@ -295,6 +295,92 @@ start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
     ]);
   });
 
+  test(
+    'Zapret preserves earlier host exceptions and earlier Zapret matches',
+    () {
+      RoutePath path(
+        String host,
+        ConditionKind kind,
+        int position, {
+        bool zapret = false,
+      }) => createPath(
+        name: host,
+        conditions: [Condition(kind, host)],
+        exit: ExitKind.direct,
+        priority: position,
+        zapret: zapret,
+      );
+      final plan = ZapretPlan.fromPolicy(
+        RoutingPolicy(
+          paths: [
+            path(
+              'keep.internal.example.com',
+              ConditionKind.domain,
+              0,
+              zapret: true,
+            ),
+            path('internal.example.com', ConditionKind.domainSuffix, 10),
+            path('skip.example.com', ConditionKind.domain, 20),
+            path('example.com', ConditionKind.domainSuffix, 30, zapret: true),
+            path('late.example.com', ConditionKind.domain, 40),
+          ],
+        ),
+      )!;
+      const batch = '''
+start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 ^
+--filter-tcp=443 --hostlist="%LISTS%list-general.txt" --hostlist-exclude-domains=unrelated.test --dpi-desync=fake
+''';
+      final args = compileZapretStrategy(
+        batch,
+        plan,
+        binDirectory: r'C:\Zapret\bin',
+        hostlistPath: r'C:\App\selected.txt',
+      );
+      expect(args, [
+        '--wf-tcp=443',
+        '--filter-tcp=443',
+        '--hostlist-domains=^keep.internal.example.com',
+        '--dpi-desync=fake',
+        '--new',
+        '--filter-tcp=443',
+        '--hostlist-domains=example.com',
+        '--hostlist-exclude-domains=^skip.example.com,internal.example.com',
+        '--dpi-desync=fake',
+      ]);
+    },
+  );
+
+  test('A hostless Discord filter cannot override a host exception', () {
+    final exception = createPath(
+      name: 'Direct exception',
+      conditions: const [Condition(ConditionKind.domain, 'web.discord.com')],
+      exit: ExitKind.direct,
+      priority: 0,
+    );
+    final discord = createPath(
+      name: 'Zapret Discord',
+      conditions: const [Condition(ConditionKind.serviceGroup, 'discord')],
+      exit: ExitKind.direct,
+      priority: 10,
+      zapret: true,
+    );
+    const batch = '''
+start "zapret" /min "%BIN%winws.exe" --wf-tcp=443 --wf-udp=443 ^
+--filter-tcp=443 --hostlist-domains=discord.com --dpi-desync=fake --new ^
+--filter-udp=19294-19344 --filter-l7=discord,stun --dpi-desync=fake
+''';
+    List<String> compile(List<RoutePath> paths) => compileZapretStrategy(
+      batch,
+      ZapretPlan.fromPolicy(RoutingPolicy(paths: paths))!,
+      binDirectory: r'C:\Zapret\bin',
+      hostlistPath: r'C:\App\selected.txt',
+    );
+    expect(compile([discord]), contains('--filter-l7=discord,stun'));
+    final args = compile([exception, discord]);
+    expect(args, contains('--hostlist-exclude-domains=^web.discord.com'));
+    expect(args, isNot(contains('--filter-l7=discord,stun')));
+  });
+
   test('Zapret plan rejects selectors that cannot be isolated', () {
     final mixed = createPath(
       name: 'Mixed',
