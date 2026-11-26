@@ -127,6 +127,7 @@ class AppController extends ChangeNotifier {
   ZapretTestReport? zapretTestReport;
   bool zapretTestApplied = false;
   String? zapretTestProgress;
+  String? zapretTestError;
   bool xrayInstalled = false;
   GeoDataSource geoDataSource = GeoDataSource.unavailable;
   bool xrayBusy = false;
@@ -297,6 +298,7 @@ class AppController extends ChangeNotifier {
       zapretVersions = versions;
       zapretInstalled = release.version;
       zapretStrategies = strategies;
+      _clearZapretTestResult();
       selectedZapretStrategy = preferred == null
           ? strategies.first
           : strategies.contains(preferred)
@@ -332,6 +334,7 @@ class AppController extends ChangeNotifier {
       await repository.saveZapretVersion(version);
       zapretInstalled = version;
       zapretStrategies = strategies;
+      _clearZapretTestResult();
       selectedZapretStrategy = strategies.contains(preferred)
           ? preferred
           : null;
@@ -365,8 +368,7 @@ class AppController extends ChangeNotifier {
     busy = true;
     zapretBusy = true;
     _stopZapretTest = false;
-    zapretTestReport = null;
-    zapretTestApplied = false;
+    _clearZapretTestResult();
     zapretTestProgress = 'Preparing tests';
     notifyListeners();
     try {
@@ -391,6 +393,10 @@ class AppController extends ChangeNotifier {
       _cleanupRequired = true;
       status = ConnectionStatus.error;
       error = failure.message;
+      zapretTestError = failure.message;
+      rethrow;
+    } on StateError catch (failure) {
+      zapretTestError = failure.message;
       rethrow;
     } finally {
       zapretTestProgress = null;
@@ -398,6 +404,12 @@ class AppController extends ChangeNotifier {
       busy = false;
       notifyListeners();
     }
+  }
+
+  void _clearZapretTestResult() {
+    zapretTestReport = null;
+    zapretTestApplied = false;
+    zapretTestError = null;
   }
 
   void stopZapretTests() {

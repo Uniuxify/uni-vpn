@@ -93,37 +93,31 @@ class _GeoDataStub implements GeoDataLoader {
   }
 }
 
-class _NoopZapretProbe implements ZapretProbe {
+class _TestZapretManager extends MemoryZapretManager {
+  bool hasOtherInstance = true;
+
   @override
-  Future<Duration?> check(ZapretTarget target) async => null;
+  Future<void> prepareStrategyTests() async {
+    if (hasOtherInstance) {
+      throw StateError(
+        'Stop the other Zapret instance before testing strategies.',
+      );
+    }
+  }
 }
 
-class _StrategyTesterStub extends ZapretStrategyTester {
-  _StrategyTesterStub(MemoryZapretManager manager)
-    : super(manager: manager, probe: _NoopZapretProbe());
+class _TestZapretProbe implements ZapretProbe {
+  _TestZapretProbe(this.manager);
 
-  int calls = 0;
+  final MemoryZapretManager manager;
+  int checks = 0;
 
   @override
-  Future<ZapretTestReport> testAll({
-    required String version,
-    required List<String> strategies,
-    void Function(String)? onProgress,
-    bool Function()? shouldStop,
-  }) async {
-    calls++;
-    return const ZapretTestReport(
-      baseline: {ZapretTarget.discord: null, ZapretTarget.youtube: null},
-      results: [
-        ZapretStrategyResult(
-          strategy: 'general.bat',
-          checks: {
-            ZapretTarget.discord: Duration(milliseconds: 10),
-            ZapretTarget.youtube: Duration(milliseconds: 10),
-          },
-        ),
-      ],
-    );
+  Future<Duration?> check(ZapretTarget target) async {
+    checks++;
+    return manager.activeStrategy == null
+        ? null
+        : const Duration(milliseconds: 10);
   }
 }
 
@@ -854,40 +848,77 @@ void main() {
     expect(find.text('service:YouTube'), findsOneWidget);
   });
 
-  testWidgets('settings tests strategies and shows the chosen result', (
-    tester,
-  ) async {
-    final zapret = MemoryZapretManager()
-      ..installed = '1.10.4'
-      ..availableStrategies = ['general.bat'];
-    final strategyTester = _StrategyTesterStub(zapret);
-    final controller = AppController(
-      repository: MemoryRepository(),
-      backend: FakeBackend(),
-      zapretManager: zapret,
-      zapretStrategyTester: strategyTester,
-      xrayInstaller: MemoryXrayInstaller(),
-    );
-    await controller.initialize();
-    await tester.pumpWidget(UniVpnApp(controller: controller));
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('Settings'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -800));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Test all strategies'));
-    await tester.tap(find.text('Test all strategies'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Selected best observed strategy: general.bat'),
-      findsOneWidget,
-    );
-    expect(strategyTester.calls, 1);
-  });
+  testWidgets(
+    'Settings blocks an unsafe Zapret test and saves a valid result',
+    (tester) async {
+      final zapret = _TestZapretManager()
+        ..installed = '1.10.4'
+        ..availableStrategies = ['general.bat'];
+      final probe = _TestZapretProbe(zapret);
+      final repository = MemoryRepository();
+      final controller = AppController(
+        repository: repository,
+        backend: FakeBackend(),
+        zapretManager: zapret,
+        zapretStrategyTester: ZapretStrategyTester(
+          manager: zapret,
+          probe: probe,
+        ),
+        xrayInstaller: MemoryXrayInstaller(),
+      );
+      await controller.initialize();
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Settings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).last, const Offset(0, -800));
+      await tester.pumpAndSettle();
+      Future<void> runStrategyTest() async {
+        final button = find.text('Test all strategies');
+        await tester.ensureVisible(button);
+        await tester.runAsync(() async {
+          final finished = Completer<void>();
+          void onChanged() {
+            if (!controller.zapretBusy && !finished.isCompleted) {
+              finished.complete();
+            }
+          }
+
+          controller.addListener(onChanged);
+          try {
+            await tester.tap(button);
+            await finished.future.timeout(const Duration(seconds: 5));
+          } finally {
+            controller.removeListener(onChanged);
+          }
+        });
+        await tester.pumpAndSettle();
+      }
+
+      await runStrategyTest();
+      expect(
+        find.text('Stop the other Zapret instance before testing strategies.'),
+        findsOneWidget,
+      );
+      expect(find.byType(SnackBar), findsNothing);
+      expect(probe.checks, 0);
+      expect(zapret.startCount, 0);
+      expect(await repository.loadZapretStrategy(), isNull);
+      zapret.hasOtherInstance = false;
+      await runStrategyTest();
+      expect(
+        find.text('Selected best observed strategy: general.bat'),
+        findsOneWidget,
+      );
+      expect(probe.checks, 4);
+      expect(zapret.stopCount, 1);
+      expect(await repository.loadZapretStrategy(), 'general.bat');
+    },
+  );
 
   testWidgets('settings installs verified Xray without a terminal', (
     tester,

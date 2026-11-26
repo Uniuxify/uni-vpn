@@ -207,6 +207,34 @@ class WindowsZapretManager implements ZapretManager {
   }
 
   @override
+  Future<void> prepareStrategyTests() async {
+    const checkError = 'Could not check for an existing Zapret process.';
+    final ProcessResult result;
+    try {
+      result = await Process.run('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
+        '-Command',
+        r'@(Get-Process -Name winws,winws2 -ErrorAction SilentlyContinue).Count',
+      ]);
+    } on ProcessException {
+      throw StateError(checkError);
+    }
+    final count = int.tryParse(result.stdout.toString().trim());
+    if (result.exitCode != 0 || count == null) {
+      throw StateError(checkError);
+    }
+    if (count > 0) {
+      throw StateError(
+        'Stop the other Zapret instance before testing strategies.',
+      );
+    }
+    await findWindowsPhysicalInterface();
+  }
+
+  @override
   Future<void> start(
     ZapretPlan plan, {
     required String version,

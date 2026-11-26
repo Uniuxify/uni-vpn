@@ -18,6 +18,10 @@ The host had no selected physical IPv4 route or selected IPv6 route and already 
 
 ## Deterministic checks
 
+The Zapret Settings regression checks that a blocked preflight shows an inline error, runs zero HTTPS probes, and starts no strategy. Retrying under valid conditions runs the baseline and candidate probes, stops the strategy, and saves the observed recommendation. Bypassing the preflight made the inline error assertion fail. The controller regression checks that installing or switching Zapret releases clears previous measurements and retains a strategy that exists in the newly selected release. Skipping result invalidation left a report where the test expected none. Both tests passed after restoration. Static analysis and all 179 deterministic tests passed, with six optional skips.
+
+The native Windows run with `UNI_VPN_LIVE_ZAPRET_INSTALL_TEST=1` passed nine cases, including downloading and verifying official Zapret 1.10.4 and replacing an incomplete installation through Settings. The smoke used temporary storage. This host already had a Winws process running and Windows selected no physical IPv4 route, so the live strategy comparison remained pending.
+
 The pinned Xray contract exercises the Standard BitTorrent path with synthetic TCP and uTP headers. It preserves the application's sniffing settings and the compiled BitTorrent rule, replacing only the capture inbounds with loopback listeners and setting Other to Block. Both valid headers reach their local targets. Headers with an altered leading byte receive no reply. Temporarily disabling sniffing caused both valid probes to receive no reply. The restored test passed without starting TUN or contacting any BitTorrent peer. [Pinned Xray sniffers](https://github.com/XTLS/Xray-core/blob/v26.10.31/app/dispatcher/sniffer.go)
 
 The pinned Windows Xray routing contract verifies the process-name alternatives against real local TCP connections. System curl and a temporary copy with a different executable name each reach the same loopback HTTP target. A request to the same destination from the test runner uses the Block fallback. Lowercasing the configured process name made the mixed-case executable fail, and restoring the original case passed. The test runs the compiled policy on the local HTTP inbound. Process identification through TUN and the actual game executables still need separate evidence. [Pinned Xray process matcher](https://github.com/XTLS/Xray-core/blob/v26.10.31/app/router/condition.go)
@@ -251,7 +255,8 @@ On 2026-11-22, each of the following test cases was run after a temporary source
 | All strategies are isolated and the best improvement is recommended | Return no recommendation despite a successful second strategy; the selected name assertion failed. |
 | No strategy is selected when baseline already reaches both services | Treat the direct baseline as having zero successes; the test incorrectly recommended a strategy. |
 | Strategy test selects an observed improvement and saves it | Omit persistence of the recommendation; the stored strategy assertion failed. |
-| Settings tests strategies and shows the chosen result | Disable the test button; the result did not appear in the UI. |
+| Settings blocks an unsafe Zapret test and saves a valid result | Bypass the baseline preflight; the persistent error was absent. |
+| Installing or switching Zapret clears the previous measurements | Keep the old report after installation; the report was unexpectedly present. |
 | Cancelled strategy run never applies a partial recommendation | Ignore the cancellation flag while saving; the applied-state assertion failed. |
 | Partial improvement is reported without automatic selection | Allow a strategy that reaches only one service to be recommended; the test incorrectly selected it. |
 | Temporary Xray configuration is removed after successful startup | Skip the final file deletion; the file-existence assertion failed. |

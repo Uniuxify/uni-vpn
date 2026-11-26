@@ -78,6 +78,8 @@ Add `UNI_VPN_LIVE_ZAPRET_PROXY_EXIT_TEST=1` to route the explicit HTTPS probe th
 
 Add `UNI_VPN_LIVE_ZAPRET_SETTINGS_TEST=1` to drive **Test all strategies** with the selected strategy as its only candidate. The test confirms that Settings renders the baseline and both HTTPS outcomes, stops Zapret, and preserves the physical route before continuing to Connect. The one-candidate run exercises the UI and adapter without waiting for every strategy in the installed package. Clear the variable to skip this step.
 
+Before the baseline, Settings requires a physical IPv4 route and no running Winws instance. If either check fails, Settings displays the reason and starts no HTTPS probes. Installing or selecting a release clears the displayed measurements from the previous run.
+
 To check rollback with two real releases, keep the default 1.10.4 fixture and install the [official 1.10.3 release](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/1.10.3) under a separate fixture root:
 
 ```powershell

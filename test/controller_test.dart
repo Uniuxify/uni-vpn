@@ -683,6 +683,40 @@ void main() {
     expect(controller.zapretBusy, isFalse);
   });
 
+  test(
+    'Installing or switching Zapret clears the previous measurements',
+    () async {
+      final (controller, zapret) = await _setup(
+        _Backend(),
+        withStrategyTester: true,
+      );
+      addTearDown(controller.dispose);
+      zapret.availableStrategies = ['general (A).bat', 'general (B).bat'];
+      controller.zapretStrategies = zapret.availableStrategies;
+      zapret.latest = const ZapretRelease(
+        version: '1.10.5',
+        sha256:
+            'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      );
+
+      await controller.testZapretStrategies();
+      expect(controller.zapretTestReport, isNotNull);
+      await controller.installZapret();
+      expect(controller.zapretInstalled, '1.10.5');
+      expect(controller.zapretTestReport, isNull);
+      expect(controller.zapretTestApplied, isFalse);
+      expect(controller.selectedZapretStrategy, 'general (B).bat');
+
+      await controller.testZapretStrategies();
+      expect(controller.zapretTestReport, isNotNull);
+      await controller.selectZapretVersion('1.10.4');
+      expect(controller.zapretInstalled, '1.10.4');
+      expect(controller.zapretTestReport, isNull);
+      expect(controller.zapretTestApplied, isFalse);
+      expect(controller.selectedZapretStrategy, 'general (B).bat');
+    },
+  );
+
   test('A strategy cleanup failure blocks further tests and Connect', () async {
     final backend = _Backend();
     final zapret = _FailingZapretCleanup();

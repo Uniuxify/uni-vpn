@@ -1865,7 +1865,9 @@ class _SettingsScreenState extends State<_SettingsScreen> {
     try {
       await widget.controller.testZapretStrategies();
     } catch (error) {
-      if (mounted) _showError(context, error);
+      if (mounted && widget.controller.zapretTestError == null) {
+        _showError(context, error);
+      }
     }
   }
 
@@ -2082,6 +2084,11 @@ class _SettingsScreenState extends State<_SettingsScreen> {
               ),
             ] else if (widget.controller.zapretBusy)
               const Text('Working on Zapret…'),
+            if (widget.controller.zapretTestError case final message?)
+              Text(
+                message,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             if (widget.controller.zapretTestReport case final report?) ...[
               Text(
                 'Direct baseline: Discord ${report.baseline[ZapretTarget.discord] == null ? 'failed' : 'passed'}, YouTube ${report.baseline[ZapretTarget.youtube] == null ? 'failed' : 'passed'}',

@@ -81,6 +81,7 @@ class ZapretStrategyTester {
     if (strategies.isEmpty) {
       throw StateError('No Zapret strategies are installed.');
     }
+    await manager.prepareStrategyTests();
     final checks = <ZapretTarget, Duration?>{};
     onProgress?.call('Checking direct access');
     for (final target in ZapretTarget.values) {

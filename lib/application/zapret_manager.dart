@@ -12,6 +12,7 @@ abstract interface class ZapretManager {
   Future<List<String>> installedVersions();
   Future<void> install(ZapretRelease release);
   Future<List<String>> strategies(String version);
+  Future<void> prepareStrategyTests();
   Future<void> start(
     ZapretPlan plan, {
     required String version,
@@ -59,6 +60,8 @@ class MemoryZapretManager implements ZapretManager {
 
   @override
   Future<List<String>> strategies(String version) async => availableStrategies;
+  @override
+  Future<void> prepareStrategyTests() async {}
   @override
   Future<void> start(
     ZapretPlan plan, {

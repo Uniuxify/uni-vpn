@@ -17,6 +17,9 @@ class WebZapretManager implements ZapretManager {
   @override
   Future<List<String>> strategies(String version) async => [];
   @override
+  Future<void> prepareStrategyTests() async =>
+      throw StateError('Zapret is available on Windows only.');
+  @override
   Future<void> start(
     ZapretPlan plan, {
     required String version,
