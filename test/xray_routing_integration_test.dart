@@ -527,6 +527,98 @@ void main() {
     skip: skip,
   );
 
+  test('Real Xray selects a UDP route by Windows process name', () async {
+    final local = InternetAddress.loopbackIPv4;
+    final target = await RawDatagramSocket.bind(local, 0);
+    addTearDown(target.close);
+    var deliveries = 0;
+    target.listen((event) {
+      if (event != RawSocketEvent.read) return;
+      final packet = target.receive();
+      if (packet != null) {
+        deliveries++;
+        target.send(packet.data, packet.address, packet.port);
+      }
+    });
+    final reserved = await RawDatagramSocket.bind(local, 0);
+    final port = reserved.port;
+    reserved.close();
+    final config = compileXrayConfig(
+      RoutingPolicy(
+        defaultExit: ExitKind.block,
+        paths: [
+          createPath(
+            name: 'Allow the UDP sender',
+            conditions: [
+              const Condition(ConditionKind.process, 'powershell.exe'),
+            ],
+            exit: ExitKind.direct,
+            priority: 0,
+          ),
+        ],
+      ),
+      [],
+    );
+    config['inbounds'] = [
+      {
+        'listen': local.address,
+        'port': port,
+        'protocol': 'dokodemo-door',
+        'settings': {
+          'address': local.address,
+          'port': target.port,
+          'network': 'udp',
+        },
+      },
+    ];
+    final root = await Directory.systemTemp.createTemp('uni-vpn-udp-process-');
+    addTearDown(() => root.delete(recursive: true));
+    final file = File.fromUri(root.uri.resolve('config.json'));
+    await file.writeAsString(jsonEncode(config));
+    final core = await Process.start(executable.path, [
+      'run',
+      '-c',
+      file.path,
+    ], environment: environment);
+    addTearDown(() async {
+      core.kill();
+      await core.exitCode.timeout(const Duration(seconds: 3));
+    });
+    core.stderr.drain<void>();
+    final stdout = core.stdout.transform(utf8.decoder);
+    final started = Completer<void>();
+    final output = stdout.transform(const LineSplitter()).listen((line) {
+      if (line.contains(' started') && !started.isCompleted) {
+        started.complete();
+      }
+    });
+    addTearDown(output.cancel);
+    await started.future.timeout(const Duration(seconds: 5));
+
+    final allowed = await Process.run(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', _udpProcessProbe],
+      environment: {'UNI_VPN_TEST_UDP_PORT': '$port'},
+    );
+    expect(allowed.exitCode, 0, reason: allowed.stderr.toString());
+    expect(allowed.stdout.toString().trim(), '86,80,78');
+
+    final control = await RawDatagramSocket.bind(local, 0);
+    addTearDown(control.close);
+    final controlReply = control
+        .where((event) => event == RawSocketEvent.read)
+        .map((_) => control.receive()?.data)
+        .first
+        .timeout(const Duration(milliseconds: 500));
+    expect(control.send([86, 80, 78], local, port), 3);
+    await expectLater(controlReply, throwsA(isA<TimeoutException>()));
+    expect(
+      deliveries,
+      1,
+      reason: 'Only the matching process may reach the target.',
+    );
+  }, skip: skip);
+
   test(
     'Real Xray selects the Standard BitTorrent route for TCP and UDP',
     () async {
@@ -656,3 +748,19 @@ void main() {
     skip: skip,
   );
 }
+
+const _udpProcessProbe = r'''
+$ErrorActionPreference = 'Stop'
+$local = [Net.IPAddress]::Loopback
+$socket = New-Object Net.Sockets.UdpClient ([Net.IPEndPoint]::new($local, 0))
+try {
+    $socket.Client.ReceiveTimeout = 2000
+    $socket.Connect($local, [int]$env:UNI_VPN_TEST_UDP_PORT)
+    $payload = [byte[]](86, 80, 78)
+    [void]$socket.Send($payload, $payload.Length)
+    $endpoint = [Net.IPEndPoint]::new([Net.IPAddress]::Any, 0)
+    $socket.Receive([ref]$endpoint) -join ','
+} finally {
+    $socket.Dispose()
+}
+''';
