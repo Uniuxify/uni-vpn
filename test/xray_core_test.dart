@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -88,6 +89,92 @@ void main() {
     },
     skip: skipInstalledBackend,
   );
+
+  for (final cancel in [true, false]) {
+    test(
+      'Windows backend stops a stalled validator on ${cancel ? 'cancellation' : 'deadline'}',
+      () async {
+        final support = await installTestCore();
+        final config = File('${support.path}/private/active-config.json');
+        final started = Completer<Process>();
+        final beforeNetworking = StateError('Stop before starting TUN.');
+        var networkAttempts = 0;
+        var validationAttempts = 0;
+        final backend = WindowsXrayBackend(
+          supportDirectory: () async => support,
+          validationTimeout: cancel
+              ? const Duration(seconds: 2)
+              : const Duration(milliseconds: 300),
+          startProcess: (file, arguments) async {
+            expect(arguments, contains('-test'));
+            expect(await config.exists(), isTrue);
+            if (validationAttempts++ > 0) {
+              return Process.start(
+                file.path,
+                arguments,
+                workingDirectory: file.parent.path,
+              );
+            }
+            final child = await Process.start('powershell.exe', [
+              '-NoProfile',
+              '-NonInteractive',
+              '-WindowStyle',
+              'Hidden',
+              '-Command',
+              'Start-Sleep -Seconds 25',
+            ]);
+            started.complete(child);
+            return child;
+          },
+        );
+        addTearDown(backend.coreDiagnostics.dispose);
+        final configuration = compileXrayConfig(const RoutingPolicy(), []);
+        Future<void> tryConnect() => backend.connect(
+          configuration,
+          beforeNetworking: () async {
+            networkAttempts++;
+            throw beforeNetworking;
+          },
+        );
+        final pending = tryConnect();
+        final expectation = expectLater(
+          pending.timeout(const Duration(seconds: 5)),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              cancel
+                  ? 'Xray startup cancelled.'
+                  : 'Xray configuration validation timed out. Retry Connect.',
+            ),
+          ),
+        );
+        try {
+          final child = await started.future.timeout(
+            const Duration(seconds: 4),
+          );
+          if (cancel) backend.cancelStartup();
+          await expectation;
+          await child.exitCode.timeout(const Duration(seconds: 1));
+          expect(networkAttempts, 0);
+          expect(await config.exists(), isFalse);
+          if (cancel) {
+            await expectLater(tryConnect(), throwsA(same(beforeNetworking)));
+            expect(networkAttempts, 1);
+            expect(await config.exists(), isFalse);
+          }
+        } finally {
+          backend.cancelStartup();
+          try {
+            await pending;
+          } catch (_) {
+            // The test already checks the startup error.
+          }
+        }
+      },
+      skip: skipInstalledBackend,
+    );
+  }
 
   test(
     'Windows backend retries deleting a locked temporary configuration',

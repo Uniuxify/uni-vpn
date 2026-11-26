@@ -15,12 +15,23 @@ import 'process_shutdown_io.dart';
 import 'tun_readiness_io.dart';
 import 'xray_executable_io.dart';
 
+typedef XrayProcessStarter = Future<Process> Function(
+  File executable,
+  List<String> arguments,
+);
+
 class WindowsXrayBackend
     implements CancellableVpnBackend, CoreDiagnosticSource {
-  WindowsXrayBackend({Future<Directory> Function()? supportDirectory})
-    : _supportDirectory = supportDirectory ?? getApplicationSupportDirectory;
+  WindowsXrayBackend({
+    Future<Directory> Function()? supportDirectory,
+    XrayProcessStarter? startProcess,
+    this._validationTimeout = const Duration(seconds: 15),
+  }) : _supportDirectory = supportDirectory ?? getApplicationSupportDirectory,
+       _startProcess = startProcess ?? _startXray;
 
   final Future<Directory> Function() _supportDirectory;
+  final XrayProcessStarter _startProcess;
+  final Duration _validationTimeout;
   @override
   final coreDiagnostics = CoreDiagnostics();
   Process? _process;
@@ -33,6 +44,14 @@ class WindowsXrayBackend
 
   @override
   Stream<String> get unexpectedExits => _unexpectedExits.stream;
+
+  static Future<Process> _startXray(File executable, List<String> arguments) =>
+      Process.start(
+        executable.path,
+        arguments,
+        workingDirectory: executable.parent.path,
+        environment: {'XRAY_LOCATION_ASSET': executable.parent.path},
+      );
 
   Future<ActiveConfigFile> _activeConfig() async {
     final support = await _supportDirectory();
@@ -123,28 +142,39 @@ class WindowsXrayBackend
     );
     final activeConfig = await _activeConfig();
     _configFile = activeConfig;
-    final environment = {'XRAY_LOCATION_ASSET': executable.parent.path};
     try {
       await activeConfig.use(jsonEncode(effectiveConfiguration), (path) async {
         checkCancelled();
-        final validation = await Process.run(
-          executable.path,
-          ['run', '-test', '-c', path],
-          workingDirectory: executable.parent.path,
-          environment: environment,
-        );
-        if (validation.exitCode != 0) {
+        final validation = await _startProcess(executable, [
+          'run',
+          '-test',
+          '-c',
+          path,
+        ]);
+        _process = validation;
+        unawaited(coreDiagnostics.consume(validation.stdout));
+        unawaited(coreDiagnostics.consume(validation.stderr));
+        final int validationCode;
+        try {
+          validationCode = await untilCancelled(validation.exitCode).timeout(
+            _validationTimeout,
+            onTimeout: () => throw StateError(
+              'Xray configuration validation timed out. Retry Connect.',
+            ),
+          );
+        } catch (_) {
+          await stopOwnedProcess(validation, 'Xray validation');
+          _process = null;
+          rethrow;
+        }
+        _process = null;
+        if (validationCode != 0) {
           throw StateError('Xray rejected the generated configuration.');
         }
         checkCancelled();
         await beforeNetworking?.call();
         checkCancelled();
-        final process = await Process.start(
-          executable.path,
-          ['run', '-c', path],
-          workingDirectory: executable.parent.path,
-          environment: environment,
-        );
+        final process = await _startProcess(executable, ['run', '-c', path]);
         _process = process;
         process.exitCode.then((code) {
           if (!identical(_process, process)) return;
