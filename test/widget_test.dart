@@ -1368,6 +1368,40 @@ void main() {
     expect(zapret.stopCount, 1);
   });
 
+  testWidgets('window exit waits for an already running disconnect', (
+    tester,
+  ) async {
+    final stopping = Completer<void>();
+    final backend = FakeBackend(stopping: stopping.future);
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: backend,
+      zapretManager: MemoryZapretManager(),
+      xrayInstaller: MemoryXrayInstaller(),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Disconnect'));
+    await tester.pump();
+    expect(controller.status, ConnectionStatus.disconnecting);
+
+    AppExitResponse? response;
+    final exit = tester.binding.handleRequestAppExit().then(
+      (value) => response = value,
+    );
+    await tester.pump();
+    final beforeCleanup = response;
+    stopping.complete();
+    await tester.pumpAndSettle();
+
+    expect(beforeCleanup, isNull, reason: 'Close must wait for disconnect.');
+    expect(await exit, AppExitResponse.exit);
+    expect(backend.disconnectCount, 1);
+  });
+
   for (final fails in [false, true]) {
     testWidgets(
       'window exit cancels startup and ${fails ? 'keeps cleanup visible on failure' : 'waits for successful cleanup'}',

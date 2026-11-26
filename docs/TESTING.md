@@ -36,6 +36,8 @@ The native smoke suite now also opens Settings against the verified Xray process
 
 Two window-exit tests begin Connect with a controlled backend, request window exit, and hold cleanup open. The exit stays pending until cleanup finishes. Success permits closing, while failure keeps Retry cleanup visible. Restoring the old busy-window behavior made both tests fail because the close request did not cancel startup. These cases use Flutter's exit callback without starting a system tunnel.
 
+The Disconnect window-exit test holds an already-running cleanup open, then requests exit. It checks that the request stays pending, permits exit after success, and calls the backend once. Restoring the startup-only wait failed the pending assertion.
+
 The connection control exposes one accessible action for Connect and Disconnect. The widget test invokes both actions through the semantics tree and verifies that the Connected status is a live region. Reintroducing the visual label into the semantics tree made the exact Connect VPN name disappear. Restoring the separate accessible label passed. This verifies Flutter's semantics tree. A live Windows screen reader remains a separate check.
 
 The TUN readiness cancellation test substitutes a sleeping Windows PowerShell process for the route query. It confirms that cancellation stops the child before releasing its handle and never launches a second query. Temporarily skipping termination failed the handle-release assertion while the child was still running. Restoring termination passed the case. The test does not activate TUN.

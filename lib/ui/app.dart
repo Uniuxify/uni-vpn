@@ -86,7 +86,8 @@ class _AppShellState extends State<AppShell> {
 
   Future<AppExitResponse> _requestExit() async {
     final controller = widget.controller;
-    if (controller.canCancelConnect || controller.cancellingConnect) {
+    if (controller.canCancelConnect ||
+        controller.status == ConnectionStatus.disconnecting) {
       final finished = Completer<void>();
       void checkFinished() {
         if (!controller.busy && !finished.isCompleted) finished.complete();
