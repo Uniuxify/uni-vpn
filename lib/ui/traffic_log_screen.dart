@@ -1,11 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../application/app_controller.dart';
 import '../application/traffic_log.dart';
 
 class TrafficLogScreen extends StatefulWidget {
-  const TrafficLogScreen({super.key, required this.log});
+  const TrafficLogScreen({
+    super.key,
+    required this.log,
+    required this.controller,
+  });
 
   final TrafficLog log;
+  final AppController controller;
 
   @override
   State<TrafficLogScreen> createState() => _TrafficLogScreenState();
@@ -13,22 +19,10 @@ class TrafficLogScreen extends StatefulWidget {
 
 class _TrafficLogScreenState extends State<TrafficLogScreen> {
   bool _showTime = false;
-  bool _captureMatchingOnly = false;
   String _destinationFilter = '';
   String? _routeFilter;
 
   bool get _hasFilter => _destinationFilter.isNotEmpty || _routeFilter != null;
-
-  void _updateFilters(VoidCallback update) {
-    setState(() {
-      update();
-      if (!_hasFilter) _captureMatchingOnly = false;
-    });
-    widget.log.setCaptureFilter(
-      destination: _captureMatchingOnly ? _destinationFilter : '',
-      route: _captureMatchingOnly ? _routeFilter : null,
-    );
-  }
 
   @override
   void initState() {
@@ -46,9 +40,17 @@ class _TrafficLogScreenState extends State<TrafficLogScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Live traffic logs')),
     body: ListenableBuilder(
-      listenable: widget.log,
+      listenable: Listenable.merge([widget.log, widget.controller]),
       builder: (context, _) {
         final entries = widget.log.entries;
+        final showEvents = _routeFilter == 'xray-events';
+        final events = widget.controller.coreDiagnostics;
+        final off =
+            widget.controller.status == ConnectionStatus.disconnected ||
+            widget.controller.status == ConnectionStatus.error;
+        final empty = (showEvents ? events.isEmpty : entries.isEmpty) && off
+            ? 'Connection is off. Nothing to log.'
+            : 'No records';
         final visibleEntries = !_hasFilter
             ? entries
             : entries
@@ -68,19 +70,20 @@ class _TrafficLogScreenState extends State<TrafficLogScreen> {
               value: _showTime,
               onChanged: (value) => setState(() => _showTime = value),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: TextField(
-                decoration: const InputDecoration(
-                  labelText: 'Filter destinations',
-                  hintText: 'Host, IP, port, or protocol',
-                  prefixIcon: Icon(Icons.search),
-                ),
-                onChanged: (value) => _updateFilters(
-                  () => _destinationFilter = value.trim().toLowerCase(),
+            if (!showEvents)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'Filter destinations',
+                    hintText: 'Host, IP, port, or protocol',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                  onChanged: (value) => setState(
+                    () => _destinationFilter = value.trim().toLowerCase(),
+                  ),
                 ),
               ),
-            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: DropdownButtonFormField<String>(
@@ -88,6 +91,10 @@ class _TrafficLogScreenState extends State<TrafficLogScreen> {
                 decoration: const InputDecoration(labelText: 'Filter routes'),
                 items: const [
                   DropdownMenuItem(value: '', child: Text('All routes')),
+                  DropdownMenuItem(
+                    value: 'xray-events',
+                    child: Text('Xray events'),
+                  ),
                   DropdownMenuItem(value: 'Direct', child: Text('Direct')),
                   DropdownMenuItem(value: 'Proxy', child: Text('Proxy')),
                   DropdownMenuItem(value: 'Block', child: Text('Block')),
@@ -100,42 +107,57 @@ class _TrafficLogScreenState extends State<TrafficLogScreen> {
                     child: Text('Zapret → Proxy'),
                   ),
                 ],
-                onChanged: (value) => _updateFilters(
-                  () => _routeFilter = value == '' ? null : value,
-                ),
+                onChanged: (value) =>
+                    setState(() => _routeFilter = value == '' ? null : value),
               ),
-            ),
-            CheckboxListTile(
-              title: const Text('Capture matching traffic only'),
-              dense: true,
-              value: _captureMatchingOnly,
-              onChanged: !_hasFilter
-                  ? null
-                  : (enabled) => _updateFilters(
-                      () => _captureMatchingOnly = enabled == true,
-                    ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
-                  const Expanded(
-                    child: Text(
-                      'Newest first. Up to 500 connections while this screen is open.',
-                    ),
-                  ),
+                  const Expanded(child: Text('Newest first')),
                   TextButton(
-                    onPressed: entries.isEmpty ? null : widget.log.clear,
+                    onPressed: showEvents
+                        ? events.isEmpty
+                              ? null
+                              : widget.controller.clearCoreDiagnostics
+                        : entries.isEmpty
+                        ? null
+                        : widget.log.clear,
                     child: const Text('Clear logs'),
                   ),
                 ],
               ),
             ),
             Expanded(
-              child: entries.isEmpty
-                  ? const Center(child: Text('Waiting for Xray traffic…'))
-                  : visibleEntries.isEmpty
-                  ? const Center(child: Text('No matching connections.'))
+              child: (showEvents ? events.isEmpty : visibleEntries.isEmpty)
+                  ? Center(
+                      child: Text(
+                        empty,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontSize: 17,
+                        ),
+                      ),
+                    )
+                  : showEvents
+                  ? ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        for (final event in events)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: Text(
+                              [
+                                if (_showTime)
+                                  '[${event.lastSeen.toLocal().toIso8601String().substring(0, 16).replaceFirst('T', ' ')}]',
+                                '${event.issue.message} (${event.count})',
+                              ].join(' '),
+                            ),
+                          ),
+                      ],
+                    )
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                       itemCount: visibleEntries.length,

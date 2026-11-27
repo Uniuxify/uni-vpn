@@ -36,11 +36,11 @@ Remove-Item Env:UNI_VPN_LIVE_XRAY_INSTALL_TEST
 
 ## Install Zapret from Settings
 
-The opt-in native smoke uses temporary app storage. It checks the official GitHub release metadata from Settings, creates an incomplete install of the reported version, then downloads and verifies its replacement. It checks the preserved incomplete directory, strategy list, and saved release selection. It does not start WinDivert or change network routes.
+The opt-in native smoke uses temporary app storage. It creates an incomplete install of the build's pinned Zapret version, then downloads and verifies its replacement from Settings. It checks the preserved incomplete directory, strategy list, and recorded installation. It does not start WinDivert or change network routes.
 
 ```powershell
 $env:UNI_VPN_LIVE_ZAPRET_INSTALL_TEST = '1'
-flutter test integration_test/app_smoke_test.dart -d windows --plain-name 'Windows Settings installs the latest verified Zapret release'
+flutter test integration_test/app_smoke_test.dart -d windows --plain-name 'Windows Settings installs the pinned verified Zapret release'
 Remove-Item Env:UNI_VPN_LIVE_ZAPRET_INSTALL_TEST
 ```
 
@@ -167,7 +167,7 @@ To check rollback with two real releases, keep the default 1.10.4 fixture and in
 $env:UNI_VPN_LIVE_ZAPRET_ROLLBACK_TEST = '1'
 ```
 
-Run the elevated TUN check above with both Zapret app-connect flags and `general (ALT11).bat`. The test copies both packages into temporary app storage, selects 1.10.3 in Settings, checks the persisted choice, and reloads the controller. It checks the active Winws executable's path during Connect and runs the usual mixed-routing and disconnect checks. Clear `UNI_VPN_LIVE_ZAPRET_ROLLBACK_TEST` afterward.
+Run the elevated TUN check above with both Zapret app-connect flags and `general (ALT11).bat`. The test copies both packages into temporary app storage and supplies the older build's 1.10.3 pin to the test controller. It checks the active Winws executable's path during Connect and runs the usual mixed-routing and disconnect checks. Clear `UNI_VPN_LIVE_ZAPRET_ROLLBACK_TEST` afterward.
 
 ## Before starting
 
@@ -224,8 +224,8 @@ The supervisor waits for the Windows smoke to verify mixed traffic through the n
 
 ## Investigate a service that hangs while Connected
 
-1. With the saved test policy and other VPN clients disconnected, connect this application. Open **Settings > Diagnostics > Xray connection events**. These are fixed summaries with counts and local observation times; raw logs and destinations are discarded.
-2. Press **Clear connection events**, then reproduce just the failing action (for example, join a Discord voice channel). Wait 30 seconds, return to the events, and record the messages, counts, and approximate test time. A screenshot of this section contains no captured endpoints or credentials.
+1. With the saved test policy and other VPN clients disconnected, connect this application. Open **Settings > View live logs > Filter routes > Xray events**. These are fixed summaries with counts and local observation times; raw logs and destinations are discarded.
+2. Press **Clear logs**, then reproduce just the failing action (for example, join a Discord voice channel). Wait 30 seconds, return to the events, and record the messages, counts, and approximate test time. A screenshot of this section contains no captured endpoints or credentials.
 3. Record the service's exact state, such as Connecting, RTC Connecting, or No Route. Disconnect the application when finished and check baseline route restoration as above.
 4. If comparing with another client, use the same server/profile and service action. Record TUN versus system proxy, core version, and route mode. Success under system proxy alone does not prove that voice UDP used the proxy.
 
@@ -241,7 +241,7 @@ Run the local trace from the repository root after opening Discord. Join the cha
 
 To review an attempt already recorded, pass its local time window with `-Since 'YYYY-MM-DD HH:mm:ss'` and `-Until 'YYYY-MM-DD HH:mm:ss'`. The tool reads the tail of the current and rotated Discord renderer logs. It outputs recognized voice events and numeric close codes. It makes no network requests and requires no elevation. A UDP send line records Discord's own report. Confirm actual voice separately by speaking and receiving audio in the channel.
 
-For a routing comparison, leave **Settings > View live logs** open in Uni VPN while joining the channel. Clear the buffer just before joining. Filter by the voice-server hostname or TCP port from the local Discord log to inspect control traffic. If Discord reaches the media stage, filter by its logged media IP and port to inspect the separate UDP route. Enable **Capture matching traffic only** before reproducing the issue to keep unrelated connections from pushing matches out of the buffer. Turn it off to capture both flows when their endpoints are unknown. Xray can report a recognized hostname or only an IP, so a hostname filter alone can miss a connection. Share the route labels and outcome without pasting the addresses.
+For a routing comparison, leave **Settings > View live logs** open in Uni VPN while joining the channel. Clear the buffer just before joining. Filter by the voice-server hostname or TCP port from the local Discord log to inspect control traffic. If Discord reaches the media stage, filter by its logged media IP and port to inspect the separate UDP route. Xray can report a recognized hostname or only an IP, so a hostname filter alone can miss a connection. Share the route labels and outcome without pasting the addresses.
 
 Use **Filter routes** to show only the selected routing decision. Select **Direct** or **Proxy** for the unprocessed exits, or the matching Zapret chain if the route uses Zapret. Select **All routes** to compare both control and media traffic when they may have different exits. The destination and route filters can be used together.
 

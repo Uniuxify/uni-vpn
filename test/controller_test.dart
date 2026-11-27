@@ -93,10 +93,6 @@ class _PendingZapretUpdate extends MemoryZapretManager {
   final finish = Completer<void>();
 
   @override
-  Future<List<String>> strategies(String version) async =>
-      version == '1.10.4' ? ['general.bat'] : super.strategies(version);
-
-  @override
   Future<void> install(ZapretRelease release) async {
     started.complete();
     await finish.future;
@@ -684,7 +680,7 @@ void main() {
   });
 
   test(
-    'Installing or switching Zapret clears the previous measurements',
+    'Installing the pinned Zapret release clears the previous measurements',
     () async {
       final (controller, zapret) = await _setup(
         _Backend(),
@@ -693,24 +689,10 @@ void main() {
       addTearDown(controller.dispose);
       zapret.availableStrategies = ['general (A).bat', 'general (B).bat'];
       controller.zapretStrategies = zapret.availableStrategies;
-      zapret.latest = const ZapretRelease(
-        version: '1.10.5',
-        sha256:
-            'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      );
-
       await controller.testZapretStrategies();
       expect(controller.zapretTestReport, isNotNull);
       await controller.installZapret();
-      expect(controller.zapretInstalled, '1.10.5');
-      expect(controller.zapretTestReport, isNull);
-      expect(controller.zapretTestApplied, isFalse);
-      expect(controller.selectedZapretStrategy, 'general (B).bat');
-
-      await controller.testZapretStrategies();
-      expect(controller.zapretTestReport, isNotNull);
-      await controller.selectZapretVersion('1.10.4');
-      expect(controller.zapretInstalled, '1.10.4');
+      expect(controller.zapretInstalled, pinnedZapretRelease.version);
       expect(controller.zapretTestReport, isNull);
       expect(controller.zapretTestApplied, isFalse);
       expect(controller.selectedZapretStrategy, 'general (B).bat');
@@ -1009,56 +991,38 @@ void main() {
     expect(zapret.activeStrategy, isNull);
   });
 
-  test('Zapret update serializes Connect and requires an explicit replacement strategy', () async {
+  test('Pinned Zapret ignores newer installed releases and serializes Connect during install', () async {
     final backend = _Backend();
-    final manager = _PendingZapretUpdate();
-    final (controller, _) = await _setup(backend, zapretManager: manager);
-    addTearDown(controller.dispose);
-    controller.zapretLatest = const ZapretRelease(
-      version: '1.11.0',
-      sha256:
-          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-    );
-    final update = controller.installZapret();
-    await manager.started.future;
-    try {
-      expect(await controller.repository.loadZapretStrategy(), 'general.bat');
-      await controller.connect();
-      expect(backend.connectCount, 0);
-      expect(manager.startCount, 0);
-    } finally {
-      manager.finish.complete();
-      await update;
-    }
-
-    expect(controller.zapretInstalled, '1.11.0');
-    expect(controller.selectedZapretStrategy, isNull);
-    expect(await controller.repository.loadZapretStrategy(), 'general.bat');
-    final restarted = AppController(
-      repository: controller.repository,
+    final manager = _PendingZapretUpdate()
+      ..installed = '1.11.0'
+      ..availableStrategies = ['general (Other).bat'];
+    final repository = MemoryRepository()
+      ..zapretVersion = '1.11.0'
+      ..zapretStrategy = 'general (Other).bat';
+    final controller = AppController(
+      repository: repository,
       backend: backend,
       zapretManager: manager,
       xrayInstaller: MemoryXrayInstaller(),
     );
-    addTearDown(restarted.dispose);
-    await restarted.initialize();
-    expect(restarted.selectedZapretStrategy, isNull);
-    await restarted.connect();
-    expect(restarted.status, ConnectionStatus.error);
-    expect(backend.connectCount, 0);
-    await restarted.selectZapretVersion('1.10.4');
-    expect(await controller.repository.loadZapretVersion(), '1.10.4');
-    await restarted.initialize();
-    expect(restarted.zapretInstalled, '1.10.4');
-    await restarted.connect();
-    expect(restarted.status, ConnectionStatus.connected);
-    expect(manager.activeStrategy, 'general.bat');
-    await restarted.disconnect();
-    await restarted.selectZapretVersion('1.11.0');
-    await restarted.selectZapretStrategy('general (New).bat');
-    await restarted.connect();
-    expect(restarted.status, ConnectionStatus.connected);
-    expect(manager.activeStrategy, 'general (New).bat');
-    await restarted.disconnect();
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    expect(controller.zapretInstalled, isNull);
+    final installing = controller.installZapret();
+    await manager.started.future;
+    try {
+      await controller.connect();
+      expect(backend.connectCount, 0);
+    } finally {
+      manager.finish.complete();
+      await installing;
+    }
+    expect(controller.zapretInstalled, pinnedZapretRelease.version);
+    expect(controller.selectedZapretStrategy, isNull);
+    expect(repository.zapretVersion, pinnedZapretRelease.version);
+    expect(await manager.installedVersions(), [
+      pinnedZapretRelease.version,
+      '1.11.0',
+    ]);
   });
 }

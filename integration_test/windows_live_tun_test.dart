@@ -30,6 +30,7 @@ import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 import 'package:uni_vpn_client/domain/zapret_plan.dart';
+import 'package:uni_vpn_client/domain/zapret_release.dart';
 import 'package:uni_vpn_client/ui/app.dart';
 
 import '../test/support/stun_probe.dart';
@@ -711,6 +712,12 @@ void main() {
                     ..zapretStrategy = strategy,
               backend: backend,
               zapretManager: zapret,
+              zapretRelease: testRollback
+                  ? ZapretRelease(
+                      version: _rollbackVersion,
+                      sha256: _rollbackMarker.split(' ').last,
+                    )
+                  : pinnedZapretRelease,
               xrayInstaller: WindowsXrayInstaller(
                 supportDirectory: supportDirectory,
               ),
@@ -778,37 +785,11 @@ void main() {
                 )
                 .first;
             if (testRollback) {
-              expect(controller.zapretVersions, [
-                _zapretVersion,
-                _rollbackVersion,
-              ]);
-              expect(controller.zapretInstalled, _zapretVersion);
-              final versionPicker = find.widgetWithText(
-                DropdownButtonFormField<String>,
-                'Zapret version',
-              );
-              await tester.scrollUntilVisible(
-                versionPicker,
-                250,
-                scrollable: settingsList,
-              );
-              await tester.pumpAndSettle();
-              await Scrollable.ensureVisible(
-                tester.element(versionPicker),
-                alignment: 0.4,
-              );
-              await tester.pumpAndSettle();
-              await tester.tap(versionPicker.hitTestable());
-              await tester.pumpAndSettle();
-              await tester.tap(find.text(_rollbackVersion).last);
-              await tester.pumpAndSettle();
-              expect(controller.zapretInstalled, _rollbackVersion);
-              final persisted = _RollbackRepository(temp);
-              expect(await persisted.loadZapretVersion(), _rollbackVersion);
-              await controller.initialize();
               expect(controller.zapretInstalled, _rollbackVersion);
               expect(controller.selectedZapretStrategy, strategy);
-              debugPrint('Settings rollback and version reload passed.');
+              debugPrint(
+                'The older build pin selects its verified Zapret release.',
+              );
             }
             if (testSettingsStrategy) {
               final testStrategies = find.text('Test all strategies');
@@ -825,7 +806,7 @@ void main() {
               await tester.pumpAndSettle();
               expect(testStrategies.hitTestable(), findsOneWidget);
               await tester.tap(testStrategies);
-              await tester.pump();
+              await tester.pumpAndSettle();
               for (
                 var attempt = 0;
                 controller.zapretBusy && attempt < 600;
@@ -845,6 +826,8 @@ void main() {
                 findsOneWidget,
               );
               expect(find.textContaining('$strategy: Discord'), findsOneWidget);
+              await tester.pageBack();
+              await tester.pumpAndSettle();
               expect(await _zapretProcessCount(), 0);
               expect(await findWindowsPhysicalInterface(), baseRoute);
               debugPrint(

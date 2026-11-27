@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <string>
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
 
@@ -27,6 +28,16 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  flutter::MethodChannel<flutter::EncodableValue> app_info(
+      flutter_controller_->engine()->messenger(), "uni_vpn/app_info",
+      &flutter::StandardMethodCodec::GetInstance());
+  app_info.SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() == "version") {
+      result->Success(flutter::EncodableValue(std::string(FLUTTER_VERSION)));
+    } else {
+      result->NotImplemented();
+    }
+  });
   flutter::MethodChannel<flutter::EncodableValue> privileges(
       flutter_controller_->engine()->messenger(), "uni_vpn/windows_privileges",
       &flutter::StandardMethodCodec::GetInstance());

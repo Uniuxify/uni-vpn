@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
@@ -23,6 +23,7 @@ import 'package:uni_vpn_client/application/xray_installer_io.dart';
 import 'package:uni_vpn_client/application/zapret_manager.dart';
 import 'package:uni_vpn_client/application/zapret_manager_io.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
+import 'package:uni_vpn_client/domain/zapret_release.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/standard_routing.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
@@ -91,6 +92,21 @@ class _ControlledBackend extends _OfflineBackend
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Windows runner reports the application release version', (
+    tester,
+  ) async {
+    final manifest = await File('pubspec.yaml').readAsString();
+    final version = RegExp(
+      r'^version: (\S+)',
+      multiLine: true,
+    ).firstMatch(manifest)![1];
+    expect(
+      await const MethodChannel('uni_vpn/app_info')
+          .invokeMethod<String>('version'),
+      version,
+    );
+  });
 
   testWidgets(
     'Native Settings renders live decisions from the verified Xray core',
@@ -181,7 +197,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(button.hitTestable());
       await tester.pumpAndSettle();
-      expect(find.text('Waiting for Xray traffic…'), findsOneWidget);
+      expect(find.text('Connection is off. Nothing to log.'), findsOneWidget);
       final process = await Process.start(
         executable!.path,
         ['run', '-c', config.path],
@@ -228,7 +244,7 @@ void main() {
         expect(find.text('tcp:$blockedHost:${target.port}'), findsOneWidget);
         await tester.tap(find.text('Clear logs'));
         await tester.pumpAndSettle();
-        expect(find.text('Waiting for Xray traffic…'), findsOneWidget);
+        expect(find.text('Connection is off. Nothing to log.'), findsOneWidget);
       } finally {
         try {
           await stopOwnedProcess(process, 'Xray log smoke');
@@ -429,7 +445,7 @@ void main() {
         await Scrollable.ensureVisible(tester.element(install), alignment: 0.4);
         await tester.pumpAndSettle();
         expect(
-          find.text('Verified Xray core is not installed'),
+          find.text('Xray core $xrayVersion (not installed)'),
           findsOneWidget,
         );
         await tester.tap(install.hitTestable());
@@ -455,24 +471,12 @@ void main() {
               : 'The installer must report a verified installed release.',
         );
         expect(
-          find.text('Verified Xray $xrayVersion installed'),
+          find.text('Xray core $xrayVersion'),
           findsOneWidget,
           reason:
               'Settings must confirm the pinned release after verification.',
         );
         expect(install, findsNothing);
-        await tester.scrollUntilVisible(
-          find.text('Routing data'),
-          220,
-          scrollable: settingsList,
-        );
-        expect(
-          find.textContaining(
-            'Routing data bundled with verified Xray $xrayVersion.',
-          ),
-          findsOneWidget,
-        );
-
         final marker = File('${release.path}/.verified-release');
         expect(
           (await marker.readAsString()).trim(),
@@ -509,7 +513,7 @@ void main() {
   );
 
   testWidgets(
-    'Windows Settings installs the latest verified Zapret release',
+    'Windows Settings installs the pinned verified Zapret release',
     (tester) async {
       final support = await Directory.systemTemp.createTemp(
         'uni-vpn-zapret-install-smoke-',
@@ -540,48 +544,19 @@ void main() {
               matching: find.byType(Scrollable),
             )
             .first;
-        final check = find.text('Check for updates');
-        await tester.scrollUntilVisible(check, 220, scrollable: settingsList);
-        await Scrollable.ensureVisible(tester.element(check), alignment: 0.4);
-        await tester.pumpAndSettle();
         expect(controller.zapretInstalled, isNull);
-        await tester.tap(check.hitTestable());
-        await tester.pump();
-        final lookupDeadline = DateTime.now().add(const Duration(seconds: 40));
-        while (controller.zapretBusy &&
-            DateTime.now().isBefore(lookupDeadline)) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-        expect(controller.zapretBusy, isFalse);
-        await tester.pump();
-        final release = controller.zapretLatest;
-        expect(
-          release,
-          isNotNull,
-          reason: 'Settings must load GitHub metadata.',
-        );
-        expect(
-          find.text('Latest official release: ${release!.version}'),
-          findsOneWidget,
-        );
+        const release = pinnedZapretRelease;
+        final install = find.text('Install verified release');
+        await tester.scrollUntilVisible(install, 220, scrollable: settingsList);
         final installed = await Directory(
           '${support.path}/zapret/${release.version}',
         ).create(recursive: true);
         await File('${installed.path}/incomplete.txt')
             .writeAsString('incomplete install');
-        final install = find.text('Install verified release');
         await Scrollable.ensureVisible(tester.element(install), alignment: 0.4);
         await tester.pumpAndSettle();
         await tester.tap(install.hitTestable());
         await tester.pump();
-        final showedWork = find
-            .text('Working on Zapret…')
-            .evaluate()
-            .isNotEmpty;
-        final showedStop = find
-            .text('Stop after current strategy')
-            .evaluate()
-            .isNotEmpty;
         final installDeadline = DateTime.now().add(
           const Duration(minutes: 3, seconds: 20),
         );
@@ -591,19 +566,9 @@ void main() {
         }
         expect(controller.zapretBusy, isFalse);
         await tester.pump();
-        expect(
-          showedStop,
-          isFalse,
-          reason: 'Installing is separate from testing strategies.',
-        );
-        expect(showedWork, isTrue);
+
         expect(controller.zapretStrategies, isNotEmpty);
-        expect(
-          find.text(
-            'Installed: ${release.version} · ${controller.zapretStrategies.length} strategies',
-          ),
-          findsOneWidget,
-        );
+        expect(find.text('Zapret v${release.version}'), findsOneWidget);
         final marker = File('${installed.path}/.verified-release');
         expect(
           (await marker.readAsString()).trim(),

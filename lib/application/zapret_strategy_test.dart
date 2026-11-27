@@ -85,6 +85,7 @@ class ZapretStrategyTester {
     final checks = <ZapretTarget, Duration?>{};
     onProgress?.call('Checking direct access');
     for (final target in ZapretTarget.values) {
+      if (shouldStop?.call() == true) break;
       checks[target] = await probe.check(target);
     }
     final results = <ZapretStrategyResult>[];
@@ -112,6 +113,7 @@ class ZapretStrategyTester {
           bindToPhysicalInterface: true,
         );
         for (final target in ZapretTarget.values) {
+          if (shouldStop?.call() == true) break;
           outcomes[target] = await probe.check(target);
         }
         error = unexpectedExit;

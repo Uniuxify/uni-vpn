@@ -59,7 +59,10 @@ class MemoryZapretManager implements ZapretManager {
   }
 
   @override
-  Future<List<String>> strategies(String version) async => availableStrategies;
+  Future<List<String>> strategies(String version) async =>
+      version == installed || _archivedVersions.contains(version)
+      ? availableStrategies
+      : [];
   @override
   Future<void> prepareStrategyTests() async {}
   @override

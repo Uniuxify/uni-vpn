@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 
 import 'package:uni_vpn_client/application/geodata_loader.dart';
 import 'package:uni_vpn_client/application/geodata_loader_io.dart';
@@ -117,10 +117,12 @@ class _TestZapretProbe implements ZapretProbe {
 
   final MemoryZapretManager manager;
   int checks = 0;
+  Future<void>? pending;
 
   @override
   Future<Duration?> check(ZapretTarget target) async {
     checks++;
+    if (pending != null) await pending;
     return manager.activeStrategy == null
         ? null
         : const Duration(milliseconds: 10);
@@ -294,6 +296,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.policy.zapretNodes.single.name, 'Shared Zapret');
     final expand = find.byTooltip('Expand graph');
+    await tester.scrollUntilVisible(
+      expand,
+      -220,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await Scrollable.ensureVisible(tester.element(expand), alignment: .35);
     await tester.pumpAndSettle();
     await tester.tap(expand);
@@ -432,16 +444,12 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),
-          matching: find.text('Settings'),
+          matching: find.text('Routing'),
         ),
       );
       await tester.pumpAndSettle();
       await tester.drag(find.byType(ListView).last, const Offset(0, -1000));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining(GeoDataSource.comparison.description),
-        findsOneWidget,
-      );
       await tester.enterText(
         find.widgetWithText(TextField, 'Domain'),
         'www.example.com',
@@ -932,6 +940,7 @@ void main() {
           controller.addListener(onChanged);
           try {
             await tester.tap(button);
+            await tester.pump();
             await finished.future.timeout(const Duration(seconds: 5));
           } finally {
             controller.removeListener(onChanged);
@@ -950,6 +959,8 @@ void main() {
       expect(zapret.startCount, 0);
       expect(await repository.loadZapretStrategy(), isNull);
       zapret.hasOtherInstance = false;
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await runStrategyTest();
       expect(
         find.text('Selected best observed strategy: general.bat'),
@@ -964,6 +975,10 @@ void main() {
   testWidgets('settings installs verified Xray without a terminal', (
     tester,
   ) async {
+    const channel = MethodChannel('uni_vpn/app_info');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async => '0.1.0+1');
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final installer = MemoryXrayInstaller();
     final controller = AppController(
       repository: MemoryRepository(),
@@ -981,15 +996,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -450));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Install verified Xray core'));
-    await tester.pumpAndSettle();
-    expect(installer.installCount, 1);
-    expect(find.text('Verified Xray v26.10.31 installed'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Routing data'),
-      220,
+      find.text('Install verified Xray core'),
+      250,
       scrollable: find
           .descendant(
             of: find.byType(ListView).last,
@@ -997,11 +1006,133 @@ void main() {
           )
           .first,
     );
-    expect(
-      find.textContaining(GeoDataSource.pinned.description),
-      findsOneWidget,
-    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Install verified Xray core'));
+    await tester.pumpAndSettle();
+    expect(installer.installCount, 1);
+    expect(find.text('Xray core $xrayVersion'), findsOneWidget);
+    expect(find.text('Uni VPN 0.1.0+1'), findsOneWidget);
+    expect(find.text('Versions'), findsOneWidget);
+    expect(find.text('Routing data'), findsNothing);
   });
+
+  testWidgets(
+    'Zapret testing continues off screen and blocks Connect until cancelled',
+    (tester) async {
+      final zapret = _TestZapretManager()
+        ..hasOtherInstance = false
+        ..installed = '1.10.4'
+        ..availableStrategies = ['general.bat'];
+      final releaseProbe = Completer<void>();
+      final probe = _TestZapretProbe(zapret)..pending = releaseProbe.future;
+      final backend = FakeBackend();
+      final controller = AppController(
+        repository: MemoryRepository(),
+        backend: backend,
+        zapretManager: zapret,
+        xrayInstaller: MemoryXrayInstaller(),
+        zapretStrategyTester: ZapretStrategyTester(
+          manager: zapret,
+          probe: probe,
+        ),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await tester.pumpWidget(UniVpnApp(controller: controller));
+      Future<void> advanceFrames() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      Future<void> navigate(String tab) async {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(NavigationBar),
+            matching: find.text(tab),
+          ),
+        );
+        await advanceFrames();
+      }
+
+      await navigate('Settings');
+      await tester.scrollUntilVisible(
+        find.text('Test all strategies'),
+        240,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Test all strategies')),
+        alignment: 0.4,
+      );
+      await advanceFrames();
+      await tester.tap(find.text('Test all strategies').hitTestable());
+      await advanceFrames();
+      expect(find.text('Zapret strategy tests'), findsOneWidget);
+      expect(probe.checks, 1);
+      await tester.pageBack();
+      await advanceFrames();
+      await navigate('Home');
+      expect(
+        tester.widget<InkWell>(find.byKey(const Key('connectionButton'))).onTap,
+        isNull,
+      );
+      await controller.connect();
+      expect(backend.connectCount, 0);
+      await navigate('Settings');
+      await tester.scrollUntilVisible(
+        find.text('View running test'),
+        240,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(find.text('View running test')),
+        alignment: 0.4,
+      );
+      await advanceFrames();
+      await tester.tap(find.text('View running test').hitTestable());
+      await advanceFrames();
+      await tester.tap(find.text('Cancel'));
+      await advanceFrames();
+      releaseProbe.complete();
+      await advanceFrames();
+      expect(zapret.startCount, 0);
+      await tester.pageBack();
+      await advanceFrames();
+      await navigate('Home');
+      await tester.tap(find.text('Connect'));
+      await advanceFrames();
+      expect(backend.connectCount, 1);
+      await navigate('Settings');
+      await tester.scrollUntilVisible(
+        find.text('Test all strategies'),
+        240,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Test all strategies'),
+            )
+            .onPressed,
+        isNull,
+      );
+    },
+  );
 
   testWidgets('Other saves the chosen proxy profile', (tester) async {
     final first = parseVlessUri(
@@ -1026,7 +1157,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit Other exit'));
+    await tester.tap(find.text('Default: direct'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Direct').last);
     await tester.pumpAndSettle();
@@ -1061,7 +1192,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Default: direct'), findsNothing);
+    expect(find.text('Default: direct'), findsOneWidget);
     await tester.tap(find.byTooltip('Expand graph'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Fit graph'));
@@ -1100,6 +1231,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final node = find.descendant(
+      of: find.byKey(ValueKey('canvas-node:${analyzePath(path).selector.id}')),
+      matching: find.byType(OutlinedButton),
+    );
+    expect(
+      tester.widget<OutlinedButton>(node).style!.foregroundColor!.resolve({}),
+      const Color(0xFFBDBDBD),
+    );
     await tester.dragFrom(
       tester.getTopLeft(find.byType(ListView).last) + const Offset(5, 50),
       const Offset(0, -700),
@@ -1151,7 +1290,7 @@ void main() {
       expect(
         tester
             .widget<TextButton>(
-              find.widgetWithText(TextButton, 'Edit Other exit'),
+              find.widgetWithText(TextButton, 'Default: direct'),
             )
             .onPressed,
         isNull,
@@ -1295,7 +1434,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Settings'),
+        matching: find.text('Routing'),
       ),
     );
     await tester.pumpAndSettle();
@@ -1453,12 +1592,12 @@ void main() {
     );
   }
 
-  testWidgets('settings checks and installs a verified Zapret release', (
+  testWidgets('Settings installs only the pinned Zapret release', (
     tester,
   ) async {
     final zapret = MemoryZapretManager()
       ..latest = const ZapretRelease(
-        version: '1.10.4',
+        version: '1.11.0',
         sha256:
             'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       )
@@ -1480,30 +1619,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -600));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Check for updates'));
-    await tester.pumpAndSettle();
-    expect(find.text('Latest official release: 1.10.4'), findsOneWidget);
+    expect(controller.zapretInstalled, isNull);
+    await tester.ensureVisible(find.text('Install verified release'));
     await tester.tap(find.text('Install verified release'));
     await tester.pumpAndSettle();
-    expect(find.text('Installed: 1.10.4 · 1 strategies'), findsOneWidget);
-    controller.zapretLatest = const ZapretRelease(
-      version: '1.11.0',
-      sha256:
-          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    expect(zapret.installed, pinnedZapretRelease.version);
+    expect(find.text('Update Zapret'), findsNothing);
+    expect(
+      await controller.repository.loadZapretVersion(),
+      pinnedZapretRelease.version,
     );
-    await controller.installZapret();
-    await tester.pumpAndSettle();
-    final versions = find.widgetWithText(
-      DropdownButtonFormField<String>,
-      'Zapret version',
-    );
-    await tester.ensureVisible(versions);
-    await tester.tap(versions);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('1.10.4').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Installed: 1.10.4 · 1 strategies'), findsOneWidget);
-    expect(await controller.repository.loadZapretVersion(), '1.10.4');
   });
 
   testWidgets('main screen, graph editor, and saved path share one policy', (

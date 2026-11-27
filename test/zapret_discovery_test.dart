@@ -6,6 +6,7 @@ import 'package:uni_vpn_client/application/process_shutdown_io.dart';
 import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/application/zapret_manager_io.dart';
 import 'package:uni_vpn_client/domain/zapret_plan.dart';
+import 'package:uni_vpn_client/domain/zapret_release.dart';
 
 void main() {
   test('Zapret retries cleanup of a locked test host list', () async {
@@ -13,7 +14,7 @@ void main() {
     addTearDown(() => root.delete(recursive: true));
     final manager = WindowsZapretManager(supportDirectory: () async => root);
     final files = {
-      '1.10.4/.verified-release': '1.10.4 ${'0' * 64}',
+      '1.10.4/.verified-release': '1.10.4 291af673bd0238506f9548e0e94ca0abf244000f4c9a06960544fb01c5f97b34',
       '1.10.4/zapret-discord-youtube-1.10.4/general.bat': 'invalid strategy',
       '1.10.4/zapret-discord-youtube-1.10.4/bin/winws.exe': 'fixture',
       '1.10.4/zapret-discord-youtube-1.10.4/bin/WinDivert.dll': 'fixture',
@@ -116,6 +117,8 @@ try {
     }
 
     expect(await manager.installedVersions(), isEmpty);
+    await release(pinnedZapretRelease.version);
+    expect(await manager.strategies(pinnedZapretRelease.version), isEmpty);
     await release('1.9.0');
     await release('1.10.0', missingDriver: true);
     await release('1.11.0', invalidMarker: true);

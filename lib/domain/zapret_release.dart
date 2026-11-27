@@ -1,3 +1,8 @@
+const pinnedZapretRelease = ZapretRelease(
+  version: '1.10.4',
+  sha256: '291af673bd0238506f9548e0e94ca0abf244000f4c9a06960544fb01c5f97b34',
+);
+
 class ZapretRelease {
   const ZapretRelease({required this.version, required this.sha256});
 

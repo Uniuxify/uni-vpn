@@ -38,6 +38,7 @@ class AppController extends ChangeNotifier {
     required this.backend,
     this.verifyNetworkPrivileges,
     this.includeStandardRouting = false,
+    this.zapretRelease = pinnedZapretRelease,
     SubscriptionClient? subscriptionClient,
     ZapretManager? zapretManager,
     XrayInstaller? xrayInstaller,
@@ -119,13 +120,21 @@ class AppController extends ChangeNotifier {
       ];
   List<VlessProfile> profiles = [];
   String? subscriptionUrl;
-  ZapretRelease? zapretLatest;
+  final ZapretRelease zapretRelease;
+  bool get canTestZapret =>
+      status == ConnectionStatus.disconnected &&
+      !busy &&
+      !zapretBusy &&
+      zapretInstalled != null &&
+      zapretStrategies.isNotEmpty;
   String? zapretInstalled;
-  List<String> zapretVersions = [];
   List<String> zapretStrategies = [];
   String? selectedZapretStrategy;
   bool zapretBusy = false;
   bool _stopZapretTest = false;
+  bool get zapretTestCancelled => zapretTestReport != null && _stopZapretTest;
+  bool get zapretTestCancelling =>
+      zapretTestProgress != null && _stopZapretTest;
   ZapretTestReport? zapretTestReport;
   bool zapretTestApplied = false;
   String? zapretTestProgress;
@@ -228,14 +237,8 @@ class AppController extends ChangeNotifier {
     subscriptionUrl = await repository.loadSubscriptionUrl();
     xrayInstalled = await xrayInstaller.isInstalled();
     geoDataSource = await geoDataLoader.source(pinnedInstalled: xrayInstalled);
-    zapretVersions = await zapretManager.installedVersions();
-    final savedVersion = await repository.loadZapretVersion();
-    zapretInstalled = zapretVersions.contains(savedVersion)
-        ? savedVersion
-        : zapretVersions.firstOrNull;
-    if (zapretInstalled != null) {
-      zapretStrategies = await zapretManager.strategies(zapretInstalled!);
-    }
+    zapretStrategies = await zapretManager.strategies(zapretRelease.version);
+    zapretInstalled = zapretStrategies.isEmpty ? null : zapretRelease.version;
     final savedStrategy = await repository.loadZapretStrategy();
     selectedZapretStrategy = savedStrategy == null
         ? zapretStrategies.firstOrNull
@@ -250,6 +253,7 @@ class AppController extends ChangeNotifier {
       throw StateError('Disconnect before installing Xray.');
     }
     xrayBusy = true;
+    busy = true;
     notifyListeners();
     try {
       await xrayInstaller.install();
@@ -257,21 +261,12 @@ class AppController extends ChangeNotifier {
       if (!xrayInstalled) {
         throw StateError('Xray installation was not found after download.');
       }
-      geoDataSource = await geoDataLoader.source(pinnedInstalled: xrayInstalled);
+      geoDataSource = await geoDataLoader.source(
+        pinnedInstalled: xrayInstalled,
+      );
     } finally {
       xrayBusy = false;
-      notifyListeners();
-    }
-  }
-
-  Future<void> checkZapretUpdate() async {
-    if (zapretBusy) return;
-    zapretBusy = true;
-    notifyListeners();
-    try {
-      zapretLatest = await zapretManager.checkLatest();
-    } finally {
-      zapretBusy = false;
+      busy = false;
       notifyListeners();
     }
   }
@@ -284,7 +279,7 @@ class AppController extends ChangeNotifier {
     zapretBusy = true;
     notifyListeners();
     try {
-      final release = zapretLatest ?? await zapretManager.checkLatest();
+      final release = zapretRelease;
       final savedStrategy = await repository.loadZapretStrategy();
       final preferred = selectedZapretStrategy ?? savedStrategy;
       if (preferred != null && savedStrategy == null) {
@@ -295,9 +290,7 @@ class AppController extends ChangeNotifier {
       if (strategies.isEmpty) {
         throw StateError('Zapret installation was not found after download.');
       }
-      final versions = await zapretManager.installedVersions();
       await repository.saveZapretVersion(release.version);
-      zapretVersions = versions;
       zapretInstalled = release.version;
       zapretStrategies = strategies;
       _clearZapretTestResult();
@@ -308,39 +301,6 @@ class AppController extends ChangeNotifier {
           : null;
     } finally {
       zapretBusy = false;
-      busy = false;
-      notifyListeners();
-    }
-  }
-
-  Future<void> selectZapretVersion(String version) async {
-    if (busy || zapretBusy || status == ConnectionStatus.connected) {
-      throw StateError('Disconnect before changing Zapret version.');
-    }
-    if (!zapretVersions.contains(version)) {
-      throw const FormatException(
-        'Select a verified installed Zapret version.',
-      );
-    }
-    busy = true;
-    notifyListeners();
-    try {
-      final strategies = await zapretManager.strategies(version);
-      if (strategies.isEmpty) {
-        throw StateError(
-          'This Zapret version is incomplete. Install it again.',
-        );
-      }
-      final preferred =
-          selectedZapretStrategy ?? await repository.loadZapretStrategy();
-      await repository.saveZapretVersion(version);
-      zapretInstalled = version;
-      zapretStrategies = strategies;
-      _clearZapretTestResult();
-      selectedZapretStrategy = strategies.contains(preferred)
-          ? preferred
-          : null;
-    } finally {
       busy = false;
       notifyListeners();
     }

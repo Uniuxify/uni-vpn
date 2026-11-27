@@ -4,6 +4,8 @@ import 'traffic_log_screen.dart';
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/services.dart'
+    show MethodChannel, MissingPluginException, PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import '../application/app_controller.dart';
@@ -737,7 +739,9 @@ class _GraphScreen extends StatelessWidget {
             ),
             TextButton(
               onPressed: canEdit ? () => _editOther(context) : null,
-              child: const Text('Edit Other exit'),
+              child: Text(
+                'Default: ${controller.policy.defaultExit == ExitKind.vless ? 'proxy' : controller.policy.defaultExit.name}',
+              ),
             ),
             if (controller.zapretInstalled != null)
               TextButton.icon(
@@ -842,6 +846,8 @@ class _GraphScreen extends StatelessWidget {
               ),
             ),
           ),
+        const SizedBox(height: 16),
+        _RouteInspector(controller: controller),
       ],
     );
   }
@@ -1650,8 +1656,465 @@ class _SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<_SettingsScreen> {
+  late final Future<String?> appVersion = _readAppVersion();
+
+  Future<String?> _readAppVersion() async {
+    try {
+      return await const MethodChannel('uni_vpn/app_info')
+          .invokeMethod<String>('version');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   final link = TextEditingController();
   final subscription = TextEditingController();
+  @override
+  void dispose() {
+    link.dispose();
+    subscription.dispose();
+    super.dispose();
+  }
+
+  Future<void> import() async {
+    try {
+      await widget.controller.importProfile(link.text);
+      link.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Profile imported.')));
+      }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> editProfile([VlessProfile? profile]) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: _surface,
+      constraints: const BoxConstraints(maxWidth: 480),
+      builder: (context) => _ManualProfileEditor(
+        controller: widget.controller,
+        existing: profile,
+      ),
+    );
+  }
+
+  Future<void> deleteProfile(VlessProfile profile) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete profile?'),
+        content: Text('Remove ${profile.name} from this device?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.controller.deleteProfile(profile.id);
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> importSubscription() async {
+    try {
+      final count = await widget.controller.importSubscription(
+        subscription.text,
+      );
+      subscription.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Imported $count subscription profiles.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> refreshSubscription() async {
+    try {
+      final count = await widget.controller.refreshSubscription();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Updated $count subscription profiles.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> installZapret() async {
+    try {
+      await widget.controller.installZapret();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.controller.selectedZapretStrategy == null
+                  ? 'Zapret updated. Select a strategy for this release before connecting.'
+                  : 'Verified Zapret release installed.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> installXray() async {
+    try {
+      await widget.controller.installXray();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Verified Xray core installed.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  Future<void> selectZapretStrategy(String strategy) async {
+    try {
+      await widget.controller.selectZapretStrategy(strategy);
+    } catch (error) {
+      if (mounted) _showError(context, error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(18),
+    children: [
+      const Text(
+        'CONFIGURATION',
+        style: TextStyle(
+          color: _amber,
+          fontSize: 11,
+          letterSpacing: 2,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      const SizedBox(height: 6),
+      const Text(
+        'Settings',
+        style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 16),
+      _SettingsCard(
+        title: 'VLESS + REALITY',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Import a link for your VPS. Credentials are stored securely on Windows.',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
+            for (final profile in widget.controller.profiles)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(profile.name),
+                subtitle: Text(profile.endpoint),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Edit ${profile.name}',
+                      onPressed: () => editProfile(profile),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete ${profile.name}',
+                      onPressed: () => deleteProfile(profile),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
+                ),
+              ),
+            TextButton.icon(
+              onPressed: () => editProfile(),
+              icon: const Icon(Icons.add),
+              label: const Text('Enter profile manually'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: link,
+              obscureText: true,
+              enableSuggestions: false,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'VLESS link',
+                hintText: 'vless://…',
+              ),
+            ),
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: import,
+              child: const Text('Import profile'),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: subscription,
+              obscureText: true,
+              enableSuggestions: false,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'HTTPS subscription URL',
+              ),
+            ),
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: importSubscription,
+              child: const Text('Import subscription'),
+            ),
+            if (widget.controller.subscriptionUrl != null)
+              TextButton(
+                onPressed: refreshSubscription,
+                child: const Text('Refresh saved subscription'),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 13),
+      _SettingsCard(
+        title: 'Zapret',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.controller.zapretStrategies.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: ValueKey(widget.controller.selectedZapretStrategy),
+                initialValue: widget.controller.selectedZapretStrategy,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Zapret strategy'),
+                items: [
+                  for (final strategy in widget.controller.zapretStrategies)
+                    DropdownMenuItem(
+                      value: strategy,
+                      child: Text(strategy, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: widget.controller.busy
+                    ? null
+                    : (value) {
+                        if (value != null) selectZapretStrategy(value);
+                      },
+              ),
+            ],
+            if (widget.controller.zapretInstalled == null)
+              FilledButton.icon(
+                onPressed:
+                    widget.controller.busy ||
+                        widget.controller.zapretBusy ||
+                        widget.controller.status == ConnectionStatus.connected
+                    ? null
+                    : installZapret,
+                icon: const Icon(Icons.download),
+                label: Text(
+                  widget.controller.zapretBusy
+                      ? 'Installing...'
+                      : 'Install verified release',
+                ),
+              ),
+            if (widget.controller.zapretInstalled != null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: widget.controller.canTestZapret
+                    ? () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              _ZapretTestsScreen(controller: widget.controller),
+                        ),
+                      )
+                    : null,
+                child: const Text('Test all strategies'),
+              ),
+              if (widget.controller.zapretTestProgress != null ||
+                  widget.controller.zapretTestReport != null ||
+                  widget.controller.zapretTestError != null)
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => _ZapretTestsScreen(
+                        controller: widget.controller,
+                        start: false,
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    widget.controller.zapretTestProgress == null
+                        ? 'View test results'
+                        : 'View running test',
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+      if (widget.controller.trafficLog case final log?) ...[
+        const SizedBox(height: 13),
+        _SettingsCard(
+          title: 'Traffic logs',
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    TrafficLogScreen(log: log, controller: widget.controller),
+              ),
+            ),
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: const Text('View live logs'),
+          ),
+        ),
+      ],
+      const SizedBox(height: 13),
+      _SettingsCard(
+        title: 'Versions',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FutureBuilder<String?>(
+              future: appVersion,
+              builder: (context, snapshot) =>
+                  Text('Uni VPN ${snapshot.data ?? 'version unavailable'}'),
+            ),
+            Text(
+              'Xray core $xrayVersion${widget.controller.xrayInstalled ? '' : ' (not installed)'}',
+            ),
+            Text(
+              'Zapret v${widget.controller.zapretRelease.version}${widget.controller.zapretInstalled == null ? ' (not installed)' : ''}',
+            ),
+            if (!widget.controller.xrayInstalled) ...[
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed:
+                    widget.controller.busy ||
+                        widget.controller.status == ConnectionStatus.connected
+                    ? null
+                    : installXray,
+                icon: const Icon(Icons.download),
+                label: Text(
+                  widget.controller.xrayBusy
+                      ? 'Installing...'
+                      : 'Install verified Xray core',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class _ZapretTestsScreen extends StatefulWidget {
+  const _ZapretTestsScreen({required this.controller, this.start = true});
+  final AppController controller;
+  final bool start;
+
+  @override
+  State<_ZapretTestsScreen> createState() => _ZapretTestsScreenState();
+}
+
+class _ZapretTestsScreenState extends State<_ZapretTestsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.start) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        try {
+          await widget.controller.testZapretStrategies();
+        } catch (error) {
+          if (mounted && widget.controller.zapretTestError == null) {
+            _showError(context, error);
+          }
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Zapret strategy tests')),
+      body: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (controller.zapretTestProgress case final progress?) ...[
+              Text(controller.zapretTestCancelling ? 'Cancelling…' : progress),
+              TextButton(
+                onPressed: controller.zapretTestCancelling
+                    ? null
+                    : controller.stopZapretTests,
+                child: const Text('Cancel'),
+              ),
+            ],
+            if (controller.zapretTestError case final message?)
+              Text(
+                message,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (controller.zapretTestReport case final report?) ...[
+              if (controller.zapretTestCancelled) const Text('Test cancelled.'),
+              if (report.baseline.length == ZapretTarget.values.length)
+                Text(
+                  'Direct baseline: Discord ${report.baseline[ZapretTarget.discord] == null ? 'failed' : 'passed'}, YouTube ${report.baseline[ZapretTarget.youtube] == null ? 'failed' : 'passed'}',
+                  style: const TextStyle(color: _muted, fontSize: 12),
+                ),
+              if (report.recommendedStrategy case final recommended?)
+                Text(
+                  controller.zapretTestApplied
+                      ? 'Selected best observed strategy: $recommended'
+                      : 'Best observed strategy (not selected): $recommended',
+                ),
+              if (report.recommendedStrategy == null &&
+                  !controller.zapretTestCancelled)
+                const Text('No strategy improved on direct access.'),
+              for (final result in report.results)
+                Text(
+                  '${result.strategy}: Discord ${result.checks[ZapretTarget.discord] == null ? 'failed' : 'passed'}, YouTube ${result.checks[ZapretTarget.youtube] == null ? 'failed' : 'passed'}${result.error == null ? '' : ' · ${result.error}'}',
+                  style: const TextStyle(color: _muted, fontSize: 12),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RouteInspector extends StatefulWidget {
+  const _RouteInspector({required this.controller});
+  final AppController controller;
+
+  @override
+  State<_RouteInspector> createState() => _RouteInspectorState();
+}
+
+class _RouteInspectorState extends State<_RouteInspector> {
   final inspectDomain = TextEditingController();
   final inspectIp = TextEditingController();
   RouteInspection? inspectedResult;
@@ -1661,8 +2124,6 @@ class _SettingsScreenState extends State<_SettingsScreen> {
   bool inspecting = false;
   @override
   void dispose() {
-    link.dispose();
-    subscription.dispose();
     inspectDomain.dispose();
     inspectIp.dispose();
     super.dispose();
@@ -1767,492 +2228,46 @@ class _SettingsScreenState extends State<_SettingsScreen> {
     );
   }
 
-  Future<void> import() async {
-    try {
-      await widget.controller.importProfile(link.text);
-      link.clear();
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Profile imported.')));
-      }
-    } catch (error) {
-      if (mounted) _showError(context, error);
-    }
-  }
-
-  Future<void> editProfile([VlessProfile? profile]) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: _surface,
-      constraints: const BoxConstraints(maxWidth: 480),
-      builder: (context) => _ManualProfileEditor(
-        controller: widget.controller,
-        existing: profile,
-      ),
-    );
-  }
-
-  Future<void> deleteProfile(VlessProfile profile) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete profile?'),
-        content: Text('Remove ${profile.name} from this device?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    try {
-      await widget.controller.deleteProfile(profile.id);
-    } catch (error) {
-      if (mounted) _showError(context, error);
-    }
-  }
-
-  Future<void> importSubscription() async {
-    try {
-      final count = await widget.controller.importSubscription(
-        subscription.text,
-      );
-      subscription.clear();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Imported $count subscription profiles.')),
-        );
-      }
-    } catch (error) {
-      if (mounted) _showError(context, error);
-    }
-  }
-
-  Future<void> refreshSubscription() async {
-    try {
-      final count = await widget.controller.refreshSubscription();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Updated $count subscription profiles.')),
-        );
-      }
-    } catch (error) {
-      if (mounted) _showError(context, error);
-    }
-  }
-
-  Future<void> checkZapretUpdate() async {
-    try {
-      await widget.controller.checkZapretUpdate();
-    } catch (error) {
-      if (mounted) _showError(context, error);
-    }
-  }
-
-  Future<void> installZapret() async {
-    try {
-      await widget.controller.installZapret();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.controller.selectedZapretStrategy == null
-                  ? 'Zapret updated. Select a strategy for this release before connecting.'
-                  : 'Verified Zapret release installed.',
-            ),
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) _showError(context, error);
-    }
-  }
-
-  Future<void> installXray() async {
-    try {
-      await widget.controller.installXray();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Verified Xray core installed.')),
-        );
-      }
-    } catch (error) {
-      if (mounted) _showError(context, error);
-    }
-  }
-
-  Future<void> selectZapretStrategy(String strategy) async {
-    try {
-      await widget.controller.selectZapretStrategy(strategy);
-    } catch (error) {
-      if (mounted) _showError(context, error);
-    }
-  }
-
-  Future<void> selectZapretVersion(String version) async {
-    try {
-      await widget.controller.selectZapretVersion(version);
-    } catch (error) {
-      if (mounted) _showError(context, error);
-    }
-  }
-
-  Future<void> testZapretStrategies() async {
-    try {
-      await widget.controller.testZapretStrategies();
-    } catch (error) {
-      if (mounted && widget.controller.zapretTestError == null) {
-        _showError(context, error);
-      }
-    }
-  }
-
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(18),
-    children: [
-      const Text(
-        'CONFIGURATION',
-        style: TextStyle(
-          color: _amber,
-          fontSize: 11,
-          letterSpacing: 2,
-          fontWeight: FontWeight.bold,
+  Widget build(BuildContext context) => _SettingsCard(
+    title: 'Route inspector',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Inspect the first matching path. Geosite and GeoIP results need live rule-data evaluation.',
+          style: TextStyle(color: _muted, fontSize: 12),
         ),
-      ),
-      const SizedBox(height: 6),
-      const Text(
-        'Settings',
-        style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
-      ),
-      const SizedBox(height: 16),
-      _SettingsCard(
-        title: 'VLESS + REALITY',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Import a link for your VPS. Credentials are stored securely on Windows.',
-              style: TextStyle(color: _muted, fontSize: 12),
-            ),
-            for (final profile in widget.controller.profiles)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(profile.name),
-                subtitle: Text(profile.endpoint),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Edit ${profile.name}',
-                      onPressed: () => editProfile(profile),
-                      icon: const Icon(Icons.edit_outlined),
-                    ),
-                    IconButton(
-                      tooltip: 'Delete ${profile.name}',
-                      onPressed: () => deleteProfile(profile),
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                  ],
-                ),
-              ),
-            TextButton.icon(
-              onPressed: () => editProfile(),
-              icon: const Icon(Icons.add),
-              label: const Text('Enter profile manually'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: link,
-              obscureText: true,
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: 'VLESS link',
-                hintText: 'vless://…',
-              ),
-            ),
-            const SizedBox(height: 10),
-            FilledButton(
-              onPressed: import,
-              child: const Text('Import profile'),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: subscription,
-              obscureText: true,
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: 'HTTPS subscription URL',
-              ),
-            ),
-            const SizedBox(height: 10),
-            FilledButton(
-              onPressed: importSubscription,
-              child: const Text('Import subscription'),
-            ),
-            if (widget.controller.subscriptionUrl != null)
-              TextButton(
-                onPressed: refreshSubscription,
-                child: const Text('Refresh saved subscription'),
-              ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 13),
-      _SettingsCard(
-        title: 'Xray core',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.controller.xrayInstalled
-                  ? 'Verified Xray $xrayVersion installed'
-                  : 'Verified Xray core is not installed',
-              style: const TextStyle(color: _muted, fontSize: 12),
-            ),
-            if (!widget.controller.xrayInstalled) ...[
-              const SizedBox(height: 10),
-              FilledButton(
-                onPressed: widget.controller.xrayBusy ? null : installXray,
-                child: Text(
-                  widget.controller.xrayBusy
-                      ? 'Installing…'
-                      : 'Install verified Xray core',
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-      const SizedBox(height: 13),
-      _SettingsCard(
-        title: 'Zapret',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.controller.zapretInstalled == null
-                  ? 'Not installed'
-                  : 'Installed: ${widget.controller.zapretInstalled} · ${widget.controller.zapretStrategies.length} strategies',
-              style: const TextStyle(color: _muted, fontSize: 12),
-            ),
-            if (widget.controller.zapretLatest != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Latest official release: ${widget.controller.zapretLatest!.version}',
-                ),
-              ),
-            if (widget.controller.zapretVersions.length > 1) ...[
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                key: ValueKey(
-                  'zapret-version:${widget.controller.zapretInstalled}',
-                ),
-                initialValue: widget.controller.zapretInstalled,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Zapret version'),
-                items: [
-                  for (final version in widget.controller.zapretVersions)
-                    DropdownMenuItem(value: version, child: Text(version)),
-                ],
-                onChanged:
-                    widget.controller.busy ||
-                        widget.controller.status == ConnectionStatus.connected
-                    ? null
-                    : (version) {
-                        if (version != null) selectZapretVersion(version);
-                      },
-              ),
-            ],
-            if (widget.controller.zapretStrategies.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                key: ValueKey(widget.controller.selectedZapretStrategy),
-                initialValue: widget.controller.selectedZapretStrategy,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Zapret strategy'),
-                items: [
-                  for (final strategy in widget.controller.zapretStrategies)
-                    DropdownMenuItem(
-                      value: strategy,
-                      child: Text(strategy, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: widget.controller.busy
-                    ? null
-                    : (value) {
-                        if (value != null) selectZapretStrategy(value);
-                      },
-              ),
-            ],
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: widget.controller.zapretBusy
-                  ? null
-                  : checkZapretUpdate,
-              child: const Text('Check for updates'),
-            ),
-            FilledButton(
-              onPressed: widget.controller.zapretBusy ? null : installZapret,
-              child: Text(
-                widget.controller.zapretInstalled == null
-                    ? 'Install verified release'
-                    : 'Update Zapret',
-              ),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed:
-                  widget.controller.zapretBusy ||
-                      widget.controller.zapretInstalled == null
-                  ? null
-                  : testZapretStrategies,
-              child: const Text('Test all strategies'),
-            ),
-            if (widget.controller.zapretTestProgress case final progress?) ...[
-              Text(progress),
-              TextButton(
-                onPressed: widget.controller.stopZapretTests,
-                child: const Text('Stop after current strategy'),
-              ),
-            ] else if (widget.controller.zapretBusy)
-              const Text('Working on Zapret…'),
-            if (widget.controller.zapretTestError case final message?)
-              Text(
-                message,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            if (widget.controller.zapretTestReport case final report?) ...[
-              Text(
-                'Direct baseline: Discord ${report.baseline[ZapretTarget.discord] == null ? 'failed' : 'passed'}, YouTube ${report.baseline[ZapretTarget.youtube] == null ? 'failed' : 'passed'}',
-                style: const TextStyle(color: _muted, fontSize: 12),
-              ),
-              if (report.recommendedStrategy case final recommended?)
-                Text(
-                  widget.controller.zapretTestApplied
-                      ? 'Selected best observed strategy: $recommended'
-                      : 'Best observed strategy (not selected): $recommended',
-                ),
-              if (report.recommendedStrategy == null)
-                const Text('No strategy improved on direct access.'),
-              for (final result in report.results)
-                Text(
-                  '${result.strategy}: Discord ${result.checks[ZapretTarget.discord] == null ? 'failed' : 'passed'}, YouTube ${result.checks[ZapretTarget.youtube] == null ? 'failed' : 'passed'}${result.error == null ? '' : ' · ${result.error}'}',
-                  style: const TextStyle(color: _muted, fontSize: 12),
-                ),
-            ],
-            const SizedBox(height: 6),
-            const Text(
-              'Zapret uses the physical IPv4 interface. HTTPS probes follow Windows routes. Disconnect other VPNs before testing. Discord voice and YouTube playback need separate checks.',
-              style: TextStyle(color: _muted, fontSize: 12),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 13),
-      _SettingsCard(
-        title: 'Routing data',
-        child: Text(
-          '${widget.controller.geoDataSource.description}\n'
-          'GeoSite and GeoIP membership can change between releases.',
-          style: const TextStyle(color: _muted, fontSize: 12),
-        ),
-      ),
-      if (widget.controller.trafficLog case final log?) ...[
-        const SizedBox(height: 13),
-        _SettingsCard(
-          title: 'Traffic logs',
-          child: OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => TrafficLogScreen(log: log),
-              ),
-            ),
-            icon: const Icon(Icons.receipt_long_outlined),
-            label: const Text('View live logs'),
+        const SizedBox(height: 12),
+        TextField(
+          controller: inspectDomain,
+          onChanged: clearInspection,
+          decoration: const InputDecoration(
+            labelText: 'Domain',
+            hintText: 'chatgpt.com',
           ),
         ),
-      ],
-      const SizedBox(height: 13),
-      _SettingsCard(
-        title: 'Diagnostics',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.controller.hasCoreDiagnostics) ...[
-              const Text(
-                'Xray connection events',
-                style: TextStyle(color: _amber),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Counts cover this connection attempt. These summaries can include events from any application and do not contain destinations or raw log text.',
-                style: TextStyle(color: _muted, fontSize: 12),
-              ),
-              if (widget.controller.coreDiagnostics.isEmpty)
-                const Text('No classified Xray errors recorded.'),
-              for (final event in widget.controller.coreDiagnostics)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    '${event.lastSeen.toLocal().toIso8601String().substring(11, 19)} · ${event.issue.message} (${event.count})',
-                  ),
-                ),
-              TextButton(
-                onPressed: widget.controller.coreDiagnostics.isEmpty
-                    ? null
-                    : widget.controller.clearCoreDiagnostics,
-                child: const Text('Clear connection events'),
-              ),
-              const SizedBox(height: 12),
-            ],
-            const Text(
-              'Inspect the first matching path. Geosite and GeoIP results need live rule-data evaluation.',
-              style: TextStyle(color: _muted, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: inspectDomain,
-              onChanged: clearInspection,
-              decoration: const InputDecoration(
-                labelText: 'Domain',
-                hintText: 'chatgpt.com',
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: inspectIp,
-              onChanged: clearInspection,
-              decoration: const InputDecoration(
-                labelText: 'Resolved IP (optional)',
-              ),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton(
-              onPressed: inspecting ? null : inspect,
-              child: const Text('Inspect route'),
-            ),
-            if (inspectionError case final error?)
-              Text(
-                error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            inspectionResult(),
-          ],
+        const SizedBox(height: 8),
+        TextField(
+          controller: inspectIp,
+          onChanged: clearInspection,
+          decoration: const InputDecoration(
+            labelText: 'Resolved IP (optional)',
+          ),
         ),
-      ),
-    ],
+        const SizedBox(height: 10),
+        OutlinedButton(
+          onPressed: inspecting ? null : inspect,
+          child: const Text('Inspect route'),
+        ),
+        if (inspectionError case final error?)
+          Text(
+            error,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        inspectionResult(),
+      ],
+    ),
   );
 }
 

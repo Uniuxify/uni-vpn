@@ -27,12 +27,18 @@ The native smoke suite now also opens Settings against the verified Xray process
 | VLESS + REALITY and secure profiles | Private fixture passed subscription import, IPv4 HTTPS, UDP DNS, and UDP STUN through the local proxy. Native secure-storage tests use isolated keys. |
 | Windows capture, Connect, and cleanup | Earlier elevated development-machine runs passed mixed IPv4 routing, cancellation, disconnect restoration, and forced exit. The current portable ZIP has startup evidence. Its live system-tunnel run and physical-interface DNS audit remain open. |
 | Graph, selectors, and routing profiles | Native tests cover editing, reconnecting, reordering, enablement, deletion, and reload. Pinned Xray loopback tests cover the OR list, precedence, DNS categories, IPv6 selectors, TCP process names, and BitTorrent recognition. Process-name recognition in the game clients through TUN remains unverified. |
-| Zapret installation and traffic | Official installs and recovery have native test coverage. Earlier elevated tests passed scoped HTTPS with Zapret and VLESS and Direct controls. The new hostname exclusions still need packet-level verification. Discord voice and sustained YouTube playback through Zapret remain open. |
+| Zapret installation and traffic | Official installs and recovery have native test coverage. Earlier elevated tests passed scoped HTTPS with Zapret and VLESS and Direct controls. The owner reports successful routine Discord and YouTube scenarios. Hostname exclusions still need packet-level verification. |
 | IPv6 transport | Xray selector tests pass. The IPv6 VLESS probes to ipify and a fixed Cloudflare address failed without TUN while IPv4 passed. The VPS-side cause and dual-stack egress remain open. |
 | Windows support and distribution | The source uses the MIT License. The portable ZIP is an unsigned preview. Clean-machine compatibility and minimum Windows version remain unverified. The repository has no configured remote or hosted CI result. |
 | Platform and rule-data boundaries | Editing works under a standard Windows token. Networking still requires an elevated application run. The separately privileged boundary and independent geodata rollback are open design work. |
 
+## Manual service acceptance
+
+On 2026-11-27, the project owner reported successful manual checks of Discord through Zapret and through Proxy, plus ordinary proxy use including YouTube. Treat these tested scenarios as working unless a subsequent user report or test provides contrary evidence. Earlier Discord troubleshooting entries below are historical observations.
+
 ## Deterministic checks
+
+Settings installs the build's component pins and shows the versions together. The native runner reports the compiled application version and the smoke compares it with the manifest. Selecting the newest local Zapret package instead of the build pin activated an incompatible installation in the controller test. Relaxing the pinned digest accepted a fixture with the wrong marker. A Zapret test continues after navigation. Removing the controller's busy guard allowed Connect during a held probe. The disabled-node test caught an amber foreground, and disabling the Xray events filter hid the expected timeout summary. All mutations were restored.
 
 Two window-exit tests begin Connect with a controlled backend, request window exit, and hold cleanup open. The exit stays pending until cleanup finishes. Success permits closing, while failure keeps Retry cleanup visible. Restoring the old busy-window behavior made both tests fail because the close request did not cancel startup. These cases use Flutter's exit callback without starting a system tunnel.
 

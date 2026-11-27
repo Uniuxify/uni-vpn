@@ -170,11 +170,14 @@ class WindowsZapretManager implements ZapretManager {
     final marker = File(
       '${root.path}${Platform.pathSeparator}$version${Platform.pathSeparator}.verified-release',
     );
-    if (!await marker.exists() ||
-        await marker.length() > 256 ||
-        !RegExp('^${RegExp.escape(version)} [0-9a-f]{64}\$').hasMatch(
-          ascii.decode(await marker.readAsBytes(), allowInvalid: true).trim(),
-        )) {
+    if (!await marker.exists() || await marker.length() > 256) return [];
+    final verification = ascii
+        .decode(await marker.readAsBytes(), allowInvalid: true)
+        .trim();
+    if (!RegExp('^${RegExp.escape(version)} [0-9a-f]{64}\$')
+            .hasMatch(verification) ||
+        (version == pinnedZapretRelease.version &&
+            verification != '$version ${pinnedZapretRelease.sha256}')) {
       return [];
     }
     if (!await package.exists()) return [];

@@ -319,9 +319,25 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
                             size: _nodeSize,
                             child: OutlinedButton(
                               style: OutlinedButton.styleFrom(
-                                disabledForegroundColor: const Color(
-                                  0xFFFFBF5D,
-                                ),
+                                foregroundColor:
+                                    entry.value.path?.enabled == false
+                                    ? const Color(0xFFBDBDBD)
+                                    : null,
+                                backgroundColor:
+                                    entry.value.path?.enabled == false
+                                    ? const Color(0xFF252525)
+                                    : null,
+                                side: entry.value.path?.enabled == false
+                                    ? const BorderSide(color: Color(0xFF707070))
+                                    : null,
+                                disabledForegroundColor:
+                                    entry.value.path?.enabled == false
+                                    ? const Color(0xFFBDBDBD)
+                                    : const Color(0xFFFFBF5D),
+                                disabledBackgroundColor:
+                                    entry.value.path?.enabled == false
+                                    ? const Color(0xFF252525)
+                                    : null,
                               ),
                               onPressed: !widget.editable
                                   ? null

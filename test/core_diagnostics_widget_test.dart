@@ -91,7 +91,7 @@ void main() {
       );
       await tester.tap(find.text('View live logs'));
       await tester.pumpAndSettle();
-      expect(find.text('Waiting for Xray traffic…'), findsOneWidget);
+      expect(find.text('No records'), findsOneWidget);
       await backend.coreDiagnostics.consume(
         Stream.value(
           utf8.encode(
@@ -126,7 +126,7 @@ void main() {
       expect(find.text('tcp:travel.test:443'), findsNothing);
       await tester.enterText(filter, 'udp:');
       await tester.pumpAndSettle();
-      expect(find.text('No matching connections.'), findsOneWidget);
+      expect(find.text('No records'), findsOneWidget);
       await backend.coreDiagnostics.consume(
         Stream.value(
           utf8.encode(
@@ -137,27 +137,11 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('udp:192.0.2.1:50000'), findsOneWidget);
-      expect(find.text('No matching connections.'), findsNothing);
+      expect(find.text('No records'), findsNothing);
       expect(find.text('tcp:example.test:443'), findsNothing);
-      await tester.tap(find.text('Capture matching traffic only'));
-      await tester.pumpAndSettle();
-      const background =
-          '2026/11/26 15:09:51.000002 [Info] app/dispatcher: Hit route rule: '
-          '[default] so taking detour [direct] for [tcp:background.test:443]\n';
-      await backend.coreDiagnostics.consume(
-        Stream.value(utf8.encode(List.filled(501, background).join())),
-      );
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('udp:192.0.2.1:50000'), findsOneWidget);
       await tester.enterText(filter, '');
       await tester.pumpAndSettle();
       expect(find.text('tcp:example.test:443'), findsOneWidget);
-      expect(find.text('tcp:background.test:443'), findsNothing);
-      await backend.coreDiagnostics.consume(
-        Stream.value(utf8.encode(background)),
-      );
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('tcp:background.test:443'), findsOneWidget);
 
       Future<void> selectRoute(String route) async {
         await tester.tap(find.byType(DropdownButtonFormField<String>));
@@ -170,15 +154,16 @@ void main() {
       expect(find.text('Proxy profile Travel'), findsOneWidget);
       expect(find.text('tcp:background.test:443'), findsNothing);
       expect(find.text('tcp:example.test:443'), findsNothing);
-      await tester.tap(find.text('Capture matching traffic only'));
       await backend.coreDiagnostics.consume(
         Stream.value(
           utf8.encode(
-            background.replaceFirst('background.test', 'excluded.test'),
+            '2026/11/26 15:09:51.000002 [Info] app/dispatcher: Hit route rule: '
+            '[default] so taking detour [direct] for [tcp:background.test:443]\n',
           ),
         ),
       );
       await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('tcp:background.test:443'), findsNothing);
       await selectRoute('Direct');
       expect(find.text('udp:192.0.2.1:50000'), findsOneWidget);
       expect(find.text('tcp:example.test:443'), findsNothing);
@@ -187,11 +172,11 @@ void main() {
       expect(find.text('tcp:example.test:443'), findsOneWidget);
       expect(find.text('udp:192.0.2.1:50000'), findsNothing);
       await selectRoute('All routes');
-      expect(find.text('tcp:excluded.test:443'), findsNothing);
+      expect(find.text('tcp:background.test:443'), findsOneWidget);
       await tester.tap(find.text('Clear logs'));
       await tester.pumpAndSettle();
       expect(find.text('Zapret → Direct'), findsNothing);
-      expect(find.text('Waiting for Xray traffic…'), findsOneWidget);
+      expect(find.text('No records'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(backend.coreDiagnostics.trafficLog.entries, isEmpty);
@@ -201,7 +186,7 @@ void main() {
   );
 
   testWidgets(
-    'Settings shows live safe core events and clears without disconnecting',
+    'Live logs show safe core events and clears without disconnecting',
     (tester) async {
       final backend = _DiagnosticBackend();
       final controller = AppController(
@@ -222,7 +207,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.drag(find.byType(ListView).last, const Offset(0, -1800));
       await tester.pumpAndSettle();
-      expect(find.text('No classified Xray errors recorded.'), findsOneWidget);
+      await tester.tap(find.text('View live logs'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xray events').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Connection is off. Nothing to log.'), findsOneWidget);
       await backend.coreDiagnostics.consume(
         Stream.value(
           utf8.encode(
@@ -239,10 +230,10 @@ void main() {
       expect(find.textContaining('secret-uuid'), findsNothing);
       expect(find.textContaining('secret.example'), findsNothing);
       expect(controller.status, ConnectionStatus.disconnected);
-      await tester.ensureVisible(find.text('Clear connection events'));
-      await tester.tap(find.text('Clear connection events'));
+      await tester.ensureVisible(find.text('Clear logs'));
+      await tester.tap(find.text('Clear logs'));
       await tester.pump();
-      expect(find.text('No classified Xray errors recorded.'), findsOneWidget);
+      expect(find.text('Connection is off. Nothing to log.'), findsOneWidget);
       expect(controller.coreDiagnostics, isEmpty);
       expect(backend.disconnects, 0);
       await tester.pumpWidget(const SizedBox());
