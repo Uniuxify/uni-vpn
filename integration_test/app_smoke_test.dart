@@ -443,10 +443,6 @@ void main() {
         await tester.scrollUntilVisible(install, 220, scrollable: settingsList);
         await Scrollable.ensureVisible(tester.element(install), alignment: 0.4);
         await tester.pumpAndSettle();
-        expect(
-          find.text('Xray core $xrayVersion (not installed)'),
-          findsOneWidget,
-        );
         await tester.tap(install.hitTestable());
         await tester.pump();
         expect(controller.xrayBusy, isTrue);

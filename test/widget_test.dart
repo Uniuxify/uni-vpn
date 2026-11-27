@@ -1014,6 +1014,12 @@ void main() {
           .first,
     );
     await tester.pumpAndSettle();
+    expect(find.text('Versions'), findsOneWidget);
+    expect(find.textContaining('Xray core $xrayVersion'), findsNothing);
+    expect(
+      find.textContaining('Zapret v${pinnedZapretRelease.version}'),
+      findsNothing,
+    );
     await tester.tap(find.text('Install verified Xray core'));
     await tester.pumpAndSettle();
     expect(installer.installCount, 1);

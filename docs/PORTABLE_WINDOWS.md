@@ -11,7 +11,7 @@ Extract the entire archive into a writable directory. Keep the executable, DLL f
 3. In **Routing**, choose the **Other** exit and configure any specific paths. Disconnect other VPNs before testing system TUN.
 4. Use **Connect** on Home to activate the policy. **Disconnect** stops the components started by Uni VPN. If cleanup fails, use **Retry cleanup**.
 
-The **Versions** card shows the application version and the Xray and Zapret versions pinned by this build. Each application build uses its own pins. Older component packages stay available for older builds.
+The **Versions** card shows the application version and the versions of installed components. Each application build uses its own pins. Older component packages stay available for older builds.
 
 While connected, open **Settings → Traffic logs → View live logs** to see Xray's selected routes. The viewer keeps recent destinations and routes in memory while open. Use **Show time** to display the local date and time to the minute.
 

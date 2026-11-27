@@ -2010,12 +2010,9 @@ class _SettingsScreenState extends State<_SettingsScreen> {
               builder: (context, snapshot) =>
                   Text('Uni VPN ${snapshot.data ?? 'version unavailable'}'),
             ),
-            Text(
-              'Xray core $xrayVersion${widget.controller.xrayInstalled ? '' : ' (not installed)'}',
-            ),
-            Text(
-              'Zapret v${widget.controller.zapretRelease.version}${widget.controller.zapretInstalled == null ? ' (not installed)' : ''}',
-            ),
+            if (widget.controller.xrayInstalled) Text('Xray core $xrayVersion'),
+            if (widget.controller.zapretInstalled != null)
+              Text('Zapret v${widget.controller.zapretRelease.version}'),
             if (!widget.controller.xrayInstalled) ...[
               const SizedBox(height: 10),
               FilledButton.icon(
