@@ -38,6 +38,8 @@ The startup script now checks the embedded application manifest before creating 
 
 On 2026-11-28, the Windows 11 Pro x64 build 26200 host passed both opt-in Settings installer checks with official pinned downloads into temporary support directories. The Xray test verified the release marker, executable version, and preserved incomplete installation. The Zapret test verified its marker, installed strategy list, and recorded version. Replacing the Xray install button's action with a no-op failed the check that installation had started. The restored test passed. Neither installer check started a system tunnel or WinDivert.
 
+On 2026-11-28, the private fixture passed subscription import, IPv4 HTTPS, UDP DNS, and UDP STUN through a local Xray instance. The separate egress comparison passed the IPv4 literal control but reproduced both IPv6 failures: a TLS handshake exception on the IPv6-only hostname and curl exit 35 on a fixed IPv6 destination. Ethernet was selected for the public IPv4 route, no public IPv6 route was selected, and v2rayN remained running. The tests did not change routes or use the Uni VPN TUN adapter. The IPv6 egress cause remains unresolved.
+
 ## Manual service acceptance
 
 On 2026-11-27, the project owner reported successful manual checks of Discord through Zapret and through Proxy, plus ordinary proxy use including YouTube. Treat these tested scenarios as working unless a subsequent user report or test provides contrary evidence. Earlier Discord troubleshooting entries below are historical observations.
