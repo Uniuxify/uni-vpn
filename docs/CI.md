@@ -1,6 +1,6 @@
 # Windows continuous integration
 
-The workflow also runs `flutter test integration_test/app_smoke_test.dart -d windows`. This launches the native runner with offline test state and isolated secure-storage keys. Local execution passed; hosted graphical-session behavior is not yet verified.
+The workflow also runs `flutter test integration_test/app_smoke_test.dart -d windows`. This launches the native runner with offline test state and isolated secure-storage keys. Close any open Uni VPN window before running the command locally, since Windows allows one Uni VPN instance per session. Local execution passed in earlier runs. Hosted graphical-session behavior is still unverified.
 
 `integration_test` is a development-only package supplied by the pinned Flutter SDK and maintained with Flutter under its BSD-style license. Its SDK testing dependencies and locked Dart support packages add no application runtime dependency. The Dart `file`, `process`, and `sync_http` packages use BSD-style licenses; `webdriver` uses Apache 2.0. These packages support the SDK test harness, not a browser feature in the product.
 

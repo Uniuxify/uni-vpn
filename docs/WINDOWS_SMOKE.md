@@ -105,7 +105,7 @@ Set `UNI_VPN_LIVE_DNS_TEST=1` to query both configured IPv4 resolvers with `nslo
 
 Run from an administrator PowerShell on a test machine with a physical uplink and no other VPN. Put specific IP conditions for `1.1.1.1` and `8.8.8.8` before broader rules in a disposable Uni VPN policy, and route both through a working VLESS profile. Use the current portable package when validating the package. Confirm via the live log that the connected probe matches **Proxy**. Record the Windows build, app revision, and physical adapter type.
 
-Use `Get-NetAdapter -Physical` and `pktmon list` to identify the matching PktMon component for the adapter. Its component ID can differ from the interface index. If several adapters are active, audit each egress adapter. Before each capture, check `pktmon status` and `pktmon filter list`. Proceed only with an idle monitor and an empty filter list, because filter removal affects the global list. [PktMon components](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-list) [PktMon filters](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-filter)
+Use `Get-NetAdapter -Physical` and `pktmon list` to identify the matching PktMon component for the adapter. Its component ID can differ from the interface index. If several adapters are active, audit each egress adapter. Run `pktmon status` and `pktmon filter list` immediately before each sample. Both commands must succeed and show an idle monitor with no filters. Keep other PktMon sessions closed throughout the audit. `pktmon filter remove` clears the global filter list, including filters owned by other sessions. [PktMon components](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-list) [PktMon filters](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-filter)
 
 Run one short sample per resolver and transport in each phase. Set `$component` to the selected numeric component ID before running the block. Change `$resolver` and `$transport` for the other samples.
 
@@ -119,18 +119,28 @@ try {
     pktmon start --capture --counters-only --comp $component --type flow
     if ($LASTEXITCODE -ne 0) { throw 'Could not start the test capture.' }
     try {
+        Write-Host 'Counters before the DNS query'
         pktmon counters --type flow --zero
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read the initial counters.' }
+
         nslookup.exe $mode -type=A -timeout=3 -retry=1 example.com. $resolver
+        $queryExitCode = $LASTEXITCODE
+
+        Write-Host 'Counters after the DNS query'
         pktmon counters --type flow --zero
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read the final counters.' }
+        if ($queryExitCode -ne 0) { throw 'The DNS query failed.' }
     } finally {
         pktmon stop
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not stop the test capture.' }
     }
 } finally {
     pktmon filter remove
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not clear the test filter.' }
 }
 ```
 
-Compare transmitted packet counts on the selected physical component before and after the query. Record only the DNS answer status and the counter delta for each phase. Keep unrelated queries to these resolvers idle while sampling. [Counter-only capture](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-start) [Endpoint and port filters](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-filter-add)
+Compare transmitted packet counts on the same row for the selected physical component before and after the query. The `--zero` option displays zero-valued rows. If the expected row is missing in either snapshot, record the sample as inconclusive. Confirm that the query returned an A record. Record only the DNS answer status and the counter delta for each phase. Keep unrelated queries to these resolvers idle while sampling. After a cleanup warning, resolve it and confirm that the monitor is idle and the filter list is empty before continuing. [Counter-only capture](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-start) [PktMon counters](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-counters)
 
 | Phase | Expected result for each resolver and transport |
 | --- | --- |

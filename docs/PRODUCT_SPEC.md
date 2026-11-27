@@ -148,7 +148,7 @@ The preferred starting stack is Flutter for the UI and Xray-core for the VLESS +
 ## 7. Open decisions and validation work
 
 - Confirm the minimum supported Windows version on clean systems. The portable ZIP is the current development distribution. Installer and application update formats remain open.
-- Xray TUN and WinDivert coexistence have been verified on the development machine. Complete the physical-interface DNS audit, IPv6 egress checks, and system smoke from the portable release.
+- Xray TUN and WinDivert coexistence have been verified in the native test runner. The portable release also passed IPv4 VLESS Connect and Disconnect on the development machine. Complete the physical-interface DNS audit, IPv6 egress checks, and packaged system smoke on a clean machine.
 - The Zapret adapter downloads the pinned official Flowseal asset and verifies it against the SHA-256 recorded for this build before publication. Continue testing the recovered and updated package on real Windows networks.
 - Version 1 starts with verified Xray v26.10.31 and its bundled geodata. Validate referenced categories with the pinned executable before saving a policy.
 - Repeat the fixed-geodata compatibility contract when changing the pinned Xray version. The tested 26.10.21 and 26.10.31 cores agree on the covered OR lists, path order, and inspector decisions. [Core comparison procedure](WINDOWS_SMOKE.md#compare-routing-across-xray-versions)
