@@ -508,6 +508,32 @@ void main() {
     expect(controller.error, isEmpty);
     expect(backend.disconnectCount, 2);
   });
+  test('Disconnect reports both failures and prevents Connect until cleanup succeeds', () async {
+    final backend = _Backend();
+    final zapret = _FailingZapretCleanup();
+    final (controller, _) = await _setup(backend, zapretManager: zapret);
+    addTearDown(controller.dispose);
+    await controller.connect();
+    expect(controller.status, ConnectionStatus.connected);
+
+    backend.failDisconnect = true;
+    await controller.disconnect();
+
+    expect(controller.status, ConnectionStatus.error);
+    expect(controller.cleanupRequired, isTrue);
+    expect(controller.error, contains('Zapret is still running.'));
+    expect(controller.error, contains('Cleanup is incomplete.'));
+    await controller.connect();
+    expect(backend.connectCount, 1);
+
+    backend.failDisconnect = false;
+    zapret.failStop = false;
+    await controller.disconnect();
+    expect(controller.status, ConnectionStatus.disconnected);
+    expect(controller.cleanupRequired, isFalse);
+    expect(controller.error, isEmpty);
+    expect(zapret.activeStrategy, isNull);
+  });
   test('Layout changes while connected preserve traffic and reconnection is rejected', () async {
     final repository = MemoryRepository();
     final backend = _Backend();

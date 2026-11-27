@@ -42,6 +42,8 @@ On 2026-11-27, the project owner reported successful manual checks of Discord th
 
 ## Deterministic checks
 
+The Disconnect regression makes both managed components fail to stop. The original cleanup path reported only the Zapret failure and failed the assertion for the Xray error. The repaired path reports both failures, prevents a new connection while cleanup is pending, and clears the error after a successful retry. This check uses controlled components without changing system routes.
+
 The traffic log regression exercises the specified 500-record limit independently of the production constant. Temporarily changing the limit to 499 failed the record count assertion. The VLESS compiler regression gives two profiles different flows and checks the flow in the selected outbound. Replacing the compiled flow with an empty string failed the assertion for `xtls-rprx-vision`. The focused tests passed after both changes were restored.
 
 The Zapret tester publishes the baseline after each probe and each strategy result after its process stops. The test records each snapshot before the next strategy starts. The widget tests check colored results, the fixed Cancel footer, and cancellation from Home while a probe is held. Publishing empty snapshots, disconnecting the Home cancel action, and replacing green with red each failed the corresponding assertion. The restored tests use controlled probes and leave Windows networking unchanged.

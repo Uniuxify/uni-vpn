@@ -172,10 +172,24 @@ class AppController extends ChangeNotifier {
 
   Future<void> _stopComponents() async {
     _cleanupRequired = true;
+    (Object, StackTrace)? xrayFailure;
     try {
       await backend.disconnect();
-    } finally {
+    } catch (error, stack) {
+      xrayFailure = (error, stack);
+    }
+    try {
       await zapretManager.stop();
+    } catch (error) {
+      if (xrayFailure case (final xrayError, _)) {
+        throw StateError(
+          'Xray cleanup failed: $xrayError\nZapret cleanup failed: $error',
+        );
+      }
+      rethrow;
+    }
+    if (xrayFailure case (final error, final stack)) {
+      Error.throwWithStackTrace(error, stack);
     }
     _cleanupRequired = false;
   }
