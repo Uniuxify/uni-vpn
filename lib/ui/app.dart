@@ -209,10 +209,16 @@ class _HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final connected = controller.status == ConnectionStatus.connected;
     final canCancel = controller.canCancelConnect;
+    final testingZapret = controller.zapretTestProgress != null;
+    final canCancelZapret = testingZapret && !controller.zapretTestCancelling;
     final retryCleanup =
         controller.status == ConnectionStatus.error &&
         controller.cleanupRequired;
-    final action = canCancel
+    final action = testingZapret
+        ? canCancelZapret
+              ? 'Press to cancel'
+              : 'Cancelling…'
+        : canCancel
         ? 'Cancel'
         : controller.cancellingConnect
         ? 'Cancelling…'
@@ -223,18 +229,24 @@ class _HomeScreen extends StatelessWidget {
         : connected
         ? 'Disconnect'
         : 'Connect';
-    final label = switch (controller.status) {
-      ConnectionStatus.disconnected => 'Disconnected',
-      ConnectionStatus.preparing => 'Preparing',
-      ConnectionStatus.connecting => 'Connecting',
-      ConnectionStatus.connected => 'Connected',
-      ConnectionStatus.disconnecting =>
-        controller.cancellingConnect
-            ? 'Cancelling connection'
-            : 'Disconnecting',
-      ConnectionStatus.error => 'Connection error',
-    };
-    final VoidCallback? onAction = canCancel
+    final label = testingZapret
+        ? 'Testing Zapret strategies'
+        : switch (controller.status) {
+            ConnectionStatus.disconnected => 'Disconnected',
+            ConnectionStatus.preparing => 'Preparing',
+            ConnectionStatus.connecting => 'Connecting',
+            ConnectionStatus.connected => 'Connected',
+            ConnectionStatus.disconnecting =>
+              controller.cancellingConnect
+                  ? 'Cancelling connection'
+                  : 'Disconnecting',
+            ConnectionStatus.error => 'Connection error',
+          };
+    final VoidCallback? onAction = testingZapret
+        ? canCancelZapret
+              ? controller.stopZapretTests
+              : null
+        : canCancel
         ? controller.cancelConnect
         : controller.busy
         ? null
@@ -253,6 +265,7 @@ class _HomeScreen extends StatelessWidget {
                   liveRegion: true,
                   child: Text(
                     label,
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 31,
                       fontWeight: FontWeight.bold,
@@ -275,7 +288,11 @@ class _HomeScreen extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: gap),
                   child: Center(
                     child: Semantics(
-                      label: '$action VPN',
+                      label: testingZapret
+                          ? canCancelZapret
+                                ? 'Cancel Zapret strategy tests'
+                                : 'Cancelling Zapret strategy tests'
+                          : '$action VPN',
                       button: true,
                       enabled: onAction != null,
                       child: InkWell(
@@ -2056,54 +2073,115 @@ class _ZapretTestsScreenState extends State<_ZapretTestsScreen> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Zapret strategy tests')),
-      body: ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) => ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (controller.zapretTestProgress case final progress?) ...[
-              Text(controller.zapretTestCancelling ? 'Cancelling…' : progress),
-              TextButton(
-                onPressed: controller.zapretTestCancelling
-                    ? null
-                    : controller.stopZapretTests,
-                child: const Text('Cancel'),
-              ),
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final progress = controller.zapretTestProgress;
+        final report = controller.zapretTestReport;
+        return Scaffold(
+          appBar: AppBar(title: const Text('Zapret strategy tests')),
+          bottomNavigationBar: progress == null
+              ? null
+              : SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    child: FilledButton(
+                      onPressed: controller.zapretTestCancelling
+                          ? null
+                          : controller.stopZapretTests,
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                ),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (progress != null)
+                Text(
+                  controller.zapretTestCancelling ? 'Cancelling…' : progress,
+                ),
+              if (controller.zapretTestError case final message?)
+                Text(
+                  message,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              if (report != null) ...[
+                if (controller.zapretTestCancelled)
+                  const Text('Test cancelled.'),
+                if (report.baseline.isNotEmpty)
+                  _ZapretCheckRow(
+                    label: 'Direct baseline',
+                    checks: report.baseline,
+                  ),
+                for (final result in report.results)
+                  _ZapretCheckRow(
+                    label: result.strategy,
+                    checks: result.checks,
+                    error: result.error,
+                  ),
+                if (progress == null && controller.zapretTestError == null)
+                  if (report.recommendedStrategy case final recommended?)
+                    Text(
+                      controller.zapretTestApplied
+                          ? 'Selected best observed strategy: $recommended'
+                          : 'Best observed strategy (not selected): $recommended',
+                    )
+                  else if (!controller.zapretTestCancelled)
+                    const Text('No strategy improved on direct access.'),
+              ],
             ],
-            if (controller.zapretTestError case final message?)
-              Text(
-                message,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            if (controller.zapretTestReport case final report?) ...[
-              if (controller.zapretTestCancelled) const Text('Test cancelled.'),
-              if (report.baseline.length == ZapretTarget.values.length)
-                Text(
-                  'Direct baseline: Discord ${report.baseline[ZapretTarget.discord] == null ? 'failed' : 'passed'}, YouTube ${report.baseline[ZapretTarget.youtube] == null ? 'failed' : 'passed'}',
-                  style: const TextStyle(color: _muted, fontSize: 12),
-                ),
-              if (report.recommendedStrategy case final recommended?)
-                Text(
-                  controller.zapretTestApplied
-                      ? 'Selected best observed strategy: $recommended'
-                      : 'Best observed strategy (not selected): $recommended',
-                ),
-              if (report.recommendedStrategy == null &&
-                  !controller.zapretTestCancelled)
-                const Text('No strategy improved on direct access.'),
-              for (final result in report.results)
-                Text(
-                  '${result.strategy}: Discord ${result.checks[ZapretTarget.discord] == null ? 'failed' : 'passed'}, YouTube ${result.checks[ZapretTarget.youtube] == null ? 'failed' : 'passed'}${result.error == null ? '' : ' · ${result.error}'}',
-                  style: const TextStyle(color: _muted, fontSize: 12),
-                ),
-            ],
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
+}
+
+class _ZapretCheckRow extends StatelessWidget {
+  const _ZapretCheckRow({
+    required this.label,
+    required this.checks,
+    this.error,
+  });
+
+  final String label;
+  final Map<ZapretTarget, Duration?> checks;
+  final String? error;
+
+  TextSpan _status(ZapretTarget target) {
+    if (!checks.containsKey(target)) {
+      return const TextSpan(
+        text: 'not tested',
+        style: TextStyle(color: _muted),
+      );
+    }
+    return checks[target] == null
+        ? const TextSpan(
+            text: 'failed',
+            style: TextStyle(color: Color(0xFFFF8D8D)),
+          )
+        : const TextSpan(
+            text: 'passed',
+            style: TextStyle(color: Color(0xFF83D89A)),
+          );
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Text.rich(
+      TextSpan(
+        style: const TextStyle(color: _muted, fontSize: 12),
+        children: [
+          TextSpan(text: '$label: Discord '),
+          _status(ZapretTarget.discord),
+          const TextSpan(text: ', YouTube '),
+          _status(ZapretTarget.youtube),
+          if (error != null) TextSpan(text: ' · $error'),
+        ],
+      ),
+    ),
+  );
 }
 
 class _RouteInspector extends StatefulWidget {

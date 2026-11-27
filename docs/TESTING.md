@@ -38,6 +38,8 @@ On 2026-11-27, the project owner reported successful manual checks of Discord th
 
 ## Deterministic checks
 
+The Zapret tester publishes the baseline after each probe and each strategy result after its process stops. The test records each snapshot before the next strategy starts. The widget tests check colored results, the fixed Cancel footer, and cancellation from Home while a probe is held. Publishing empty snapshots, disconnecting the Home cancel action, and replacing green with red each failed the corresponding assertion. The restored tests use controlled probes and leave Windows networking unchanged.
+
 Settings installs the build's component pins and shows the versions together. The native runner reports the compiled application version and the smoke compares it with the manifest. Selecting the newest local Zapret package instead of the build pin activated an incompatible installation in the controller test. Relaxing the pinned digest accepted a fixture with the wrong marker. A Zapret test continues after navigation. Removing the controller's busy guard allowed Connect during a held probe. The disabled-node test caught an amber foreground, and disabling the Xray events filter hid the expected timeout summary. All mutations were restored.
 
 Two window-exit tests begin Connect with a controlled backend, request window exit, and hold cleanup open. The exit stays pending until cleanup finishes. Success permits closing, while failure keeps Retry cleanup visible. Restoring the old busy-window behavior made both tests fail because the close request did not cancel startup. These cases use Flutter's exit callback without starting a system tunnel.

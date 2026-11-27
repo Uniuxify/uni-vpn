@@ -95,6 +95,8 @@ void main() {
     'all strategies are isolated and the best improvement is recommended',
     () async {
       final manager = MemoryZapretManager();
+      final snapshots = <ZapretTestReport>[];
+      final startsAtPublication = <int>[];
       final report =
           await ZapretStrategyTester(
             manager: manager,
@@ -102,7 +104,14 @@ void main() {
           ).testAll(
             version: '1.10.4',
             strategies: ['general (A).bat', 'general (B).bat'],
+            onReport: (current) {
+              snapshots.add(current);
+              startsAtPublication.add(manager.startCount);
+            },
           );
+      expect(snapshots.map((current) => current.baseline.length), [1, 2, 2, 2]);
+      expect(snapshots.map((current) => current.results.length), [0, 0, 1, 2]);
+      expect(startsAtPublication, [0, 0, 1, 2]);
       expect(report.baseline[ZapretTarget.discord], isNull);
       expect(report.baseline[ZapretTarget.youtube], isNotNull);
       expect(report.results.map((result) => result.strategy), [

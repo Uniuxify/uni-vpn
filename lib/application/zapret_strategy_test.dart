@@ -76,6 +76,7 @@ class ZapretStrategyTester {
     required String version,
     required List<String> strategies,
     void Function(String)? onProgress,
+    void Function(ZapretTestReport)? onReport,
     bool Function()? shouldStop,
   }) async {
     if (strategies.isEmpty) {
@@ -83,12 +84,17 @@ class ZapretStrategyTester {
     }
     await manager.prepareStrategyTests();
     final checks = <ZapretTarget, Duration?>{};
+    final results = <ZapretStrategyResult>[];
+    ZapretTestReport snapshot() => ZapretTestReport(
+      baseline: Map.unmodifiable(checks),
+      results: List.unmodifiable(results),
+    );
     onProgress?.call('Checking direct access');
     for (final target in ZapretTarget.values) {
       if (shouldStop?.call() == true) break;
       checks[target] = await probe.check(target);
+      onReport?.call(snapshot());
     }
-    final results = <ZapretStrategyResult>[];
     final plan = ZapretPlan(
       {
         for (final target in ZapretTarget.values)
@@ -133,11 +139,12 @@ class ZapretStrategyTester {
       results.add(
         ZapretStrategyResult(
           strategy: strategy,
-          checks: outcomes,
+          checks: Map.unmodifiable(outcomes),
           error: error,
         ),
       );
+      onReport?.call(snapshot());
     }
-    return ZapretTestReport(baseline: checks, results: results);
+    return snapshot();
   }
 }

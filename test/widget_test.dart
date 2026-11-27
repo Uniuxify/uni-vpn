@@ -117,11 +117,12 @@ class _TestZapretProbe implements ZapretProbe {
 
   final MemoryZapretManager manager;
   int checks = 0;
-  Future<void>? pending;
+  Future<void>? Function(int check)? pauseAt;
 
   @override
   Future<Duration?> check(ZapretTarget target) async {
     checks++;
+    final pending = pauseAt?.call(checks);
     if (pending != null) await pending;
     return manager.activeStrategy == null
         ? null
@@ -966,6 +967,14 @@ void main() {
         find.text('Selected best observed strategy: general.bat'),
         findsOneWidget,
       );
+      final result = find.textContaining(
+        'general.bat: Discord passed, YouTube passed',
+      );
+      final passed = tester.widget<Text>(result).textSpan! as TextSpan;
+      expect(
+        (passed.children![1] as TextSpan).style!.color,
+        const Color(0xFF83D89A),
+      );
       expect(probe.checks, 4);
       expect(zapret.stopCount, 1);
       expect(await repository.loadZapretStrategy(), 'general.bat');
@@ -1016,123 +1025,115 @@ void main() {
     expect(find.text('Routing data'), findsNothing);
   });
 
-  testWidgets(
-    'Zapret testing continues off screen and blocks Connect until cancelled',
-    (tester) async {
-      final zapret = _TestZapretManager()
-        ..hasOtherInstance = false
-        ..installed = '1.10.4'
-        ..availableStrategies = ['general.bat'];
-      final releaseProbe = Completer<void>();
-      final probe = _TestZapretProbe(zapret)..pending = releaseProbe.future;
-      final backend = FakeBackend();
-      final controller = AppController(
-        repository: MemoryRepository(),
-        backend: backend,
-        zapretManager: zapret,
-        xrayInstaller: MemoryXrayInstaller(),
-        zapretStrategyTester: ZapretStrategyTester(
-          manager: zapret,
-          probe: probe,
+  testWidgets('Zapret shows live results and can be cancelled from Home', (
+    tester,
+  ) async {
+    final zapret = _TestZapretManager()
+      ..hasOtherInstance = false
+      ..installed = '1.10.4'
+      ..availableStrategies = ['general.bat', 'general (B).bat'];
+    final releaseProbe = Completer<void>();
+    final probe = _TestZapretProbe(zapret)
+      ..pauseAt = (check) => check == 2 ? releaseProbe.future : null;
+    final backend = FakeBackend();
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: backend,
+      zapretManager: zapret,
+      xrayInstaller: MemoryXrayInstaller(),
+      zapretStrategyTester: ZapretStrategyTester(manager: zapret, probe: probe),
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+    Future<void> advanceFrames() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> navigate(String tab) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(tab),
         ),
       );
-      addTearDown(controller.dispose);
-      await controller.initialize();
-      await tester.pumpWidget(UniVpnApp(controller: controller));
-      Future<void> advanceFrames() async {
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-      }
+      await advanceFrames();
+    }
 
-      Future<void> navigate(String tab) async {
-        await tester.tap(
-          find.descendant(
-            of: find.byType(NavigationBar),
-            matching: find.text(tab),
-          ),
-        );
-        await advanceFrames();
-      }
-
-      await navigate('Settings');
-      await tester.scrollUntilVisible(
-        find.text('Test all strategies'),
-        240,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView).last,
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await Scrollable.ensureVisible(
-        tester.element(find.text('Test all strategies')),
-        alignment: 0.4,
-      );
-      await advanceFrames();
-      await tester.tap(find.text('Test all strategies').hitTestable());
-      await advanceFrames();
-      expect(find.text('Zapret strategy tests'), findsOneWidget);
-      expect(probe.checks, 1);
-      await tester.pageBack();
-      await advanceFrames();
-      await navigate('Home');
-      expect(
-        tester.widget<InkWell>(find.byKey(const Key('connectionButton'))).onTap,
-        isNull,
-      );
-      await controller.connect();
-      expect(backend.connectCount, 0);
-      await navigate('Settings');
-      await tester.scrollUntilVisible(
-        find.text('View running test'),
-        240,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView).last,
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await Scrollable.ensureVisible(
-        tester.element(find.text('View running test')),
-        alignment: 0.4,
-      );
-      await advanceFrames();
-      await tester.tap(find.text('View running test').hitTestable());
-      await advanceFrames();
-      await tester.tap(find.text('Cancel'));
-      await advanceFrames();
-      releaseProbe.complete();
-      await advanceFrames();
-      expect(zapret.startCount, 0);
-      await tester.pageBack();
-      await advanceFrames();
-      await navigate('Home');
-      await tester.tap(find.text('Connect'));
-      await advanceFrames();
-      expect(backend.connectCount, 1);
-      await navigate('Settings');
-      await tester.scrollUntilVisible(
-        find.text('Test all strategies'),
-        240,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView).last,
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      expect(
-        tester
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Test all strategies'),
-            )
-            .onPressed,
-        isNull,
-      );
-    },
-  );
+    await navigate('Settings');
+    await tester.scrollUntilVisible(
+      find.text('Test all strategies'),
+      240,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Test all strategies')),
+      alignment: 0.4,
+    );
+    await advanceFrames();
+    await tester.tap(find.text('Test all strategies').hitTestable());
+    await advanceFrames();
+    expect(find.text('Zapret strategy tests'), findsOneWidget);
+    expect(probe.checks, 2);
+    final baseline = find.textContaining(
+      'Direct baseline: Discord failed, YouTube not tested',
+    );
+    expect(baseline, findsOneWidget);
+    final failed = tester.widget<Text>(baseline).textSpan! as TextSpan;
+    expect(
+      (failed.children![1] as TextSpan).style!.color,
+      const Color(0xFFFF8D8D),
+    );
+    final cancel = find.widgetWithText(FilledButton, 'Cancel');
+    expect(cancel, findsOneWidget);
+    expect(
+      find.ancestor(of: cancel, matching: find.byType(ListView)),
+      findsNothing,
+    );
+    await tester.pageBack();
+    await advanceFrames();
+    await navigate('Home');
+    expect(find.text('Testing Zapret strategies'), findsOneWidget);
+    expect(find.text('Press to cancel'), findsOneWidget);
+    await controller.connect();
+    expect(backend.connectCount, 0);
+    await tester.tap(find.text('Press to cancel'));
+    await advanceFrames();
+    expect(controller.zapretTestCancelling, isTrue);
+    expect(find.textContaining('Cancelling'), findsOneWidget);
+    releaseProbe.complete();
+    await advanceFrames();
+    expect(controller.zapretTestCancelled, isTrue);
+    expect(zapret.startCount, 0);
+    await tester.tap(find.text('Connect'));
+    await advanceFrames();
+    expect(backend.connectCount, 1);
+    await navigate('Settings');
+    await tester.scrollUntilVisible(
+      find.text('Test all strategies'),
+      240,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Test all strategies'),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
 
   testWidgets('Other saves the chosen proxy profile', (tester) async {
     final first = parseVlessUri(

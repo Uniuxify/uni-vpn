@@ -132,7 +132,8 @@ class AppController extends ChangeNotifier {
   String? selectedZapretStrategy;
   bool zapretBusy = false;
   bool _stopZapretTest = false;
-  bool get zapretTestCancelled => zapretTestReport != null && _stopZapretTest;
+  bool get zapretTestCancelled =>
+      zapretTestProgress == null && zapretTestReport != null && _stopZapretTest;
   bool get zapretTestCancelling =>
       zapretTestProgress != null && _stopZapretTest;
   ZapretTestReport? zapretTestReport;
@@ -339,6 +340,10 @@ class AppController extends ChangeNotifier {
         version: version,
         strategies: zapretStrategies,
         shouldStop: () => _stopZapretTest,
+        onReport: (report) {
+          zapretTestReport = report;
+          notifyListeners();
+        },
         onProgress: (message) {
           zapretTestProgress = message;
           notifyListeners();
@@ -375,6 +380,7 @@ class AppController extends ChangeNotifier {
   }
 
   void stopZapretTests() {
+    if (zapretTestProgress == null || _stopZapretTest) return;
     _stopZapretTest = true;
     notifyListeners();
   }
