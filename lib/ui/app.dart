@@ -1841,10 +1841,6 @@ class _SettingsScreenState extends State<_SettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Import a link for your VPS. Credentials are stored securely on Windows.',
-              style: TextStyle(color: _muted, fontSize: 12),
-            ),
             for (final profile in widget.controller.profiles)
               ListTile(
                 contentPadding: EdgeInsets.zero,
