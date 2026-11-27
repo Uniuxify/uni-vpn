@@ -99,7 +99,7 @@ Set `UNI_VPN_LIVE_IPV6_EGRESS_TEST=1` to add an IPv6 HTTPS probe through VLESS. 
 
 To compare the VPS path without TUN, disconnect Uni VPN, set `UNI_VPN_LIVE_TEST=1` and `UNI_VPN_LIVE_PROXY_IPV6_TEST=1`, and run `flutter test test/live_proxy_connectivity_test.dart`. The temporary loopback proxy checks IPv4 HTTPS first, then probes the ipify IPv6 hostname and the same Cloudflare HTTPS resolver through fixed IPv4 and IPv6 addresses. Curl uses a literal CONNECT destination and keeps TLS hostname validation enabled. Record the per-probe status. Clear the added variables after testing. [Cloudflare resolver endpoints](https://developers.cloudflare.com/1.1.1.1/infrastructure/network-operators/) [curl connection override](https://curl.se/docs/manpage.html#--connect-to)
 
-Set `UNI_VPN_LIVE_DNS_TEST=1` to query both configured IPv4 resolvers with `nslookup` in UDP and TCP modes before Connect, while connected, and after Disconnect. This checks DNS reachability. Use the separate [physical-interface audit](#audit-plain-dns-on-a-physical-adapter) to observe packet egress.
+Set `UNI_VPN_LIVE_DNS_TEST=1` to query both configured IPv4 resolvers with `nslookup` in UDP and TCP modes before Connect, while connected, and after Disconnect. This checks DNS reachability. When a managed UDP query falls through to Other with the Direct exit, the core uses TCP to the same resolver. Use the separate [physical-interface audit](#audit-plain-dns-on-a-physical-adapter) to observe packet egress.
 
 ### Audit plain DNS on a physical adapter
 

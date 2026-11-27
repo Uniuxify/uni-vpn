@@ -29,8 +29,8 @@ class TrafficLogEntry {
   static final _routed = RegExp(
     r'^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}):\d{2}\.\d{6} '
     r'\[Info\] (?:\[\d+\] )?app/dispatcher: Hit route rule: '
-    r'\[(default|route:\d+:[^\]\r\n]+|zapret:\d+)\] so taking detour '
-    r'\[(direct|block|vless:[^\]\r\n]+)\] for '
+    r'\[(default(?:-dns)?|route:\d+:[^\]\r\n]+|zapret:\d+)\] so taking detour '
+    r'\[(direct(?:-dns-tcp)?|block|vless:[^\]\r\n]+)\] for '
     r'\[((?:tcp|udp):(?:\[[a-fA-F0-9:.]{2,45}\]|[a-zA-Z0-9_.-]{1,253}):\d{1,5})\]\r?$',
   );
 
@@ -41,7 +41,7 @@ class TrafficLogEntry {
     final match = _routed.firstMatch(line);
     if (match == null) return null;
     final exit = switch (match[3]) {
-      'direct' => 'Direct',
+      'direct' || 'direct-dns-tcp' => 'Direct',
       'block' => 'Block',
       _ => 'Proxy',
     };

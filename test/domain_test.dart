@@ -244,10 +244,47 @@ void main() {
     expect(rules[2]['outboundTag'], 'direct');
     expect(rules[1]['ruleTag'], 'route:1:${ru.id}');
     expect(rules[2]['ruleTag'], 'route:2:${ru.id}');
-    expect(rules[3]['ruleTag'], 'default');
+    expect(rules.last['ruleTag'], 'default');
   });
 
-  test('Windows TUN routes IPv4 and IPv6 and blocks DNS leaks', () {
+  test('managed TUN DNS uses TCP after explicit routing rules', () {
+    final blockedResolver = createPath(
+      name: 'Block resolver',
+      conditions: const [Condition(ConditionKind.ip, '1.1.1.1')],
+      exit: ExitKind.block,
+      priority: 1,
+    );
+    final policy = RoutingPolicy(paths: [blockedResolver]);
+    final config = compileXrayConfig(policy, []);
+    final rules =
+        (config['routing'] as Map<String, Object?>)['rules']
+            as List<Map<String, Object?>>;
+    final outbounds = config['outbounds'] as List<Map<String, Object?>>;
+    final dnsRule = rules[rules.length - 2];
+    expect(rules.first['outboundTag'], 'block');
+    expect(rules.last['outboundTag'], 'direct');
+    expect(dnsRule['inboundTag'], ['system-tun']);
+    expect(dnsRule['ip'], ['1.1.1.1', '8.8.8.8']);
+    expect(dnsRule['port'], 53);
+    expect(dnsRule['network'], 'udp');
+    final dns = outbounds.singleWhere(
+      (outbound) => outbound['tag'] == dnsRule['outboundTag'],
+    );
+    expect(dns['protocol'], 'dns');
+    expect(dns['settings'], {
+      'rewriteNetwork': 'tcp',
+      'rules': [
+        {'action': 'direct'},
+      ],
+    });
+    final blocked = compileXrayConfig(policy.withDefaultExit(ExitKind.block), []);
+    final blockedRules =
+        (blocked['routing'] as Map<String, Object?>)['rules']
+            as List<Map<String, Object?>>;
+    expect(blockedRules.where((rule) => rule['port'] == 53), isEmpty);
+  });
+
+  test('Windows TUN config enables both default routes and the DNS guard', () {
     final config = compileXrayConfig(const RoutingPolicy(), []);
     final tun = (config['inbounds'] as List<Map<String, Object?>>).single;
     final settings = tun['settings'] as Map<String, Object?>;

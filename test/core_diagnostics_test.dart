@@ -109,6 +109,15 @@ void main() {
     expect(log.entries, isEmpty);
   });
 
+  test('Managed DNS retains its Direct route in traffic logs', () {
+    final entry = TrafficLogEntry.parse(
+      '2026/11/26 15:09:50.709426 [Info] app/dispatcher: Hit route rule: '
+      '[default-dns] so taking detour [direct-dns-tcp] for [udp:1.1.1.1:53]',
+    );
+    expect(entry?.destination, 'udp:1.1.1.1:53');
+    expect(entry?.route, 'Direct');
+  });
+
   test('Core output becomes fixed summaries without retaining private content', () async {
     final diagnostics = CoreDiagnostics();
     addTearDown(diagnostics.dispose);
