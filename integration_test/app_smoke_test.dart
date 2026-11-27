@@ -449,7 +449,7 @@ void main() {
         );
         await tester.tap(install.hitTestable());
         await tester.pump();
-        expect(find.text('Installing…'), findsOneWidget);
+        expect(controller.xrayBusy, isTrue);
         final timeout = DateTime.now().add(
           const Duration(minutes: 3, seconds: 20),
         );
