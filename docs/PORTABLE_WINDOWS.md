@@ -1,14 +1,17 @@
 # Uni VPN Client for Windows: development preview
 
-This is an unsigned Windows x64 development build. Development-machine TUN and Zapret coexistence checks have passed. Clean-machine compatibility, IPv6 egress, DNS leak behavior, and Discord voice still require verification.
+This is an unsigned Windows x64 development build. Development-machine TUN and Zapret coexistence checks have passed. The build and portable startup checks have run on Windows 11 Pro x64, build 26200. The minimum supported Windows version and clean-machine compatibility remain unverified. See the [release gates](TESTING.md#windows-v1-release-review) for DNS, IPv6, and system-tunnel evidence.
 
 ## Start
 
 Extract the entire archive into a writable directory. Keep the executable, DLL files, and `data` directory together. Open `uni_vpn_client.exe` and approve the Windows elevation prompt before the window opens. A standard account may need administrator credentials. Declining the prompt leaves the application closed. System TUN and Zapret require these privileges. If Windows reports a missing Visual C++ runtime DLL, install the Microsoft Visual C++ Redistributable for x64 from Microsoft's official distribution.
 
-In Settings, install the verified Xray core, then import your VLESS + REALITY link or HTTPS subscription. In Routing, choose the **Other** exit and configure specific paths. Disconnect another VPN before testing system TUN. Use the central Connect control to activate the policy. Disconnect stops app-managed components. On cleanup failure, use Retry cleanup and record the error.
+1. In **Settings**, select **Install verified Xray core**, then import a VLESS + REALITY link or an HTTPS subscription.
+2. For Zapret paths, go to **Settings → Zapret** and select **Install verified release**. Choose a strategy, or disconnect the VPN and select **Test all strategies** to compare HTTPS reachability. The results measure the configured probes. The project owner separately verified Discord voice and YouTube playback in their tested scenarios.
+3. In **Routing**, choose the **Other** exit and configure any specific paths. Disconnect other VPNs before testing system TUN.
+4. Use **Connect** on Home to activate the policy. **Disconnect** stops the components started by Uni VPN. If cleanup fails, use **Retry cleanup**.
 
-When multiple verified Zapret releases are installed, use **Settings → Zapret version** while disconnected to return to an earlier release. Choose a strategy if the selected version does not contain the saved name. The active version is restored when the application restarts.
+The **Versions** card shows the application version and the Xray and Zapret versions pinned by this build. Each application build uses its own pins. Older component packages stay available for older builds.
 
 While connected, open **Settings → Traffic logs → View live logs** to see Xray's selected routes. The viewer keeps recent destinations and routes in memory while open. Use **Show time** to display the local date and time to the minute.
 

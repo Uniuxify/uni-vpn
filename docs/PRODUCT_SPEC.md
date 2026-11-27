@@ -56,7 +56,7 @@ Build an open-source Windows desktop client that makes traffic routing understan
 - When cleanup fails, the main control offers Retry cleanup and prevents a new connection until cleanup succeeds. A setup error that leaves no resources to clean up keeps the Connect action available.
 - A strategy test must stop its managed Zapret process and remove its temporary domain list before another strategy or connection can start. A test cleanup failure offers the same Retry cleanup action on Home.
 - Before measuring the HTTPS baseline, the strategy tester checks that no other Winws process is active and Windows selects a physical IPv4 interface. If the baseline cannot be measured under those conditions, Settings shows the reason.
-- Keep graph editing, profiles, Zapret tests/updates, and diagnostics accessible through secondary navigation. These are not separate main power buttons. The graph must support pan/zoom or a focused path view on a narrow screen, with the equivalent list/editor available for accessibility.
+- Keep graph editing, profiles, Zapret installation and strategy tests, and diagnostics accessible through secondary navigation. These are not separate main power buttons. The graph must support pan/zoom or a focused path view on a narrow screen, with the equivalent list/editor available for accessibility.
 - Keep labels, status, errors, and onboarding in English as required by `AGENTS.md`. Avoid a decorative phone frame that consumes usable space; the portrait window itself contains the application interface.
 
 ## 4. Typed graph and routing policy
