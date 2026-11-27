@@ -30,7 +30,9 @@ The native smoke suite now also opens Settings against the verified Xray process
 | Zapret installation and traffic | Official installs and recovery have native test coverage. Earlier elevated tests passed scoped HTTPS with Zapret and VLESS and Direct controls. The owner reports successful routine Discord and YouTube scenarios. Hostname exclusions still need packet-level verification. |
 | IPv6 transport | Xray selector tests pass. The IPv6 VLESS probes to ipify and a fixed Cloudflare address failed without TUN while IPv4 passed. The VPS-side cause and dual-stack egress remain open. |
 | Windows support and distribution | The source uses the MIT License. The portable ZIP is an unsigned preview. Clean-machine compatibility and minimum Windows version remain unverified. The repository has no configured remote or hosted CI result. |
-| Platform and rule-data boundaries | Editing works under a standard Windows token. Networking still requires an elevated application run. The separately privileged boundary and independent geodata rollback are open design work. |
+| Platform and rule-data boundaries | Windows release builds require elevation at launch. Debug builds can run UI tests with a standard token. Rule data ships with the pinned Xray release. |
+
+The portable startup check rejected a pre-elevation archive because its executable started with a standard token. The rebuilt archive passed when Windows returned `ERROR_ELEVATION_REQUIRED`. The Windows SDK Manifest Tool independently confirmed `requireAdministrator` in the rebuilt executable. The interactive prompt and elevated window checks remain part of the manual release gate.
 
 ## Manual service acceptance
 

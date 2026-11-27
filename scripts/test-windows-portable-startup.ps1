@@ -115,7 +115,25 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory($archive.FullName, $work)
     $workingDirectory = (New-Item -ItemType Directory -Path (Join-Path $work 'empty-working-directory')).FullName
     $executable = Join-Path $work ($archive.BaseName + '/uni_vpn_client.exe')
-    $process = Start-Process -FilePath $executable -WorkingDirectory $workingDirectory -WindowStyle Hidden -PassThru
+    # Bypass the shell to exercise the executable without prompting for UAC.
+    $start = [Diagnostics.ProcessStartInfo]::new($executable)
+    $start.WorkingDirectory = $workingDirectory
+    $start.UseShellExecute = $false
+    $start.WindowStyle = 'Hidden'
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $elevated = [Security.Principal.WindowsPrincipal]::new($identity).IsInRole(
+        [Security.Principal.WindowsBuiltInRole]::Administrator)
+    try {
+        $process = [Diagnostics.Process]::Start($start)
+    } catch {
+        $cause = $_.Exception.GetBaseException()
+        if (-not $elevated -and $cause -is [ComponentModel.Win32Exception] -and $cause.NativeErrorCode -eq 740) {
+            Write-Output 'Verified that the portable executable requires elevation. Run from an administrator shell to check the window.'
+            return
+        }
+        throw
+    }
+    if (-not $elevated) { throw 'The portable executable started without requiring elevation.' }
     $window = [IntPtr]::Zero
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
     while (-not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {

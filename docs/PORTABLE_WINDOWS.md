@@ -4,7 +4,7 @@ This is an unsigned Windows x64 development build. Development-machine TUN and Z
 
 ## Start
 
-Extract the entire archive into a writable directory. Keep the executable, DLL files, and `data` directory together. Run `uni_vpn_client.exe` to edit profiles and routing. System TUN and Zapret operations currently require running the application as administrator. If Windows reports a missing Visual C++ runtime DLL, install the Microsoft Visual C++ Redistributable for x64 from Microsoft's official distribution.
+Extract the entire archive into a writable directory. Keep the executable, DLL files, and `data` directory together. Open `uni_vpn_client.exe` and approve the Windows elevation prompt before the window opens. A standard account may need administrator credentials. Declining the prompt leaves the application closed. System TUN and Zapret require these privileges. If Windows reports a missing Visual C++ runtime DLL, install the Microsoft Visual C++ Redistributable for x64 from Microsoft's official distribution.
 
 In Settings, install the verified Xray core, then import your VLESS + REALITY link or HTTPS subscription. In Routing, choose the **Other** exit and configure specific paths. Disconnect another VPN before testing system TUN. Use the central Connect control to activate the policy. Disconnect stops app-managed components. On cleanup failure, use Retry cleanup and record the error.
 

@@ -4,7 +4,7 @@ Status: Manual release gate. Run on Windows with a working VLESS + REALITY subsc
 
 ## Start the portable release
 
-On a machine with the Windows runtime installed, the repeatable startup check verifies a trusted locally built ZIP, extracts it, and launches the exact EXE from an empty working directory. It checks the hidden native portrait window, its monitor work area, the Flutter child size, and a normal close. Run it with Uni VPN closed:
+On a machine with the Windows runtime installed, the repeatable startup check verifies a trusted locally built ZIP and attempts to start the exact EXE from an empty working directory. Under a standard token it checks that Windows rejects direct process creation with `ERROR_ELEVATION_REQUIRED`. From an administrator terminal it checks the native portrait window, its monitor work area, the Flutter child size, and a normal close. Run it with Uni VPN closed:
 
 ```powershell
 powershell -NoProfile -File scripts/test-windows-portable-startup.ps1 -ArchivePath 'C:\path\to\uni-vpn-client-0.1.0+1-windows-x64-dev.zip'
@@ -12,7 +12,7 @@ powershell -NoProfile -File scripts/test-windows-portable-startup.ps1 -ArchivePa
 
 The script does not click through screens or connect a tunnel. Use the following manual checks for visible navigation and clean-machine compatibility.
 
-Verify the ZIP and manifest using the [portable preview instructions](PORTABLE_WINDOWS.md). Extract the archive on a test machine with no previous Uni VPN installation. Record the Windows edition and build, display scaling, and whether the Visual C++ runtime had to be installed. Launch the extracted executable as a standard user and check that it opens the portrait Home window, switches to Routing and Settings, and closes normally. Record whether the Settings dependency installs and system tunnel checks below were exercised from the packaged application or from the development test runner.
+Verify the ZIP and manifest using the [portable preview instructions](PORTABLE_WINDOWS.md). Extract the archive on a test machine with no previous Uni VPN installation. Record the Windows edition and build, display scaling, and whether the Visual C++ runtime had to be installed. Open the extracted executable from an unelevated Explorer session with UAC enabled. First decline elevation and verify the app stays closed. Open it again, approve elevation, and check that it opens the portrait Home window, switches to Routing and Settings, and closes normally. Record whether the Settings dependency installs and system tunnel checks below were exercised from the packaged application or from the development test runner.
 
 On a short display at 150% scaling, verify that the entire window opens above the taskbar and the navigation is reachable. On a two-monitor setup with different scales, move the window between monitors. Confirm it remains within the destination monitor's work area and can still resize vertically.
 
@@ -183,7 +183,7 @@ Run the elevated TUN check above with both Zapret app-connect flags and `general
    curl.exe -4 --max-time 15 https://api.ipify.org
    ```
 
-3. Build with `flutter build windows --release` if needed. Open `build/windows/x64/runner/Release/uni_vpn_client.exe` with **Run as administrator**. The application must use administrator rights to create the Windows TUN and routes. Keep the application window open during the test.
+3. Build with `flutter build windows --release` if needed. Open `build/windows/x64/runner/Release/uni_vpn_client.exe` and approve elevation if prompted. The application needs administrator rights to create the Windows TUN and routes. Keep the application window open during the test.
 
 ## Connect through the VPS
 

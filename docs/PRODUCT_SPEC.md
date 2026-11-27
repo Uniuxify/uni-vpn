@@ -121,7 +121,7 @@ Selector and destination nodes may appear at different positions in the drawing,
 - The Settings installer can repair an incomplete Xray installation. Verify the complete replacement before moving the old directory aside and preserve that directory for recovery.
 - **Zapret adapter:** manages the pinned Windows package, strategy selection, test execution, and lifecycle. Use official release assets and verify source and integrity before execution.
 - The Settings installer can replace an incomplete Zapret installation of the selected release. Keep the incomplete directory as a backup and leave complete older releases available.
-- **Privileged operations:** isolate administrator-only work in a narrow component. The UI should not need elevated privileges for ordinary editing and viewing.
+- **Windows startup privileges:** packaged Windows builds require an administrator token at launch for system TUN and Zapret. A standard launch requests elevation through Windows before opening the UI. Declining elevation leaves the application closed. Debug builds support unprivileged development and UI tests, with privilege checks before privileged operations.
 - **Local state:** persist policy and non-secret preferences with schema migration; store credentials separately using a Windows credential facility.
 - Subscription import uses a total download deadline. Abort a request that exceeds the deadline while waiting for response headers. A failed import displays a credential-free error and leaves saved profiles and subscription preferences intact.
 
