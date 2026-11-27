@@ -650,22 +650,6 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> restorePreviousPolicy() async {
-    if (busy || status == ConnectionStatus.connected) {
-      throw StateError('Disconnect before restoring a policy.');
-    }
-    await _changeSavedState(() async {
-      if (_routingProfiles != null) {
-        throw StateError('The previous policy belongs to legacy routing.');
-      }
-      final previous = await repository.loadPreviousPolicy();
-      if (previous == null) {
-        throw StateError('No previous saved policy is available.');
-      }
-      await _savePolicy(previous);
-    });
-  }
-
   Future<void> moveCanvasNode(String id, NodePosition position) async {
     await _changeSavedState(() async {
       final next = policy.withNodePosition(id, position);

@@ -93,17 +93,6 @@ class WindowsRepository implements AppRepository {
   }
 
   @override
-  Future<RoutingPolicy?> loadPreviousPolicy() async {
-    final file = File('${(await _policyFile).path}.previous.json');
-    if (!await file.exists()) return null;
-    final policy = RoutingPolicy.fromJson(
-      jsonDecode(await file.readAsString()) as Map<String, dynamic>,
-    );
-    validatePolicy(policy);
-    return policy;
-  }
-
-  @override
   Future<void> savePolicy(RoutingPolicy policy) async {
     validatePolicy(policy);
     final file = await _policyFile;
@@ -113,15 +102,6 @@ class WindowsRepository implements AppRepository {
     }
     final temporary = File('${file.path}.tmp');
     await temporary.writeAsString(content, flush: true);
-    if (await file.exists()) {
-      final previous = await loadPolicy();
-      if (!sameRoutingPolicy(previous, policy)) {
-        final backup = File('${file.path}.previous.json');
-        final staging = File('${backup.path}.tmp');
-        await staging.writeAsString(jsonEncode(previous.toJson()), flush: true);
-        await staging.rename(backup.path);
-      }
-    }
     await temporary.rename(file.path);
   }
 
