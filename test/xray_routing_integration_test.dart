@@ -85,14 +85,14 @@ void main() {
               zapret: true,
             ),
             path('Explicit allow', 0, [
-              const Condition(ConditionKind.domain, 'allowed.example.test'),
+              const Condition(ConditionKind.domain, ' ALLOWED.example.test '),
             ], ExitKind.direct),
             path('Broad block', 10, [
               const Condition(ConditionKind.domainSuffix, 'example.test'),
             ], ExitKind.block),
             path('Allow by domain or IP', 20, [
               const Condition(ConditionKind.domain, 'either.test'),
-              const Condition(ConditionKind.cidr, '198.51.100.0/24'),
+              const Condition(ConditionKind.cidr, ' 198.51.100.0/24 '),
             ], ExitKind.direct),
             path('Block by domain or IP', 25, [
               const Condition(
@@ -125,7 +125,7 @@ void main() {
               const Condition(ConditionKind.ip, '2001:db9::5'),
             ], ExitKind.direct),
             path('Allow the probe process', 90, [
-              const Condition(ConditionKind.process, 'UniVpnRouteProbe.exe'),
+              const Condition(ConditionKind.process, ' UniVpnRouteProbe.exe '),
               const Condition(ConditionKind.process, 'curl.exe'),
             ], ExitKind.direct),
           ],

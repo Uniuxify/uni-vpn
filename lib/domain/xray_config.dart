@@ -5,38 +5,38 @@ import 'service_groups.dart';
 const _tunDnsServers = ['1.1.1.1', '8.8.8.8'];
 const _directDnsTag = 'direct-dns-tcp';
 
-Map<String, List<String>> _fieldForCondition(Condition condition) =>
-    switch (condition.kind) {
-      ConditionKind.domain => {
-        'domain': ['full:${condition.value.toLowerCase()}'],
-      },
-      ConditionKind.domainSuffix => {
-        'domain': ['domain:${condition.value.toLowerCase()}'],
-      },
-      ConditionKind.serviceGroup => {
-        'domain': [
-          for (final suffix in serviceGroupById(
-            condition.value,
-          )!.domainSuffixes)
-            'domain:$suffix',
-        ],
-      },
-      ConditionKind.geosite => {
-        'domain': ['geosite:${condition.value.toLowerCase()}'],
-      },
-      ConditionKind.ip || ConditionKind.cidr => {
-        'ip': [condition.value],
-      },
-      ConditionKind.geoip => {
-        'ip': ['geoip:${condition.value.toLowerCase()}'],
-      },
-      ConditionKind.protocol => {
-        'protocol': [condition.value.trim()],
-      },
-      ConditionKind.process => {
-        'process': [condition.value.trim()],
-      },
-    };
+Map<String, List<String>> _fieldForCondition(Condition condition) {
+  final value = condition.matchValue;
+  return switch (condition.kind) {
+    ConditionKind.domain => {
+      'domain': ['full:$value'],
+    },
+    ConditionKind.domainSuffix => {
+      'domain': ['domain:$value'],
+    },
+    ConditionKind.serviceGroup => {
+      'domain': [
+        for (final suffix in serviceGroupById(value)!.domainSuffixes)
+          'domain:$suffix',
+      ],
+    },
+    ConditionKind.geosite => {
+      'domain': ['geosite:$value'],
+    },
+    ConditionKind.ip || ConditionKind.cidr => {
+      'ip': [value],
+    },
+    ConditionKind.geoip => {
+      'ip': ['geoip:$value'],
+    },
+    ConditionKind.protocol => {
+      'protocol': [value],
+    },
+    ConditionKind.process => {
+      'process': [value],
+    },
+  };
+}
 
 Map<String, Object?> compileXrayConfig(
   RoutingPolicy policy,

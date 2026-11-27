@@ -73,7 +73,7 @@ RouteMatch _matches(
   String? ip, [
   RouteMatch Function(Condition, String?, String?)? categoryMatch,
 ]) {
-  final value = condition.value.toLowerCase();
+  final value = condition.matchValue;
   switch (condition.kind) {
     case ConditionKind.domain:
       return domain == null
@@ -149,7 +149,7 @@ Iterable<Condition> _expandGroups(List<Condition> conditions) sync* {
   for (final condition in conditions) {
     if (condition.kind == ConditionKind.serviceGroup) {
       for (final suffix in serviceGroupById(
-        condition.value.trim(),
+        condition.matchValue,
       )!.domainSuffixes) {
         yield Condition(ConditionKind.domainSuffix, suffix);
       }
@@ -168,14 +168,9 @@ bool _selectorCovers(List<Condition> broad, Iterable<Condition> narrow) =>
     );
 
 bool _covers(Condition broad, Condition narrow) {
-  final a = broad.value.toLowerCase();
-  final b = narrow.value.toLowerCase();
-  if (broad.kind == narrow.kind &&
-      (broad.kind == ConditionKind.process
-          ? broad.value == narrow.value
-          : a == b)) {
-    return true;
-  }
+  final a = broad.matchValue;
+  final b = narrow.matchValue;
+  if (broad.kind == narrow.kind && a == b) return true;
   if (broad.kind == ConditionKind.domainSuffix &&
       (narrow.kind == ConditionKind.domain ||
           narrow.kind == ConditionKind.domainSuffix)) {

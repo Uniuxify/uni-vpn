@@ -25,6 +25,12 @@ class Condition {
   final ConditionKind kind;
   final String value;
 
+  String get matchValue => switch (kind) {
+    ConditionKind.process || ConditionKind.protocol || ConditionKind.serviceGroup =>
+      value.trim(),
+    _ => value.trim().toLowerCase(),
+  };
+
   Map<String, Object?> toJson() => {'kind': kind.name, 'value': value};
   factory Condition.fromJson(Map<String, dynamic> json) => Condition(
     ConditionKind.values.byName(json['kind'] as String),
@@ -433,7 +439,7 @@ bool _validIp(String input) {
 }
 
 bool isValidCondition(Condition condition) {
-  final value = condition.value.trim();
+  final value = condition.matchValue;
   switch (condition.kind) {
     case ConditionKind.domain:
     case ConditionKind.domainSuffix:

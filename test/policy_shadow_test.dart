@@ -13,7 +13,7 @@ RoutePath rule(String name, int priority, List<Condition> conditions) =>
 void main() {
   test('Earlier suffix and network rules shadow only contained paths in priority order', () {
     final broad = rule('Broad', 0, [
-      const Condition(ConditionKind.domainSuffix, 'example.com'),
+      const Condition(ConditionKind.domainSuffix, ' EXAMPLE.com '),
     ]);
     final narrow = rule('Narrow', 1, [
       const Condition(ConditionKind.domain, 'www.example.com'),

@@ -21,7 +21,7 @@ class WindowsRuleDataValidator implements RuleDataValidator {
       for (final condition in analyzePath(path).selector.conditions) {
         if (condition.kind == ConditionKind.geosite ||
             condition.kind == ConditionKind.geoip) {
-          categories['${condition.kind.name}:${condition.value.toLowerCase()}'] =
+          categories['${condition.kind.name}:${condition.matchValue}'] =
               condition;
         }
       }
@@ -40,7 +40,7 @@ class WindowsRuleDataValidator implements RuleDataValidator {
     );
     try {
       final field = condition.kind == ConditionKind.geosite ? 'domain' : 'ip';
-      final value = '${condition.kind.name}:${condition.value.toLowerCase()}';
+      final value = '${condition.kind.name}:${condition.matchValue}';
       await config.writeAsString(
         jsonEncode({
           'inbounds': <Object>[],

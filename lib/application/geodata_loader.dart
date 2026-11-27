@@ -34,12 +34,12 @@ class GeoDataSnapshot {
         ConditionKind.geosite =>
           domain == null
               ? RouteMatch.unknown
-              : sites[condition.value.toLowerCase()]?.matches(domain) ??
+              : sites[condition.matchValue]?.matches(domain) ??
                     RouteMatch.unknown,
         ConditionKind.geoip =>
           ip == null
               ? RouteMatch.unknown
-              : ips[condition.value.toLowerCase()]?.matches(ip) ??
+              : ips[condition.matchValue]?.matches(ip) ??
                     RouteMatch.unknown,
         _ => RouteMatch.unknown,
       };

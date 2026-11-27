@@ -91,7 +91,7 @@ class ZapretPlan {
 
 Iterable<Condition> _hostConditions(List<Condition> conditions) sync* {
   for (final condition in conditions) {
-    final value = condition.value.trim().toLowerCase();
+    final value = condition.matchValue;
     switch (condition.kind) {
       case ConditionKind.domain:
       case ConditionKind.domainSuffix:

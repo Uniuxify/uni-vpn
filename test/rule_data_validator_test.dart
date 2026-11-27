@@ -24,10 +24,10 @@ void main() {
         ],
       );
       await validator.validate(
-        policy(const Condition(ConditionKind.geosite, 'category-ru')),
+        policy(const Condition(ConditionKind.geosite, ' CATEGORY-RU ')),
       );
       await validator.validate(
-        policy(const Condition(ConditionKind.geoip, 'ru')),
+        policy(const Condition(ConditionKind.geoip, ' RU ')),
       );
       await expectLater(
         validator.validate(

@@ -44,11 +44,11 @@ class WindowsGeoDataLoader implements GeoDataLoader {
     ];
     final sites = conditions
         .where((c) => c.kind == ConditionKind.geosite)
-        .map((c) => c.value.toLowerCase())
+        .map((c) => c.matchValue)
         .toSet();
     final ips = conditions
         .where((c) => c.kind == ConditionKind.geoip)
-        .map((c) => c.value.toLowerCase())
+        .map((c) => c.matchValue)
         .toSet();
     if (sites.isEmpty && ips.isEmpty) return const GeoDataSnapshot();
     try {

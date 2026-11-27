@@ -32,8 +32,8 @@ void main() {
     final path = createPath(
       name: 'Category alternatives',
       conditions: [
-        const Condition(ConditionKind.geosite, 'test'),
-        const Condition(ConditionKind.geoip, 'test'),
+        const Condition(ConditionKind.geosite, ' TEST '),
+        const Condition(ConditionKind.geoip, ' TEST '),
       ],
       exit: ExitKind.direct,
       priority: 0,
