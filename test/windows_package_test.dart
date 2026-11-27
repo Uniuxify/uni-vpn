@@ -159,7 +159,7 @@ void main() {
     );
     await sidecar.writeAsString(originalSidecar);
 
-    Future<void> alterArchive(String path, String contents) async {
+    Future<void> alterArchive(String path, String? contents) async {
       final edit = await _powershell(
         [
           '-NoProfile',
@@ -175,8 +175,10 @@ try {
     $name = "$root\$env:PACKAGE_ENTRY"
     $existing = $zip.GetEntry($name)
     if ($null -ne $existing) { $existing.Delete() }
-    $writer = [IO.StreamWriter]::new($zip.CreateEntry($name).Open())
-    try { $writer.Write($env:PACKAGE_CONTENTS) } finally { $writer.Dispose() }
+    if ($env:PACKAGE_REMOVE_ENTRY -ne '1') {
+        $writer = [IO.StreamWriter]::new($zip.CreateEntry($name).Open())
+        try { $writer.Write($env:PACKAGE_CONTENTS) } finally { $writer.Dispose() }
+    }
 } finally { $zip.Dispose() }
 $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText("$($item.FullName).sha256", "$hash  $($item.Name)")
@@ -185,13 +187,30 @@ $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowe
         environment: {
           'PACKAGE_ARCHIVE': archive.path,
           'PACKAGE_ENTRY': path,
-          'PACKAGE_CONTENTS': contents,
+          'PACKAGE_REMOVE_ENTRY': contents == null ? '1' : '0',
+          'PACKAGE_CONTENTS': ?contents,
         },
       );
       expect(edit.exitCode, 0, reason: '${edit.stderr}');
     }
 
     final originalArchive = await archive.readAsBytes();
+    await alterArchive('LICENSE', null);
+    await alterArchive(
+      'manifest.json',
+      jsonEncode({
+        ...manifest,
+        'files': entries.where((entry) => entry['path'] != 'LICENSE').toList(),
+      }),
+    );
+    final missingLicense = await verifyArchive();
+    expect(missingLicense.exitCode, isNot(0));
+    expect(
+      missingLicense.stderr,
+      contains('Missing Windows package file: LICENSE'),
+    );
+
+    await archive.writeAsBytes(originalArchive);
     await alterArchive('uni_vpn_client.exe', 'RUNNER');
     final changedBinary = await verifyArchive();
     expect(changedBinary.exitCode, isNot(0));

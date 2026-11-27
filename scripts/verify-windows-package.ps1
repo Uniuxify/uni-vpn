@@ -38,6 +38,7 @@ try {
     $requiredFiles = @(
         'manifest.json',
         'README.md',
+        'LICENSE',
         'uni_vpn_client.exe',
         'flutter_windows.dll',
         'flutter_secure_storage_windows_plugin.dll',
