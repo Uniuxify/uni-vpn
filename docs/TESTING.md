@@ -46,6 +46,8 @@ On 2026-11-27, the project owner reported successful manual checks of Discord th
 
 ## Deterministic checks
 
+The credential interruption script was rerun on Windows with both Flutter launchers visible on PATH. The original launcher lookup produced two paths and failed before starting the first runner. Selecting one executable let PowerShell complete both phases. Windows PowerShell 5.1 still stopped on the intentionally interrupted child's stderr before verification. With native command errors scoped to each phase and outcomes checked by exit code and checkpoint, both shells verified the prior snapshot, retried the commit, and removed their test keys. The previously interrupted test was also verified separately to clean up its keys.
+
 The installed Xray file hashes were obtained by independently hashing the executable, Wintun DLL, and rule databases from a fresh download after the installer verified the pinned archive hash. Core discovery on empty payload files with the valid release marker passed before the file checks were added and was rejected afterward. The native Settings smoke uses damaged files with the same valid marker. Inverting the repair flag made the install assertion fail. Restoring the flag replaced the damaged files from the official archive, preserved the old directory, and ran the verified executable's version command.
 
 The native Zapret repair smoke seeds a saved version from an older build and installs the current pinned release. Before removal of the obsolete preference write, the install changed the saved version from 1.10.3 to 1.10.4 and failed the preservation assertion. With the write removed, the pinned release installs and the older preference remains intact.

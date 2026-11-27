@@ -42,7 +42,8 @@ $baselineDns = @((Get-DnsClientServerAddress -InterfaceIndex $physicalRoute.Inde
 $baselineIPv4 = Get-PublicIPv4
 
 $repository = Split-Path $PSScriptRoot -Parent
-$flutter = (Get-Command $FlutterPath -CommandType Application).Source
+$flutter = (Get-Command -Name $FlutterPath -CommandType Application |
+    Select-Object -First 1).Source
 $expectedRunner = Join-Path $repository 'build/windows/x64/runner/Debug/uni_vpn_client.exe'
 $runDirectory = Join-Path $repository ('test-results/windows-crash-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $runDirectory -Force | Out-Null
