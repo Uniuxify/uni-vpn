@@ -54,9 +54,9 @@ void main() {
   );
 
   test(
-    'Xray discovery requires the pinned marker, binary and geodata',
+    'Xray discovery rejects incomplete and damaged installs',
     () async {
-      final executable = await File('${release.path}/xray.exe').create();
+      await File('${release.path}/xray.exe').create();
       final marker = File('${release.path}/.verified-release');
       await marker.writeAsString('$xrayVersion wrong');
       await File('${release.path}/geoip.dat').create();
@@ -71,13 +71,7 @@ void main() {
       await wintun.delete();
       await expectLater(resolve(), missing);
       await wintun.create();
-
-      expect((await resolve()).uri, executable.uri);
-      final selected = await selectXrayCore(
-        supportDirectory: () async => support,
-        environment: const {},
-      );
-      expect(selected.comparison, isFalse);
+      await expectLater(resolve(), missing);
     },
   );
 

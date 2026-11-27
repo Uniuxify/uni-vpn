@@ -26,7 +26,7 @@ Close Uni VPN and run `powershell -NoProfile -File scripts/test-windows-credenti
 
 ## Install Xray from Settings
 
-The opt-in native smoke starts with an incomplete installation in a temporary support directory and downloads the pinned official Xray archive from GitHub. It exercises the Settings button, validates the installed state and verification marker, checks that the incomplete directory was preserved, and runs the installed binary with `version`. It does not require administrator rights, a subscription, or a TUN connection.
+The opt-in native smoke starts with damaged files and a valid release marker in a temporary support directory. It exercises the Settings repair button, downloads the pinned official archive from GitHub, verifies the installed files and marker, checks that the previous directory was preserved, and runs the installed binary with `version`. It does not require administrator rights, a subscription, or a TUN connection.
 
 ```powershell
 $env:UNI_VPN_LIVE_XRAY_INSTALL_TEST = '1'

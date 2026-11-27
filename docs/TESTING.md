@@ -46,6 +46,8 @@ On 2026-11-27, the project owner reported successful manual checks of Discord th
 
 ## Deterministic checks
 
+The installed Xray file hashes were obtained by independently hashing the executable, Wintun DLL, and rule databases from a fresh download after the installer verified the pinned archive hash. Core discovery on empty payload files with the valid release marker passed before the file checks were added and was rejected afterward. The native Settings smoke uses damaged files with the same valid marker. Inverting the repair flag made the install assertion fail. Restoring the flag replaced the damaged files from the official archive, preserved the old directory, and ran the verified executable's version command.
+
 The native Zapret repair smoke seeds a saved version from an older build and installs the current pinned release. Before removal of the obsolete preference write, the install changed the saved version from 1.10.3 to 1.10.4 and failed the preservation assertion. With the write removed, the pinned release installs and the older preference remains intact.
 
 The Disconnect regression makes both managed components fail to stop. The original cleanup path reported only the Zapret failure and failed the assertion for the Xray error. The repaired path reports both failures, prevents a new connection while cleanup is pending, and clears the error after a successful retry. This check uses controlled components without changing system routes.

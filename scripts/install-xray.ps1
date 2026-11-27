@@ -1,5 +1,6 @@
 param(
-    [string]$DestinationRoot = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..')).Path 'runtime/xray')
+    [string]$DestinationRoot = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..')).Path 'runtime/xray'),
+    [switch]$Repair
 )
 
 $ErrorActionPreference = 'Stop'
@@ -44,7 +45,7 @@ if ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
 }
 $root = $rootItem.FullName
 $destination = Join-Path $root $version
-if (Test-VerifiedInstallation) {
+if (-not $Repair -and (Test-VerifiedInstallation)) {
     Write-Output "Verified Xray $version is already installed."
     return
 }
@@ -70,7 +71,7 @@ try {
     }
     Remove-Item -LiteralPath $archive -Force
     Set-Content -LiteralPath (Join-Path $staging '.verified-release') -Value "$version $expectedSha256" -NoNewline -Encoding Ascii
-    if (Test-VerifiedInstallation) {
+    if (-not $Repair -and (Test-VerifiedInstallation)) {
         Write-Output "Verified Xray $version is already installed."
         return
     }

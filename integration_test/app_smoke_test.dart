@@ -423,7 +423,13 @@ void main() {
         final release = await Directory('${support.path}/xray/$xrayVersion')
             .create(recursive: true);
         await File('${release.path}/xray.exe')
-            .writeAsString('incomplete install');
+            .writeAsString('damaged install');
+        for (final name in ['wintun.dll', 'geoip.dat', 'geosite.dat']) {
+          await File('${release.path}/$name').create();
+        }
+        await File('${release.path}/.verified-release').writeAsString(
+          '$xrayVersion $xrayArchiveSha256',
+        );
         await controller.initialize();
         await tester.pumpWidget(UniVpnApp(controller: controller));
         await tester.tap(
@@ -488,7 +494,7 @@ void main() {
             .single;
         expect(
           await File('${backup.path}/xray.exe').readAsString(),
-          'incomplete install',
+          'damaged install',
         );
         expect(
           await File('${support.path}/install-xray.ps1').exists(),
