@@ -13,10 +13,14 @@ if (Get-Process -Name uni_vpn_client -ErrorAction SilentlyContinue) {
 if (-not ('UniVpnPortableStartup' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 
 public static class UniVpnPortableStartup {
+    private const uint LoadAsResource = 0x22; // AS_DATAFILE | AS_IMAGE_RESOURCE.
+    private static readonly IntPtr ApplicationManifest = new IntPtr(1);
+    private static readonly IntPtr ManifestResourceType = new IntPtr(24);
     private const uint ChildWindow = 5;
     private const uint NearestMonitor = 2;
     private delegate bool WindowVisitor(IntPtr window, IntPtr context);
@@ -35,6 +39,14 @@ public static class UniVpnPortableStartup {
         public uint Flags;
     }
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadLibraryEx(string path, IntPtr file, uint flags);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindResource(IntPtr module, IntPtr name, IntPtr type);
+    [DllImport("kernel32.dll")] private static extern int SizeofResource(IntPtr module, IntPtr resource);
+    [DllImport("kernel32.dll")] private static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
+    [DllImport("kernel32.dll")] private static extern IntPtr LockResource(IntPtr resource);
+    [DllImport("kernel32.dll")] private static extern bool FreeLibrary(IntPtr module);
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowVisitor visit, IntPtr context);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -48,6 +60,23 @@ public static class UniVpnPortableStartup {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
+
+    public static byte[] ReadApplicationManifest(string path) {
+        var module = LoadLibraryEx(path, IntPtr.Zero, LoadAsResource);
+        if (module == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+        try {
+            var resource = FindResource(module, ApplicationManifest, ManifestResourceType);
+            if (resource == IntPtr.Zero) throw new InvalidOperationException("Missing embedded application manifest.");
+            var size = SizeofResource(module, resource);
+            var data = LockResource(LoadResource(module, resource));
+            if (size <= 0 || data == IntPtr.Zero) throw new InvalidOperationException("Could not read the embedded application manifest.");
+            var bytes = new byte[size];
+            Marshal.Copy(data, bytes, 0, size);
+            return bytes;
+        } finally {
+            FreeLibrary(module);
+        }
+    }
 
     public static IntPtr FindRunnerWindow(uint pid) {
         var result = IntPtr.Zero;
@@ -115,6 +144,19 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory($archive.FullName, $work)
     $workingDirectory = (New-Item -ItemType Directory -Path (Join-Path $work 'empty-working-directory')).FullName
     $executable = Join-Path $work ($archive.BaseName + '/uni_vpn_client.exe')
+    $manifest = [Xml.XmlDocument]::new()
+    $manifest.XmlResolver = $null
+    $manifestStream = [IO.MemoryStream]::new([UniVpnPortableStartup]::ReadApplicationManifest($executable), $false)
+    try { $manifest.Load($manifestStream) } finally { $manifestStream.Dispose() }
+    $namespaces = [Xml.XmlNamespaceManager]::new($manifest.NameTable)
+    $namespaces.AddNamespace('uac', 'urn:schemas-microsoft-com:asm.v3')
+    $levels = $manifest.SelectNodes('//uac:trustInfo/uac:security/uac:requestedPrivileges/uac:requestedExecutionLevel', $namespaces)
+    if ($levels.Count -ne 1 -or $levels[0].GetAttribute('level') -cne 'requireAdministrator' -or
+        $levels[0].GetAttribute('uiAccess') -cne 'false') {
+        throw 'The portable executable must embed a requireAdministrator manifest with uiAccess disabled.'
+    }
+    Write-Output 'Verified the embedded requireAdministrator manifest.'
+
     # Bypass the shell to exercise the executable without prompting for UAC.
     $start = [Diagnostics.ProcessStartInfo]::new($executable)
     $start.WorkingDirectory = $workingDirectory

@@ -34,6 +34,8 @@ The native smoke suite now also opens Settings against the verified Xray process
 
 The portable startup check rejected a pre-elevation archive because its executable started with a standard token. The rebuilt archive passed when Windows returned `ERROR_ELEVATION_REQUIRED`. The Windows SDK Manifest Tool independently confirmed `requireAdministrator` in the rebuilt executable. The interactive prompt and elevated window checks remain part of the manual release gate.
 
+The startup script now checks the embedded application manifest before creating the process, including when the test itself has administrator rights. An older package built before the UAC requirement passed the archive integrity check and failed the manifest check. The current Release package passed the manifest check and received the expected Windows elevation error with a standard token in PowerShell and Windows PowerShell 5.1.
+
 On 2026-11-28, the Windows 11 Pro x64 build 26200 host passed both opt-in Settings installer checks with official pinned downloads into temporary support directories. The Xray test verified the release marker, executable version, and preserved incomplete installation. The Zapret test verified its marker, installed strategy list, and recorded version. Replacing the Xray install button's action with a no-op failed the check that installation had started. The restored test passed. Neither installer check started a system tunnel or WinDivert.
 
 ## Manual service acceptance

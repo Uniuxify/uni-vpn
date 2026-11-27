@@ -4,7 +4,7 @@ Status: Manual release gate. Run on Windows with a working VLESS + REALITY subsc
 
 ## Start the portable release
 
-On a machine with the Windows runtime installed, the repeatable startup check verifies a trusted locally built ZIP and attempts to start the exact EXE from an empty working directory. Under a standard token it checks that Windows rejects direct process creation with `ERROR_ELEVATION_REQUIRED`. From an administrator terminal it checks the native portrait window, its monitor work area, the Flutter child size, and a normal close. Run it with Uni VPN closed:
+On a machine with the Windows runtime installed, the repeatable startup check verifies a trusted locally built ZIP, reads the embedded UAC manifest, and attempts to start the exact EXE from an empty working directory. It checks that the manifest requires administrator rights with UI access disabled. Under a standard token it also checks that Windows rejects direct process creation with `ERROR_ELEVATION_REQUIRED`. From an administrator terminal it checks the native portrait window, its monitor work area, the Flutter child size, and a normal close. Run it with Uni VPN closed:
 
 ```powershell
 powershell -NoProfile -File scripts/test-windows-portable-startup.ps1 -ArchivePath 'C:\path\to\uni-vpn-client-0.1.0+1-windows-x64-dev.zip'
