@@ -40,6 +40,8 @@ On 2026-11-27, the project owner reported successful manual checks of Discord th
 
 ## Deterministic checks
 
+The traffic log regression exercises the specified 500-record limit independently of the production constant. Temporarily changing the limit to 499 failed the record count assertion. The VLESS compiler regression gives two profiles different flows and checks the flow in the selected outbound. Replacing the compiled flow with an empty string failed the assertion for `xtls-rprx-vision`. The focused tests passed after both changes were restored.
+
 The Zapret tester publishes the baseline after each probe and each strategy result after its process stops. The test records each snapshot before the next strategy starts. The widget tests check colored results, the fixed Cancel footer, and cancellation from Home while a probe is held. Publishing empty snapshots, disconnecting the Home cancel action, and replacing green with red each failed the corresponding assertion. The restored tests use controlled probes and leave Windows networking unchanged.
 
 Settings installs the build's component pins and shows the versions together. The native runner reports the compiled application version and the smoke compares it with the manifest. Selecting the newest local Zapret package instead of the build pin activated an incompatible installation in the controller test. Relaxing the pinned digest accepted a fixture with the wrong marker. A Zapret test continues after navigation. Removing the controller's busy guard allowed Connect during a held probe. The disabled-node test caught an amber foreground, and disabling the Xray events filter hid the expected timeout summary. All mutations were restored.

@@ -80,8 +80,8 @@ void main() {
     );
   });
 
-  test('default VLESS exit uses the selected profile, not list order', () {
-    VlessProfile profile(String id) => VlessProfile(
+  test('default VLESS outbound uses the selected profile and its flow', () {
+    VlessProfile profile(String id, {required String flow}) => VlessProfile(
       id: id,
       name: id,
       address: '$id.example.com',
@@ -91,11 +91,11 @@ void main() {
       publicKey: 'public-key',
       shortId: 'abcd',
       fingerprint: 'chrome',
-      flow: 'xtls-rprx-vision',
+      flow: flow,
       spiderX: '/',
     );
-    final first = profile('first');
-    final chosen = profile('chosen');
+    final first = profile('first', flow: '');
+    final chosen = profile('chosen', flow: 'xtls-rprx-vision');
     final policy = const RoutingPolicy().withDefaultExit(
       ExitKind.vless,
       profileId: chosen.id,
@@ -105,12 +105,11 @@ void main() {
         (config['routing'] as Map<String, Object?>)['rules']
             as List<Map<String, Object?>>;
     expect(rules.last['outboundTag'], 'vless:chosen');
-    expect(
-      (config['outbounds'] as List<Map<String, Object?>>)
-          .where((outbound) => (outbound['tag'] as String).startsWith('vless:'))
-          .map((outbound) => outbound['tag']),
-      ['vless:chosen'],
-    );
+    final proxies = (config['outbounds'] as List<Map<String, Object?>>)
+        .where((outbound) => (outbound['tag'] as String).startsWith('vless:'));
+    expect(proxies.map((outbound) => outbound['tag']), ['vless:chosen']);
+    final settings = proxies.single['settings'] as Map<String, Object?>;
+    expect(settings['flow'], 'xtls-rprx-vision');
     expect(RoutingPolicy.fromJson(policy.toJson()).defaultProfileId, chosen.id);
     expect(() => compileXrayConfig(policy, [first]), throwsFormatException);
   });

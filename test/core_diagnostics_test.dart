@@ -92,11 +92,12 @@ void main() {
       'udp:[2001:db8::5]:443',
     ]);
     expect(log.entries.first.timestamp, '2026-11-26 15:09');
+    const expectedRetention = 500;
     await send([
-      for (var i = 0; i <= TrafficLog.capacity; i++)
+      for (var i = 0; i <= expectedRetention; i++)
         route('zapret:4', 'direct', 'tcp:example.test:${1000 + i}'),
     ]);
-    expect(log.entries.length, TrafficLog.capacity);
+    expect(log.entries.length, expectedRetention);
     expect(log.entries.last.destination, 'tcp:example.test:1001');
     expect(log.entries.first.route, 'Zapret → Direct');
     diagnostics.startAttempt();
