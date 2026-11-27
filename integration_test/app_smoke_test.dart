@@ -532,6 +532,26 @@ void main() {
       );
       try {
         await legacyVersion.writeAsString('1.10.3');
+        const release = pinnedZapretRelease;
+        final installed = Directory(
+          '${support.path}/zapret/${release.version}',
+        );
+        final package =
+            '${installed.path}/zapret-discord-youtube-${release.version}';
+        for (final path in [
+          'bin/winws.exe',
+          'bin/WinDivert.dll',
+          'bin/WinDivert64.sys',
+          'bin/cygwin1.dll',
+          'lists/list-google.txt',
+          'general.bat',
+        ]) {
+          final damaged = File('$package/$path');
+          await damaged.parent.create(recursive: true);
+          await damaged.writeAsString('damaged install');
+        }
+        final marker = File('${installed.path}/.verified-release');
+        await marker.writeAsString('${release.version} ${release.sha256}');
         await controller.initialize();
         await tester.pumpWidget(UniVpnApp(controller: controller));
         await tester.tap(
@@ -548,14 +568,8 @@ void main() {
             )
             .first;
         expect(controller.zapretInstalled, isNull);
-        const release = pinnedZapretRelease;
         final install = find.text('Install verified release');
         await tester.scrollUntilVisible(install, 220, scrollable: settingsList);
-        final installed = await Directory(
-          '${support.path}/zapret/${release.version}',
-        ).create(recursive: true);
-        await File('${installed.path}/incomplete.txt')
-            .writeAsString('incomplete install');
         await Scrollable.ensureVisible(tester.element(install), alignment: 0.4);
         await tester.pumpAndSettle();
         await tester.tap(install.hitTestable());
@@ -572,7 +586,6 @@ void main() {
 
         expect(controller.zapretStrategies, isNotEmpty);
         expect(find.text('Zapret v${release.version}'), findsOneWidget);
-        final marker = File('${installed.path}/.verified-release');
         expect(
           (await marker.readAsString()).trim(),
           '${release.version} ${release.sha256}',
@@ -582,8 +595,10 @@ void main() {
             .where((entry) => entry.path.endsWith('.incomplete'))
             .single;
         expect(
-          await File('${backup.path}/incomplete.txt').readAsString(),
-          'incomplete install',
+          await File(
+            '${backup.path}/zapret-discord-youtube-${release.version}/bin/winws.exe',
+          ).readAsString(),
+          'damaged install',
         );
         expect(
           await File('${support.path}/install-zapret.ps1').exists(),

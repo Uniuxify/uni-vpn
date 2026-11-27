@@ -6,6 +6,7 @@ import 'process_shutdown_io.dart';
 import 'installer_process_io.dart';
 import 'tun_readiness_io.dart';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -15,6 +16,27 @@ import '../domain/zapret_plan.dart';
 import 'zapret_manager.dart';
 
 class WindowsZapretManager implements ZapretManager {
+  // Both verified release archives contain identical program files.
+  static const _programHashes = {
+    'bin/winws.exe':
+        'affb4f69d2ea302a7abccd5325d81826e140ddae014f1e070bc4a6c0dd555188',
+    'bin/WinDivert.dll':
+        'c1e060ee19444a259b2162f8af0f3fe8c4428a1c6f694dce20de194ac8d7d9a2',
+    'bin/WinDivert64.sys':
+        '8da085332782708d8767bcace5327a6ec7283c17cfb85e40b03cd2323a90ddc2',
+    'bin/cygwin1.dll':
+        '103104a52e5293ce418944725df19e2bf81ad9269b9a120d71d39028e821499b',
+  };
+  static const _archiveHashes = {
+    '1.10.3':
+        '244314ae1c24538a0d751601da8e0c925c843371eec4456eb15f14c4fd6b7058',
+  };
+
+  static String? _archiveHash(String version) =>
+      version == pinnedZapretRelease.version
+      ? pinnedZapretRelease.sha256
+      : _archiveHashes[version];
+
   WindowsZapretManager({
     http.Client? client,
     InstallerProcessRunner? processRunner,
@@ -133,6 +155,9 @@ class WindowsZapretManager implements ZapretManager {
         release.sha256,
         '-DestinationRoot',
         root.path,
+        if (_archiveHash(release.version) != null &&
+            (await strategies(release.version)).isEmpty)
+          '-Repair',
       ],
       prepare: () async {
         await script.writeAsString(
@@ -174,10 +199,10 @@ class WindowsZapretManager implements ZapretManager {
     final verification = ascii
         .decode(await marker.readAsBytes(), allowInvalid: true)
         .trim();
+    final archiveHash = _archiveHash(version);
     if (!RegExp('^${RegExp.escape(version)} [0-9a-f]{64}\$')
             .hasMatch(verification) ||
-        (version == pinnedZapretRelease.version &&
-            verification != '$version ${pinnedZapretRelease.sha256}')) {
+        (archiveHash != null && verification != '$version $archiveHash')) {
       return [];
     }
     if (!await package.exists()) return [];
@@ -193,6 +218,17 @@ class WindowsZapretManager implements ZapretManager {
           ) !=
           FileSystemEntityType.file) {
         return [];
+      }
+    }
+    if (archiveHash != null) {
+      for (final entry in _programHashes.entries) {
+        final file = File('${package.path}/${entry.key}');
+        if (await FileSystemEntity.type(file.path, followLinks: false) !=
+            FileSystemEntityType.file) {
+          return [];
+        }
+        final digest = await sha256.bind(file.openRead()).first;
+        if (digest.toString() != entry.value) return [];
       }
     }
     final result = <String>[];
@@ -248,10 +284,17 @@ class WindowsZapretManager implements ZapretManager {
       throw StateError('Zapret is available on Windows only.');
     }
     if (_process != null) throw StateError('Zapret is already running.');
+    if (_archiveHash(version) == null) {
+      throw StateError(
+        'This build does not support the selected Zapret release.',
+      );
+    }
     _ready = false;
     _earlyExitCode = null;
     if (!(await strategies(version)).contains(strategy)) {
-      throw StateError('Select an installed Zapret strategy.');
+      throw StateError(
+        'Zapret strategy is unavailable. Reopen the app and check the verified installation in Settings.',
+      );
     }
     final interfaceIndex = bindToPhysicalInterface
         ? await findWindowsPhysicalInterface()

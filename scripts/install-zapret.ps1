@@ -1,7 +1,8 @@
 param(
     [string]$Version = '1.10.4',
     [string]$Sha256 = '291af673bd0238506f9548e0e94ca0abf244000f4c9a06960544fb01c5f97b34',
-    [string]$DestinationRoot = ''
+    [string]$DestinationRoot = '',
+    [switch]$Repair
 )
 
 $ErrorActionPreference = 'Stop'
@@ -58,7 +59,7 @@ if ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
 }
 $root = $rootItem.FullName
 $destination = Join-Path $root $version
-if (Test-VerifiedInstallation) {
+if (-not $Repair -and (Test-VerifiedInstallation)) {
     Write-Output "Verified Zapret $version is already installed."
     return
 }
@@ -84,7 +85,7 @@ try {
     }
     Remove-Item -LiteralPath $archive
     Set-Content -LiteralPath (Join-Path $staging '.verified-release') -Value "$version $expectedSha256" -Encoding Ascii
-    if (Test-VerifiedInstallation) {
+    if (-not $Repair -and (Test-VerifiedInstallation)) {
         Write-Output "Verified Zapret $version is already installed."
         return
     }

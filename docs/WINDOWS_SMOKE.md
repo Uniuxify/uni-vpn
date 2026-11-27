@@ -36,7 +36,7 @@ Remove-Item Env:UNI_VPN_LIVE_XRAY_INSTALL_TEST
 
 ## Install Zapret from Settings
 
-The opt-in native smoke uses temporary app storage. It creates an incomplete install of the build's pinned Zapret version, then downloads and verifies its replacement from Settings. It checks the preserved incomplete directory, strategy list, and recorded installation. It does not start WinDivert or change network routes.
+The opt-in native smoke uses temporary app storage. It creates damaged files with a valid verification marker for the build's pinned Zapret version, then downloads and verifies the replacement from Settings. It checks the strategy list, preserved directory, and unchanged preference from an older build. It does not start WinDivert or change network routes.
 
 ```powershell
 $env:UNI_VPN_LIVE_ZAPRET_INSTALL_TEST = '1'

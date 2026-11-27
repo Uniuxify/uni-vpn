@@ -8,18 +8,29 @@ import 'package:uni_vpn_client/domain/zapret_plan.dart';
 import 'package:uni_vpn_client/domain/zapret_release.dart';
 
 void main() {
+  final pinnedVersion = pinnedZapretRelease.version;
+  final pinnedBin = Directory(
+    'runtime/zapret/$pinnedVersion/zapret-discord-youtube-$pinnedVersion/bin',
+  );
+  const programFiles = [
+    'winws.exe',
+    'WinDivert.dll',
+    'WinDivert64.sys',
+    'cygwin1.dll',
+  ];
+
   test('Zapret retries cleanup of a locked test host list', () async {
     final root = await Directory.systemTemp.createTemp('uni-vpn-zapret-lock-');
     addTearDown(() => root.delete(recursive: true));
     final manager = WindowsZapretManager(supportDirectory: () async => root);
+    final package = '$pinnedVersion/zapret-discord-youtube-$pinnedVersion';
+    const invalidStrategy = 'invalid strategy';
+    const plan = ZapretPlan(['example.com']);
     final files = {
-      '1.10.4/.verified-release': '1.10.4 291af673bd0238506f9548e0e94ca0abf244000f4c9a06960544fb01c5f97b34',
-      '1.10.4/zapret-discord-youtube-1.10.4/general.bat': 'invalid strategy',
-      '1.10.4/zapret-discord-youtube-1.10.4/bin/winws.exe': 'fixture',
-      '1.10.4/zapret-discord-youtube-1.10.4/bin/WinDivert.dll': 'fixture',
-      '1.10.4/zapret-discord-youtube-1.10.4/bin/WinDivert64.sys': 'fixture',
-      '1.10.4/zapret-discord-youtube-1.10.4/lists/list-google.txt':
-          'youtube.com',
+      '$pinnedVersion/.verified-release':
+          '$pinnedVersion ${pinnedZapretRelease.sha256}',
+      '$package/general.bat': invalidStrategy,
+      '$package/lists/list-google.txt': 'youtube.com',
       'selected-hosts.txt': 'old',
     };
     for (final entry in files.entries) {
@@ -27,7 +38,21 @@ void main() {
       await file.parent.create(recursive: true);
       await file.writeAsString(entry.value);
     }
+    final bin = await Directory('${root.path}/zapret/$package/bin').create();
+    for (final file in programFiles) {
+      await File('${pinnedBin.path}/$file').copy('${bin.path}/$file');
+    }
     final hostlist = File('${root.path}/zapret/selected-hosts.txt');
+    // Keep this test from launching the real component if parsing changes.
+    expect(
+      () => compileZapretStrategy(
+        invalidStrategy,
+        plan,
+        binDirectory: bin.path,
+        hostlistPath: hostlist.path,
+      ),
+      throwsFormatException,
+    );
     final retryError = throwsA(
       isA<StateError>().having(
         (error) => error.message,
@@ -63,11 +88,7 @@ try {
       'locked',
     );
     await expectLater(
-      manager.start(
-        const ZapretPlan(['example.com']),
-        version: '1.10.4',
-        strategy: 'general.bat',
-      ),
+      manager.start(plan, version: pinnedVersion, strategy: 'general.bat'),
       retryError,
     );
     expect(await hostlist.readAsString(), 'example.com\n');
@@ -75,7 +96,7 @@ try {
     await stopOwnedProcess(holder, 'Test host list lock');
     await manager.stop();
     expect(await hostlist.exists(), isFalse);
-  }, skip: !Platform.isWindows);
+  }, skip: !Platform.isWindows || !pinnedBin.existsSync());
 
   test('Zapret keeps an older complete release available after an incomplete update', () async {
     final root = await Directory.systemTemp.createTemp(
@@ -117,6 +138,16 @@ try {
 
     expect(await manager.installedVersions(), isEmpty);
     await release(pinnedZapretRelease.version);
+    expect(await manager.strategies(pinnedZapretRelease.version), isEmpty);
+    await write(
+      pinnedZapretRelease.version,
+      '.verified-release',
+      '${pinnedZapretRelease.version} ${pinnedZapretRelease.sha256}',
+    );
+    await write(
+      pinnedZapretRelease.version,
+      'zapret-discord-youtube-${pinnedZapretRelease.version}/bin/cygwin1.dll',
+    );
     expect(await manager.strategies(pinnedZapretRelease.version), isEmpty);
     await release('1.9.0');
     await release('1.10.0', missingDriver: true);
