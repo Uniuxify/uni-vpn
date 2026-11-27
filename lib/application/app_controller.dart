@@ -305,7 +305,6 @@ class AppController extends ChangeNotifier {
       if (strategies.isEmpty) {
         throw StateError('Zapret installation was not found after download.');
       }
-      await repository.saveZapretVersion(release.version);
       zapretInstalled = release.version;
       zapretStrategies = strategies;
       _clearZapretTestResult();

@@ -46,6 +46,8 @@ On 2026-11-27, the project owner reported successful manual checks of Discord th
 
 ## Deterministic checks
 
+The native Zapret repair smoke seeds a saved version from an older build and installs the current pinned release. Before removal of the obsolete preference write, the install changed the saved version from 1.10.3 to 1.10.4 and failed the preservation assertion. With the write removed, the pinned release installs and the older preference remains intact.
+
 The Disconnect regression makes both managed components fail to stop. The original cleanup path reported only the Zapret failure and failed the assertion for the Xray error. The repaired path reports both failures, prevents a new connection while cleanup is pending, and clears the error after a successful retry. This check uses controlled components without changing system routes.
 
 The traffic log regression exercises the specified 500-record limit independently of the production constant. Temporarily changing the limit to 499 failed the record count assertion. The VLESS compiler regression gives two profiles different flows and checks the flow in the selected outbound. Replacing the compiled flow with an empty string failed the assertion for `xtls-rprx-vision`. The focused tests passed after both changes were restored.

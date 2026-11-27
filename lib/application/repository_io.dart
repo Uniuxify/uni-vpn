@@ -175,29 +175,6 @@ class WindowsRepository implements AppRepository {
     await temporary.writeAsString(strategy, flush: true);
     await temporary.rename(file.path);
   }
-
-  Future<File> get _zapretVersionFile async {
-    final directory = await _supportDirectory();
-    await directory.create(recursive: true);
-    return File('${directory.path}/zapret-version.txt');
-  }
-
-  @override
-  Future<String?> loadZapretVersion() async {
-    final file = await _zapretVersionFile;
-    return await file.exists() ? (await file.readAsString()).trim() : null;
-  }
-
-  @override
-  Future<void> saveZapretVersion(String version) async {
-    if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) {
-      throw const FormatException('Invalid Zapret version.');
-    }
-    final file = await _zapretVersionFile;
-    final temporary = File('${file.path}.tmp');
-    await temporary.writeAsString(version, flush: true);
-    await temporary.rename(file.path);
-  }
 }
 
 AppRepository createRepository() => WindowsRepository();

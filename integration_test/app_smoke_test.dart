@@ -513,6 +513,7 @@ void main() {
       final support = await Directory.systemTemp.createTemp(
         'uni-vpn-zapret-install-smoke-',
       );
+      final legacyVersion = File('${support.path}/zapret-version.txt');
       final client = http.Client();
       final controller = AppController(
         repository: _PolicySmokeRepository(support),
@@ -524,6 +525,7 @@ void main() {
         xrayInstaller: MemoryXrayInstaller(),
       );
       try {
+        await legacyVersion.writeAsString('1.10.3');
         await controller.initialize();
         await tester.pumpWidget(UniVpnApp(controller: controller));
         await tester.tap(
@@ -581,10 +583,7 @@ void main() {
           await File('${support.path}/install-zapret.ps1').exists(),
           isFalse,
         );
-        expect(
-          await _PolicySmokeRepository(support).loadZapretVersion(),
-          release.version,
-        );
+        expect(await legacyVersion.readAsString(), '1.10.3');
         debugPrint(
           'Verified Zapret ${release.version} installed from Settings.',
         );

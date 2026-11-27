@@ -1629,10 +1629,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(zapret.installed, pinnedZapretRelease.version);
     expect(find.text('Update Zapret'), findsNothing);
-    expect(
-      await controller.repository.loadZapretVersion(),
-      pinnedZapretRelease.version,
-    );
+    expect(controller.zapretInstalled, pinnedZapretRelease.version);
   });
 
   testWidgets('main screen, graph editor, and saved path share one policy', (

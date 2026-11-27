@@ -16,7 +16,6 @@ import 'package:uni_vpn_client/application/app_controller.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
 import 'package:uni_vpn_client/application/geodata_loader_io.dart';
 import 'package:uni_vpn_client/application/repository.dart';
-import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/application/rule_data_validator_io.dart';
 import 'package:uni_vpn_client/application/subscription_client.dart';
 import 'package:uni_vpn_client/application/tun_readiness_io.dart';
@@ -48,21 +47,6 @@ const _zapretMarker =
 const _rollbackVersion = '1.10.3';
 const _rollbackMarker =
     '1.10.3 244314ae1c24538a0d751601da8e0c925c843371eec4456eb15f14c4fd6b7058';
-
-// Use the Windows version file without touching the user's credential store.
-class _RollbackRepository extends MemoryRepository {
-  _RollbackRepository(Directory support)
-    : _windows = WindowsRepository(supportDirectory: () async => support);
-
-  final WindowsRepository _windows;
-
-  @override
-  Future<String?> loadZapretVersion() => _windows.loadZapretVersion();
-
-  @override
-  Future<void> saveZapretVersion(String version) =>
-      _windows.saveZapretVersion(version);
-}
 
 Future<String> _ipv6ProbeRoute([InternetAddress? address]) async {
   final result = await Process.run('powershell.exe', [
@@ -705,11 +689,7 @@ void main() {
       );
       final controller = appOrder
           ? AppController(
-              repository:
-                  (testRollback
-                        ? _RollbackRepository(temp)
-                        : MemoryRepository())
-                    ..zapretStrategy = strategy,
+              repository: MemoryRepository()..zapretStrategy = strategy,
               backend: backend,
               zapretManager: zapret,
               zapretRelease: testRollback

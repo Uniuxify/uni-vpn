@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/process_shutdown_io.dart';
-import 'package:uni_vpn_client/application/repository_io.dart';
 import 'package:uni_vpn_client/application/zapret_manager_io.dart';
 import 'package:uni_vpn_client/domain/zapret_plan.dart';
 import 'package:uni_vpn_client/domain/zapret_release.dart';
@@ -132,11 +131,5 @@ try {
     await write('1.10.0', 'zapret-discord-youtube-1.10.0/bin/WinDivert64.sys');
     expect(await manager.installedVersions(), ['1.10.0', '1.9.0']);
     expect(await manager.strategies('1.10.0'), ['general.bat']);
-
-    WindowsRepository repository() =>
-        WindowsRepository(supportDirectory: () async => root);
-    await repository().saveZapretVersion('1.10.0');
-    await repository().saveZapretVersion('1.9.0');
-    expect(await repository().loadZapretVersion(), '1.9.0');
   });
 }

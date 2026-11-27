@@ -1022,9 +1022,7 @@ void main() {
     final manager = _PendingZapretUpdate()
       ..installed = '1.11.0'
       ..availableStrategies = ['general (Other).bat'];
-    final repository = MemoryRepository()
-      ..zapretVersion = '1.11.0'
-      ..zapretStrategy = 'general (Other).bat';
+    final repository = MemoryRepository()..zapretStrategy = 'general (Other).bat';
     final controller = AppController(
       repository: repository,
       backend: backend,
@@ -1045,7 +1043,6 @@ void main() {
     }
     expect(controller.zapretInstalled, pinnedZapretRelease.version);
     expect(controller.selectedZapretStrategy, isNull);
-    expect(repository.zapretVersion, pinnedZapretRelease.version);
     expect(await manager.installedVersions(), [
       pinnedZapretRelease.version,
       '1.11.0',
