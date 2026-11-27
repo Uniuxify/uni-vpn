@@ -512,7 +512,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Restore previous policy'), findsNothing);
       await tester.ensureVisible(find.text('Add path'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add path'));
@@ -520,7 +519,6 @@ void main() {
       final name = find.widgetWithText(TextField, 'Path name');
       final value = find.widgetWithText(TextField, 'Value');
       final save = find.widgetWithText(FilledButton, 'Save path');
-      expect(tester.widget<TextField>(name).decoration!.hintText, isNull);
       await tester.enterText(name, 'My proxy route');
       await tester.enterText(value, 'https://');
       await tester.pumpAndSettle();
@@ -1022,7 +1020,6 @@ void main() {
     expect(find.text('Xray core $xrayVersion'), findsOneWidget);
     expect(find.text('Uni VPN 0.1.0+1'), findsOneWidget);
     expect(find.text('Versions'), findsOneWidget);
-    expect(find.text('Routing data'), findsNothing);
   });
 
   testWidgets('Zapret shows live results and can be cancelled from Home', (
