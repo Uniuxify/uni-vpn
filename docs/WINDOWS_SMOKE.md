@@ -97,9 +97,27 @@ The test also queries Windows for the selected route to a public IPv6 address be
 
 Set `UNI_VPN_LIVE_IPV6_EGRESS_TEST=1` to add an IPv6 HTTPS probe through VLESS. It resolves one AAAA record for [the ipify IPv6 endpoint](https://www.ipify.org/), keeps that destination fixed, and verifies that the public IPv6 is different while connected and that baseline behavior returns after disconnect. The result reports statuses without printing addresses.
 
+Set `UNI_VPN_LIVE_DNS_TEST=1` to query both configured IPv4 resolvers with `nslookup` in UDP and TCP modes before Connect, while connected, and after Disconnect. This checks DNS reachability. When a managed UDP query falls through to Other with the Direct exit, the core uses TCP to the same resolver. Use the separate [physical-interface audit](#audit-plain-dns-on-a-physical-adapter) to observe packet egress.
+
+### Compare IPv6 egress on the VPS
+
 To compare the VPS path without TUN, disconnect Uni VPN, set `UNI_VPN_LIVE_TEST=1` and `UNI_VPN_LIVE_PROXY_IPV6_TEST=1`, and run `flutter test test/live_proxy_connectivity_test.dart`. The temporary loopback proxy checks IPv4 HTTPS first, then probes the ipify IPv6 hostname and the same Cloudflare HTTPS resolver through fixed IPv4 and IPv6 addresses. Curl uses a literal CONNECT destination and keeps TLS hostname validation enabled. Record the per-probe status. Clear the added variables after testing. [Cloudflare resolver endpoints](https://developers.cloudflare.com/1.1.1.1/infrastructure/network-operators/) [curl connection override](https://curl.se/docs/manpage.html#--connect-to)
 
-Set `UNI_VPN_LIVE_DNS_TEST=1` to query both configured IPv4 resolvers with `nslookup` in UDP and TCP modes before Connect, while connected, and after Disconnect. This checks DNS reachability. When a managed UDP query falls through to Other with the Direct exit, the core uses TCP to the same resolver. Use the separate [physical-interface audit](#audit-plain-dns-on-a-physical-adapter) to observe packet egress.
+If the IPv4 control passes and the fixed IPv6 destination fails through the loopback proxy, compare the same HTTPS endpoint directly from the Linux VPS, in the same network namespace as the Xray server. The following read-only probes bypass shell proxy settings, keep TLS hostname verification enabled, and discard the response body.
+
+```sh
+for address in 1.1.1.1 '[2606:4700:4700::1111]'; do
+    printf '%s\n' "$address"
+    curl --disable --noproxy '*' --max-time 12 --silent --show-error --fail \
+        --connect-to "cloudflare-dns.com:443:$address:443" \
+        --header 'accept: application/dns-json' --output /dev/null \
+        --write-out 'HTTP %{http_code}\n' \
+        'https://cloudflare-dns.com/dns-query?name=example.com&type=A'
+    printf 'curl exit %s\n' "$?"
+done
+```
+
+If direct IPv6 fails with a passing IPv4 control, check the VPS IPv6 uplink and egress policy before changing the Windows client. If both direct probes succeed while the loopback proxy fails on IPv6, inspect the server's effective VLESS routing and outbound. The two curl exit codes and HTTP statuses are enough to select the next check. Keep addresses assigned to the VPS, credentials, and server configuration out of shared results.
 
 ### Audit plain DNS on a physical adapter
 
