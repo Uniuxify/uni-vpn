@@ -675,6 +675,12 @@ class _GraphScreen extends StatelessWidget {
       ..sort((a, b) => a.priority.compareTo(b.priority));
     final conflicts = pathConflicts(controller.policy);
     final canEdit = _canEditPolicy;
+    final zapretNodes = controller.zapretInstalled == null
+        ? const <ZapretNode>[]
+        : controller.policy.availableZapretNodes;
+    final proxyNames = {
+      for (final profile in controller.profiles) profile.id: profile.name,
+    };
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -788,6 +794,26 @@ class _GraphScreen extends StatelessWidget {
               style: TextStyle(color: _muted),
             ),
           ),
+        if (zapretNodes.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const Text(
+            'Zapret nodes',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          ),
+          for (final node in zapretNodes)
+            Card(
+              color: _surface,
+              child: ListTile(
+                title: Text(node.name),
+                subtitle: Text(
+                  node.exit == ExitKind.direct
+                      ? 'Direct'
+                      : 'Proxy: ${proxyNames[node.profileId] ?? 'Profile required'}',
+                ),
+                onTap: canEdit ? () => _editZapret(context, node) : null,
+              ),
+            ),
+        ],
         const SizedBox(height: 16),
         const Text(
           'Paths',

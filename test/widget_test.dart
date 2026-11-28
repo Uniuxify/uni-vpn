@@ -343,6 +343,42 @@ void main() {
       [proxy.id, proxy.id],
     );
     expect(repository.policy.zapretNodes.single.exit, ExitKind.vless);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final nodeTile = find.widgetWithText(ListTile, 'Shared Zapret');
+    await tester.scrollUntilVisible(
+      nodeTile,
+      180,
+      maxScrolls: 8,
+      scrollable: find.byType(Scrollable).first,
+    );
+    final nodeName = find.descendant(
+      of: nodeTile,
+      matching: find.text('Shared Zapret'),
+    );
+    Focus.of(tester.element(nodeName)).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final editor = find.widgetWithText(AlertDialog, 'Edit Zapret node');
+    expect(editor, findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: editor,
+        matching: find.byType(DropdownButtonFormField<ExitKind>),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Direct').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save Zapret node'));
+    await tester.pumpAndSettle();
+    expect(repository.policy.zapretNodes.single.id, shared.id);
+    expect(repository.policy.paths.map((path) => analyzePath(path).exit.exit), [
+      ExitKind.direct,
+      ExitKind.direct,
+    ]);
   });
 
   testWidgets('essential controls fit a short scaled Windows viewport', (
