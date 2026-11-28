@@ -182,6 +182,8 @@ void main() {
       final support = await installTestCore();
       final backend = WindowsXrayBackend(supportDirectory: () async => support);
       final config = File('${support.path}/private/active-config.json');
+      const startupFailure = 'Stop the test before starting TUN.';
+      const cleanupFailure = 'Could not remove the temporary Xray configuration.';
       final deletionFailed = throwsA(
         isA<StateError>().having(
           (error) => error.message,
@@ -222,10 +224,16 @@ try {
                     .timeout(const Duration(seconds: 10)),
                 'locked',
               );
-              throw StateError('Stop the test before starting TUN.');
+              throw StateError(startupFailure);
             },
           ),
-          deletionFailed,
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              allOf(contains(startupFailure), contains(cleanupFailure)),
+            ),
+          ),
         );
         expect(await config.exists(), isTrue);
         await expectLater(backend.disconnect(), deletionFailed);

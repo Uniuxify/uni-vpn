@@ -16,15 +16,7 @@ class ActiveConfigFile {
     }
   }
 
-  Future<T> use<T>(
-    String content,
-    Future<T> Function(String path) action,
-  ) async {
-    try {
-      await file.writeAsString(content, flush: true);
-      return await action(file.path);
-    } finally {
-      await removeStale();
-    }
+  Future<void> write(String content) async {
+    await file.writeAsString(content, flush: true);
   }
 }

@@ -146,76 +146,70 @@ class WindowsXrayBackend
     final activeConfig = await _activeConfig();
     _configFile = activeConfig;
     try {
-      await activeConfig.use(jsonEncode(effectiveConfiguration), (path) async {
-        checkCancelled();
-        final validation = await _startProcess(executable, [
-          'run',
-          '-test',
-          '-c',
-          path,
-        ]);
-        _process = validation;
-        unawaited(coreDiagnostics.consume(validation.stdout));
-        unawaited(coreDiagnostics.consume(validation.stderr));
-        final int validationCode;
-        try {
-          validationCode = await untilCancelled(validation.exitCode).timeout(
-            _validationTimeout,
-            onTimeout: () => throw StateError(
-              'Xray configuration validation timed out. Retry Connect.',
-            ),
+      await activeConfig.write(jsonEncode(effectiveConfiguration));
+      final path = activeConfig.file.path;
+      checkCancelled();
+      final validation = await _startProcess(executable, [
+        'run',
+        '-test',
+        '-c',
+        path,
+      ]);
+      _process = validation;
+      unawaited(coreDiagnostics.consume(validation.stdout));
+      unawaited(coreDiagnostics.consume(validation.stderr));
+      final validationCode = await untilCancelled(validation.exitCode).timeout(
+        _validationTimeout,
+        onTimeout: () => throw StateError(
+          'Xray configuration validation timed out. Retry Connect.',
+        ),
+      );
+      _process = null;
+      if (validationCode != 0) {
+        throw StateError('Xray rejected the generated configuration.');
+      }
+      checkCancelled();
+      await beforeNetworking?.call();
+      checkCancelled();
+      final process = await _startProcess(executable, ['run', '-c', path]);
+      _process = process;
+      process.exitCode.then((code) {
+        if (!identical(_process, process)) return;
+        if (_ready) {
+          _unexpectedExits.add(
+            'Xray stopped unexpectedly (exit code $code). Routing is no longer active.',
           );
-        } catch (_) {
-          await stopOwnedProcess(validation, 'Xray validation');
-          _process = null;
-          rethrow;
+        } else {
+          _earlyExitCode = code;
         }
-        _process = null;
-        if (validationCode != 0) {
-          throw StateError('Xray rejected the generated configuration.');
-        }
-        checkCancelled();
-        await beforeNetworking?.call();
-        checkCancelled();
-        final process = await _startProcess(executable, ['run', '-c', path]);
-        _process = process;
-        process.exitCode.then((code) {
-          if (!identical(_process, process)) return;
-          if (_ready) {
-            _unexpectedExits.add(
-              'Xray stopped unexpectedly (exit code $code). Routing is no longer active.',
-            );
-          } else {
-            _earlyExitCode = code;
-          }
-        });
-        unawaited(coreDiagnostics.consume(process.stdout));
-        unawaited(coreDiagnostics.consume(process.stderr));
-        final exitedEarly = await untilCancelled(
-          Future.any<bool>([
-            process.exitCode.then((_) => true),
-            Future<bool>.delayed(const Duration(seconds: 2), () => false),
-          ]),
-        );
-        if (exitedEarly) {
-          throw StateError(
-            'Xray stopped during startup. Check administrator rights and TUN availability.',
-          );
-        }
-        await untilCancelled(
-          checkConnectionHealth(probePort, useVless: useVless),
-        );
-        checkCancelled();
-        await WindowsTunReadiness().verify(
-          cancellation: cancellation,
-          trackQuery: (process) => _startupRouteQuery = process,
-        );
-        checkCancelled();
-        if (_earlyExitCode != null) {
-          throw StateError('Xray stopped before connection became ready.');
-        }
-        _ready = true;
       });
+      unawaited(coreDiagnostics.consume(process.stdout));
+      unawaited(coreDiagnostics.consume(process.stderr));
+      final exitedEarly = await untilCancelled(
+        Future.any<bool>([
+          process.exitCode.then((_) => true),
+          Future<bool>.delayed(const Duration(seconds: 2), () => false),
+        ]),
+      );
+      if (exitedEarly) {
+        throw StateError(
+          'Xray stopped during startup. Check administrator rights and TUN availability.',
+        );
+      }
+      await untilCancelled(
+        checkConnectionHealth(probePort, useVless: useVless),
+      );
+      checkCancelled();
+      await WindowsTunReadiness().verify(
+        cancellation: cancellation,
+        trackQuery: (process) => _startupRouteQuery = process,
+      );
+      checkCancelled();
+      if (_earlyExitCode != null) {
+        throw StateError('Xray stopped before connection became ready.');
+      }
+      _ready = true;
+      await activeConfig.removeStale();
       _configFile = null;
       checkCancelled();
       _monitor = ConnectionMonitor(
@@ -231,8 +225,12 @@ class WindowsXrayBackend
           }
         },
       );
-    } catch (_) {
-      await disconnect();
+    } catch (startupError) {
+      try {
+        await disconnect();
+      } catch (cleanupError) {
+        throw StateError('$startupError\nCleanup failed: $cleanupError');
+      }
       rethrow;
     }
   }
