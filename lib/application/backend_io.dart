@@ -25,12 +25,15 @@ class WindowsXrayBackend
   WindowsXrayBackend({
     Future<Directory> Function()? supportDirectory,
     XrayProcessStarter? startProcess,
+    WindowsTunReadiness? tunReadiness,
     this._validationTimeout = const Duration(seconds: 15),
   }) : _supportDirectory = supportDirectory ?? getApplicationSupportDirectory,
-       _startProcess = startProcess ?? _startXray;
+       _startProcess = startProcess ?? _startXray,
+       _tunReadiness = tunReadiness ?? WindowsTunReadiness();
 
   final Future<Directory> Function() _supportDirectory;
   final XrayProcessStarter _startProcess;
+  final WindowsTunReadiness _tunReadiness;
   final Duration _validationTimeout;
   @override
   final coreDiagnostics = CoreDiagnostics();
@@ -200,7 +203,7 @@ class WindowsXrayBackend
         checkConnectionHealth(probePort, useVless: useVless),
       );
       checkCancelled();
-      await WindowsTunReadiness().verify(
+      await _tunReadiness.verify(
         cancellation: cancellation,
         trackQuery: (process) => _startupRouteQuery = process,
       );
@@ -215,7 +218,7 @@ class WindowsXrayBackend
       _monitor = ConnectionMonitor(
         probe: () async {
           await checkConnectionHealth(probePort, useVless: useVless);
-          await WindowsTunReadiness().verify();
+          await _tunReadiness.verify();
         },
         onFailure: () {
           if (_ready) {

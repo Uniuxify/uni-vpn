@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/backend_io.dart';
 import 'package:uni_vpn_client/application/process_shutdown_io.dart';
+import 'package:uni_vpn_client/application/tun_readiness_io.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
 import 'package:uni_vpn_client/domain/health_probe.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
@@ -35,6 +36,64 @@ void main() {
     }
     return support;
   }
+
+  test(
+    'Windows backend removes the temporary config while Xray is still running',
+    () async {
+      final support = await installTestCore();
+      final file = File('${support.path}/private/active-config.json');
+      late Process runningCore;
+      late int healthPort;
+      final backend = WindowsXrayBackend(
+        supportDirectory: () async => support,
+        tunReadiness: WindowsTunReadiness(
+          readSnapshot: (name) async {
+            expect(await file.exists(), isTrue);
+            return jsonEncode({
+              'up': true,
+              'hasDefaultRoute': true,
+              'bestRouteInterface': name,
+              'secondaryDnsRouteInterface': name,
+              'hasIPv6DefaultRoute': true,
+              'bestIPv6RouteInterface': name,
+              'dnsServers': ['1.1.1.1', '8.8.8.8'],
+            });
+          },
+        ),
+        startProcess: (executable, arguments) async {
+          final startsTraffic = !arguments.contains('-test');
+          if (startsTraffic) {
+            final config = jsonDecode(await file.readAsString());
+            healthPort = config['inbounds'].single['port'] as int;
+          }
+          final process = await Process.start(
+            executable.path,
+            arguments,
+            workingDirectory: executable.parent.path,
+          );
+          if (startsTraffic) runningCore = process;
+          return process;
+        },
+      );
+      addTearDown(backend.coreDiagnostics.dispose);
+      final configuration = compileXrayConfig(const RoutingPolicy(), []);
+      configuration['inbounds'] = <Map<String, Object?>>[];
+      try {
+        await backend.connect(configuration);
+        expect(await file.exists(), isFalse);
+        final socket = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          healthPort,
+          timeout: const Duration(seconds: 2),
+        );
+        socket.destroy();
+      } finally {
+        await backend.disconnect();
+      }
+      await runningCore.exitCode.timeout(const Duration(seconds: 2));
+    },
+    skip: skipInstalledBackend,
+  );
 
   test(
     'Windows backend rejects invalid configuration before networking',

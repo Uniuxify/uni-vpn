@@ -66,6 +66,8 @@ On 2026-11-27, the project owner reported successful manual checks of Discord th
 
 ## Deterministic checks
 
+The Windows Xray backend now has a successful startup test with the pinned executable. A supplied route snapshot stands in for the Windows TUN adapter; Xray validation, its loopback listener and health request, the restricted configuration file, and process shutdown are real. The test verifies that startup has removed the configuration while the listener still accepts connections, then that Disconnect stops the owned process. Skipping configuration removal failed the file-existence assertion. Restoring the call passed all six core tests.
+
 The Xray backend lock test used a real Windows file handle to prevent temporary configuration removal after a controlled startup failure. The previous code reported the file lock and lost the startup cause. The revised path reports both errors, keeps the file tracked while locked, and removes it when Disconnect is retried after the lock is released. Disabling file deletion also failed the temporary-file existence assertion. Restoring deletion passed both file tests. Analysis, 39 focused tests, and all 200 default tests passed with six optional cases skipped. The controlled failure ran after real Xray validation and before system TUN startup.
 
 The shared Zapret routing widget test now returns from the canvas to Routing, focuses the shared node in the list, and uses Enter to open its editor. It changes the exit from a named VLESS proxy to Direct and checks that both attached paths changed while the node kept its identity. The old UI could not locate the list item. The same test passed after adding the list using the existing node editor.
