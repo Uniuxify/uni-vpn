@@ -56,6 +56,8 @@ At source revision `5bdca35`, `flutter analyze --no-pub` reported no issues and 
 
 After the owner closed the portable release, the native Debug smoke passed 10 scenarios with `flutter test --no-pub integration_test/app_smoke_test.dart -d windows --reporter expanded`. These included routing profile persistence, graph editing, the Connect and Cancel controls with an offline backend, the live viewer with a loopback Xray process, and isolated Windows credential storage. Both opt-in component installer scenarios were skipped. The run included removal of the unused legacy policy restore code. Static analysis, all 34 focused controller and persistence tests, and all 200 tests in the default suite also passed. Six opt-in cases in the default suite were skipped.
 
+MSVC `dumpbin /dependents` shows that the Release executable and secure-storage plugin import `MSVCP140.dll`, `VCRUNTIME140.dll`, and `VCRUNTIME140_1.dll`. The development machine has the x64 v14 runtime installed and the portable archive does not contain these libraries. The bundled setup guide now lists the prerequisite before startup. A startup pass on the development machine establishes no result for a Windows installation without this runtime. [Microsoft Visual C++ Redistributable requirements](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+
 ## Manual service acceptance
 
 On 2026-11-27, the project owner reported successful manual checks of Discord through Zapret and through Proxy, plus ordinary proxy use including YouTube. Treat these tested scenarios as working unless a subsequent user report or test provides contrary evidence. Earlier Discord troubleshooting entries below are historical observations.
