@@ -12,6 +12,16 @@ import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 
+String _readySnapshot(String name) => jsonEncode({
+  'up': true,
+  'hasDefaultRoute': true,
+  'bestRouteInterface': name,
+  'secondaryDnsRouteInterface': name,
+  'hasIPv6DefaultRoute': true,
+  'bestIPv6RouteInterface': name,
+  'dnsServers': ['1.1.1.1', '8.8.8.8'],
+});
+
 void main() {
   final executable = File('runtime/xray/v26.10.31/xray.exe');
   final skipInstalledBackend =
@@ -49,15 +59,7 @@ void main() {
         tunReadiness: WindowsTunReadiness(
           readSnapshot: (name) async {
             expect(await file.exists(), isTrue);
-            return jsonEncode({
-              'up': true,
-              'hasDefaultRoute': true,
-              'bestRouteInterface': name,
-              'secondaryDnsRouteInterface': name,
-              'hasIPv6DefaultRoute': true,
-              'bestIPv6RouteInterface': name,
-              'dnsServers': ['1.1.1.1', '8.8.8.8'],
-            });
+            return _readySnapshot(name);
           },
         ),
         startProcess: (executable, arguments) async {
@@ -91,6 +93,65 @@ void main() {
         await backend.disconnect();
       }
       await runningCore.exitCode.timeout(const Duration(seconds: 2));
+    },
+    skip: skipInstalledBackend,
+  );
+
+  test(
+    'Disconnect stops a running health route query before returning',
+    () async {
+      final support = await installTestCore();
+      final ticks = StreamController<void>.broadcast();
+      final queryStarted = Completer<void>();
+      Process? healthQuery;
+      var startupQuery = true;
+      var queryExited = false;
+      final backend = WindowsXrayBackend(
+        supportDirectory: () async => support,
+        healthTicks: ticks.stream,
+        tunReadiness: WindowsTunReadiness(
+          startProcess: (_) async {
+            final isStartup = startupQuery;
+            startupQuery = false;
+            final child = await Process.start(
+              'powershell.exe',
+              [
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                isStartup
+                    ? r'[Console]::WriteLine($env:UNI_VPN_TEST_ROUTE_SNAPSHOT)'
+                    : 'Start-Sleep -Seconds 30',
+              ],
+              environment: {
+                'UNI_VPN_TEST_ROUTE_SNAPSHOT': _readySnapshot('uni-vpn'),
+              },
+            );
+            if (!isStartup) {
+              healthQuery = child;
+              unawaited(child.exitCode.then((_) => queryExited = true));
+              queryStarted.complete();
+            }
+            return child;
+          },
+        ),
+      );
+      addTearDown(backend.coreDiagnostics.dispose);
+      final config = compileXrayConfig(const RoutingPolicy(), []);
+      config['inbounds'] = <Map<String, Object?>>[];
+      try {
+        await backend.connect(config);
+        ticks.add(null);
+        await queryStarted.future.timeout(const Duration(seconds: 5));
+        await backend.disconnect().timeout(const Duration(seconds: 5));
+        expect(queryExited, isTrue);
+      } finally {
+        await backend.disconnect();
+        await ticks.close();
+        if (healthQuery case final child?) {
+          await stopOwnedProcess(child, 'Test health query');
+        }
+      }
     },
     skip: skipInstalledBackend,
   );

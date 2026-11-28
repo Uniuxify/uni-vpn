@@ -26,6 +26,7 @@ class WindowsXrayBackend
     Future<Directory> Function()? supportDirectory,
     XrayProcessStarter? startProcess,
     WindowsTunReadiness? tunReadiness,
+    this._healthTicks,
     this._validationTimeout = const Duration(seconds: 15),
   }) : _supportDirectory = supportDirectory ?? getApplicationSupportDirectory,
        _startProcess = startProcess ?? _startXray,
@@ -34,12 +35,14 @@ class WindowsXrayBackend
   final Future<Directory> Function() _supportDirectory;
   final XrayProcessStarter _startProcess;
   final WindowsTunReadiness _tunReadiness;
+  final Stream<void>? _healthTicks;
   final Duration _validationTimeout;
   @override
   final coreDiagnostics = CoreDiagnostics();
   Process? _process;
-  Process? _startupRouteQuery;
+  Process? _routeQuery;
   ConnectionMonitor? _monitor;
+  ({Completer<void> cancel, Future<void> finished})? _healthRouteCheck;
   ActiveConfigFile? _configFile;
   Completer<void>? _startupCancellation;
   bool _ready = false;
@@ -90,7 +93,7 @@ class WindowsXrayBackend
       throw StateError('This backend is available on Windows only.');
     }
     if (_process != null ||
-        _startupRouteQuery != null ||
+        _routeQuery != null ||
         _startupCancellation != null) {
       throw StateError('Xray is already running or starting.');
     }
@@ -205,7 +208,7 @@ class WindowsXrayBackend
       checkCancelled();
       await _tunReadiness.verify(
         cancellation: cancellation,
-        trackQuery: (process) => _startupRouteQuery = process,
+        trackQuery: (process) => _routeQuery = process,
       );
       checkCancelled();
       if (_earlyExitCode != null) {
@@ -215,10 +218,28 @@ class WindowsXrayBackend
       await activeConfig.removeStale();
       _configFile = null;
       checkCancelled();
-      _monitor = ConnectionMonitor(
+      late final ConnectionMonitor monitor;
+      monitor = ConnectionMonitor(
+        ticks: _healthTicks,
         probe: () async {
           await checkConnectionHealth(probePort, useVless: useVless);
-          await _tunReadiness.verify();
+          if (!identical(_monitor, monitor)) return;
+          if (_routeQuery != null) {
+            throw StateError(
+              'The previous Windows route check is still running.',
+            );
+          }
+          final cancel = Completer<void>();
+          final finished = _tunReadiness.verify(
+            cancellation: cancel,
+            trackQuery: (process) => _routeQuery = process,
+          );
+          _healthRouteCheck = (cancel: cancel, finished: finished);
+          try {
+            await finished;
+          } finally {
+            _healthRouteCheck = null;
+          }
         },
         onFailure: () {
           if (_ready) {
@@ -228,6 +249,7 @@ class WindowsXrayBackend
           }
         },
       );
+      _monitor = monitor;
     } catch (startupError) {
       try {
         await disconnect();
@@ -241,17 +263,29 @@ class WindowsXrayBackend
   @override
   Future<void> disconnect() async {
     _ready = false;
-    await _monitor?.stop();
+    final monitor = _monitor;
     _monitor = null;
+    final healthCheck = _healthRouteCheck;
+    if (healthCheck != null && !healthCheck.cancel.isCompleted) {
+      healthCheck.cancel.complete();
+    }
+    await monitor?.stop();
+    if (healthCheck != null) {
+      try {
+        await healthCheck.finished;
+      } catch (_) {
+        // A query that failed to stop remains tracked for the retry below.
+      }
+    }
     final process = _process;
     if (process != null) {
       await stopOwnedProcess(process, 'Xray');
       _process = null;
     }
-    final routeQuery = _startupRouteQuery;
+    final routeQuery = _routeQuery;
     if (routeQuery != null) {
       await stopOwnedProcess(routeQuery, 'Windows route check');
-      _startupRouteQuery = null;
+      _routeQuery = null;
     }
     await _configFile?.removeStale();
     _configFile = null;
