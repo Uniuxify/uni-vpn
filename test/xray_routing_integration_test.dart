@@ -92,14 +92,14 @@ void main() {
             ], ExitKind.block),
             path('Allow by domain or IP', 20, [
               const Condition(ConditionKind.domain, 'either.test'),
-              const Condition(ConditionKind.cidr, ' 198.51.100.0/24 '),
+              const Condition(ConditionKind.cidr, ' 198.051.100.0/0x18 '),
             ], ExitKind.direct),
             path('Block by domain or IP', 25, [
               const Condition(
                 ConditionKind.domain,
                 'domain-only.block-probe.test',
               ),
-              const Condition(ConditionKind.ip, '203.0.113.44'),
+              const Condition(ConditionKind.ip, '203.000.113.44'),
             ], ExitKind.block),
             path('Permit the remaining block probes', 30, [
               const Condition(ConditionKind.domainSuffix, 'block-probe.test'),

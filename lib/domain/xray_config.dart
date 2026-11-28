@@ -1,9 +1,21 @@
+import 'ip_address.dart';
 import 'policy.dart';
 import 'profile.dart';
 import 'service_groups.dart';
 
 const _tunDnsServers = ['1.1.1.1', '8.8.8.8'];
 const _directDnsTag = 'direct-dns-tcp';
+
+String _xrayIpMatch(String value) {
+  final parts = value.split('/');
+  var address = parts.first;
+  if (address.contains('.')) {
+    final ipv4Start = address.lastIndexOf(':') + 1;
+    final octets = parseIpAddress(address.substring(ipv4Start))!;
+    address = '${address.substring(0, ipv4Start)}${octets.join('.')}';
+  }
+  return parts.length == 1 ? address : '$address/${int.parse(parts.last)}';
+}
 
 Map<String, List<String>> _fieldForCondition(Condition condition) {
   final value = condition.matchValue;
@@ -24,7 +36,7 @@ Map<String, List<String>> _fieldForCondition(Condition condition) {
       'domain': ['geosite:$value'],
     },
     ConditionKind.ip || ConditionKind.cidr => {
-      'ip': [value],
+      'ip': [_xrayIpMatch(value)],
     },
     ConditionKind.geoip => {
       'ip': ['geoip:$value'],
