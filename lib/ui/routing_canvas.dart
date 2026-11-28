@@ -89,6 +89,47 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
 
   static const _nodeSize = Size(170, 64);
 
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_revealFocusedControl);
+  }
+
+  void _revealFocusedControl() {
+    if (_draggingNode) return;
+    final viewport = _viewport.currentContext?.findRenderObject();
+    final control = FocusManager.instance.primaryFocus?.context
+        ?.findRenderObject();
+    if (viewport is! RenderBox ||
+        control is! RenderBox ||
+        !viewport.hasSize ||
+        !control.hasSize) {
+      return;
+    }
+    var ancestor = control.parent;
+    while (ancestor != null && ancestor != viewport) {
+      ancestor = ancestor.parent;
+    }
+    if (ancestor == null) return;
+
+    final bounds = MatrixUtils.transformRect(
+      control.getTransformTo(viewport),
+      Offset.zero & control.size,
+    );
+    double reveal(double start, double end, double available) {
+      if (start < 0 || end - start > available) return -start;
+      return end > available ? available - end : 0;
+    }
+
+    final dx = reveal(bounds.left, bounds.right, viewport.size.width);
+    final dy = reveal(bounds.top, bounds.bottom, viewport.size.height);
+    if (dx == 0 && dy == 0) return;
+    final transform = Matrix4.copy(_transform.value);
+    final translation = transform.getTranslation();
+    _transform.value = transform
+      ..setTranslationRaw(translation.x + dx, translation.y + dy, 0);
+  }
+
   void _zoom(double factor) {
     final size = _viewport.currentContext!.size!;
     final center = Offset(size.width / 2, size.height / 2);
@@ -110,6 +151,7 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_revealFocusedControl);
     _transform.dispose();
     super.dispose();
   }

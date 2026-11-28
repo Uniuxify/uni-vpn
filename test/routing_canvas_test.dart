@@ -1,9 +1,56 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:uni_vpn_client/domain/policy.dart';
 import 'package:uni_vpn_client/ui/routing_canvas.dart';
 
 void main() {
+  testWidgets('Tab brings an off-screen graph node into view for editing', (
+    tester,
+  ) async {
+    final path = createPath(
+      name: 'Example',
+      conditions: const [Condition(ConditionKind.domain, 'example.com')],
+      exit: ExitKind.direct,
+      priority: 0,
+    );
+    final selector = analyzePath(path).selector.id;
+    RoutePath? edited;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 360,
+            child: RoutingCanvas(
+              policy: RoutingPolicy(paths: [path]).withNodePosition(
+                selector,
+                const NodePosition(720, 220),
+              ),
+              profiles: const [],
+              onMove: (_, _) async {},
+              onEdit: (value) => edited = value,
+              onReconnect: (_, _, _) async {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final viewport = find.byType(InteractiveViewer);
+    final node = find.byKey(ValueKey('canvas-node:$selector'));
+    expect(tester.getRect(viewport).overlaps(tester.getRect(node)), isFalse);
+
+    final buttonFocus = Focus.of(tester.element(find.text(path.name)));
+    for (var step = 0; step < 12 && !buttonFocus.hasFocus; step++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+    }
+    expect(buttonFocus.hasFocus, isTrue);
+    expect(node.hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(edited?.id, path.id);
+  });
+
   for (final zapret in [false, true]) {
     testWidgets(
       'Dragging an exit connection ${zapret ? 'rejects an incompatible Zapret route' : 'changes the visible saved route'}',
