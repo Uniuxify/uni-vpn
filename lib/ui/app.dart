@@ -528,6 +528,37 @@ class _GraphScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _resetProfile(BuildContext context) async {
+    final profile = controller.routingProfiles.firstWhere(
+      (profile) => profile.id == controller.activeRoutingProfileId,
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Reset ${profile.name}?'),
+        content: const Text(
+          'Restore the built-in rules and node positions for this profile?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reset profile'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await controller.resetRoutingProfile(profile.id);
+    } catch (error) {
+      if (context.mounted) _showError(context, error);
+    }
+  }
+
   Future<void> _move(
     BuildContext context,
     RoutePath path,
@@ -714,6 +745,12 @@ class _GraphScreen extends StatelessWidget {
                 ),
               ),
             ),
+            if (controller.activeRoutingProfileIsBuiltIn)
+              IconButton(
+                tooltip: 'Reset profile',
+                icon: const Icon(Icons.restore),
+                onPressed: canEdit ? () => _resetProfile(context) : null,
+              ),
             IconButton(
               tooltip: 'Add routing profile',
               icon: const Icon(Icons.add),

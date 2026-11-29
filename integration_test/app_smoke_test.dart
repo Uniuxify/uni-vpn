@@ -260,7 +260,7 @@ void main() {
   );
 
   testWidgets(
-    'Fresh Windows selects Standard and shows its missing dependencies',
+    'Fresh Windows offers three built-in profiles and resets edits on confirmation',
     (tester) async {
       final root = await Directory.systemTemp.createTemp(
         'uni-vpn-standard-smoke-',
@@ -273,7 +273,7 @@ void main() {
         backend: _OfflineBackend(),
         zapretManager: zapret,
         xrayInstaller: MemoryXrayInstaller(),
-        includeStandardRouting: true,
+        includeBuiltInRouting: true,
       );
       addTearDown(controller.dispose);
       await controller.initialize();
@@ -281,6 +281,7 @@ void main() {
         (await repository.loadRoutingProfiles())?.activeId,
         standardRoutingId,
       );
+      await controller.moveCanvasNode('pc', const NodePosition(25, 45));
       await tester.pumpWidget(UniVpnApp(controller: controller));
       await tester.tap(find.byKey(const Key('connectionButton')));
       await tester.pumpAndSettle();
@@ -297,7 +298,40 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Standard'), findsOneWidget);
+      expect(find.text('Smart Routing'), findsOneWidget);
+      final picker = find.byType(DropdownButton<String>);
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      expect(find.text('Zapret Only'), findsOneWidget);
+      await tester.tap(find.text('All Proxy'));
+      await tester.pumpAndSettle();
+      expect(controller.activeRoutingProfileId, allProxyRoutingId);
+      await controller.savePolicy(const RoutingPolicy(defaultExit: ExitKind.block));
+      await controller.moveCanvasNode('pc', const NodePosition(45, 60));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Reset profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(controller.policy.defaultExit, ExitKind.block);
+      await tester.tap(find.byTooltip('Reset profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Reset profile'));
+      await tester.pumpAndSettle();
+      final restored = (await repository.loadRoutingProfiles())!;
+      expect(restored.activeId, allProxyRoutingId);
+      expect(
+        restored.active.policy.toJson(),
+        builtInRoutingPolicy(allProxyRoutingId).toJson(),
+      );
+      expect(
+        restored.select(standardRoutingId).active.policy.nodePositions['pc']?.x,
+        25,
+      );
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Smart Routing'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Expand graph'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Fit graph'));

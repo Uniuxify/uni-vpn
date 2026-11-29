@@ -18,6 +18,72 @@ final _proxy = parseVlessUri(
 
 void main() {
   test(
+    'All Proxy and Zapret Only compile their own exits and service paths',
+    () {
+      final catalog = withBuiltInRouting(proxyId: _proxy.id);
+      expect(catalog.profiles.map((profile) => profile.name), [
+        'All Proxy',
+        'Zapret Only',
+        'Smart Routing',
+      ]);
+      final allProxy = catalog.select(allProxyRoutingId).active.policy;
+      final config = compileXrayConfig(allProxy, [_proxy]);
+      final routes =
+          (config['routing'] as Map<String, Object?>)['rules'] as List;
+      expect(routes.single['outboundTag'], 'vless:${_proxy.id}');
+      expect(ZapretPlan.fromPolicy(allProxy), isNull);
+
+      final zapretOnly = catalog.select(zapretOnlyRoutingId).active.policy;
+      expect(zapretOnly.defaultExit, ExitKind.direct);
+      expect(zapretOnly.paths.map((path) => path.name), ['Discord', 'YouTube']);
+      for (final (host, path) in [
+        ('discord.com', 'Discord'),
+        ('youtube.com', 'YouTube'),
+      ]) {
+        final winner = inspectRoute(zapretOnly, domain: host).winner!;
+        expect(winner.name, path);
+        expect(
+          analyzePath(winner).processor?.id,
+          zapretOnly.zapretNodes.single.id,
+        );
+        expect(analyzePath(winner).exit.exit, ExitKind.direct);
+      }
+      expect(inspectRoute(zapretOnly, domain: 'example.com').winner, isNull);
+    },
+  );
+
+  test('migration keeps the edited Standard graph and resolves a reserved name collision', () {
+    const customId = 'routing-5';
+    final savedPolicy = const RoutingPolicy(defaultExit: ExitKind.block)
+        .withNodePosition('pc', const NodePosition(20, 40));
+    final saved = RoutingProfiles(
+      activeId: standardRoutingId,
+      profiles: [
+        NamedRoutingProfile(
+          id: standardRoutingId,
+          name: 'Standard',
+          policy: savedPolicy,
+        ),
+        const NamedRoutingProfile(
+          id: customId,
+          name: 'All Proxy',
+          policy: RoutingPolicy(),
+        ),
+      ],
+    );
+    final restored = withBuiltInRouting(existing: saved, proxyId: _proxy.id);
+    expect(restored.activeId, standardRoutingId);
+    expect(restored.active.name, 'Smart Routing');
+    expect(restored.active.policy, same(savedPolicy));
+    expect(restored.select(customId).active.name, 'All Proxy (Custom)');
+    expect(
+      restored.select(allProxyRoutingId).active.policy.defaultProfileId,
+      _proxy.id,
+    );
+    expect(withBuiltInRouting(existing: restored), same(restored));
+  });
+
+  test(
     'Standard compiles each source alternative and routes Other to VLESS',
     () {
       final policy = standardRoutingPolicy(proxyId: _proxy.id);
@@ -73,7 +139,7 @@ void main() {
   test(
     'Fresh Standard requires a proxy while legacy routing stays selected',
     () {
-      final fresh = withStandardRouting();
+      final fresh = withBuiltInRouting();
       expect(fresh.activeId, standardRoutingId);
       expect(fresh.active.policy.defaultExit, ExitKind.vless);
       expect(
@@ -87,14 +153,14 @@ void main() {
         ),
       );
       final legacy = const RoutingPolicy(defaultExit: ExitKind.block);
-      final migrated = withStandardRouting(legacy: legacy, proxyId: _proxy.id);
+      final migrated = withBuiltInRouting(legacy: legacy, proxyId: _proxy.id);
       expect(migrated.activeId, legacyRoutingProfileId);
       expect(migrated.active.policy.defaultExit, ExitKind.block);
       expect(
         migrated.select(standardRoutingId).active.policy.defaultProfileId,
         _proxy.id,
       );
-      expect(withStandardRouting(existing: migrated), same(migrated));
+      expect(withBuiltInRouting(existing: migrated), same(migrated));
     },
   );
 

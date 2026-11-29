@@ -93,14 +93,20 @@ Build an open-source Windows desktop client that makes traffic routing understan
 - DNS, IPv4/IPv6, sniffing, QUIC/UDP, and applications using their own encrypted DNS can affect matching. The application must show limitations rather than imply perfect domain identification.
 - UDP DNS requests from the Windows TUN to its configured resolvers use TCP upstream when they fall through to Other with the Direct exit. Explicit routes take precedence. The resolver addresses and the selected route stay the same.
 - The live traffic viewer can filter by selected route and by destination substring, including a hostname, IP, port, or transport prefix. Direct and Proxy have separate options from their Zapret chains. The Xray events filter shows classified connection events. An empty view shows the off state when disconnected and No records while connected or when a filter has no matches. Changing the filters leaves buffered traffic intact.
-- Apply only policies that pass graph, schema, rule-data, and backend validation. The Routing screen uses named profiles and has no manual previous-policy restore action.
+- Apply only policies that pass graph, schema, rule-data, and backend validation. After confirmation, Reset profile restores the selected built-in profile's rules, order, and node positions. Reset is available while disconnected. If the preset uses VLESS for Other, keep its valid proxy selection or use the most recent available proxy profile. Leave Other unassigned if no proxy is available.
 - The route editor shows validation errors below the relevant field when it loses focus, including category errors from the installed Xray data. Ignore results for fields edited or removed while a check was pending. Use grey placeholder text and Path name as the empty name label. Selecting VLESS proxy initially selects the most recently added available proxy profile. Zapret is selected by connecting to a processor node.
 
-### Standard routing profile
+### Built-in routing profiles
 
-Base the initial profile on the supplied v2rayN routing example. Send YouTube and Discord through Zapret to Direct once Zapret is installed. Block the advertising geosite. Keep Twitch and DeepSeek as alternatives on one Direct path. Preserve the supplied direct IP, private, and Russian routes. Send Other through a proxy and require a profile selection when no proxy is available.
+- **All Proxy** routes Other through the selected VLESS proxy and has no explicit paths.
+- **Zapret Only** routes Discord and YouTube through one Zapret node to Direct. Other uses Direct.
+- **Smart Routing** is the existing Standard graph. It retains the same ID when an old installation upgrades. New installations select it by default.
 
-Retain the BitTorrent direct rule and the case-sensitive executable-name alternatives for Battle.net and Hearthstone. Xray must identify the protocol or local process for these rules to match. Standard uses Uni VPN's Windows TUN DNS settings.
+Built-in profiles are editable and permanent. Upgrades add missing presets and preserve saved rules, layout, and the selected profile. If a custom profile already uses a reserved name, add a unique Custom suffix to its name while preserving its ID and policy.
+
+Base Smart Routing on the supplied v2rayN routing example. Send YouTube and Discord through Zapret to Direct once Zapret is installed. Block the advertising geosite. Keep Twitch and DeepSeek as alternatives on one Direct path. Preserve the supplied direct IP, private, and Russian routes. Send Other through a proxy and require a profile selection when no proxy is available.
+
+Retain the BitTorrent direct rule and the case-sensitive executable-name alternatives for Battle.net and Hearthstone. Xray must identify the protocol or local process for these rules to match. Smart Routing uses Uni VPN's Windows TUN DNS settings.
 
 ### Reference graph
 

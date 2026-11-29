@@ -74,6 +74,8 @@ On 2026-11-27, the project owner reported successful manual checks of Discord th
 
 ## Deterministic checks
 
+Built-in routing profile tests check the All Proxy fallback, both Zapret Only service paths, and migration of an edited Standard graph. Replacing Zapret Only with an empty policy failed its service-path assertion. Replacing the saved Standard policy with the factory policy failed the migration assertion. The native Windows smoke edits All Proxy, cancels one reset, confirms the next reset, and checks persisted state for both All Proxy and Smart Routing. Making reset return the unchanged catalog failed because the saved Block exit remained where VLESS was expected. These scenarios use local test data and do not start TUN.
+
 An isolated Windows test starts the pinned Xray with its loopback health listener and starts a real sleeping PowerShell process in place of a periodic route query. On the old backend, Disconnect returned with that child still running. After tracking and cancelling the health query, the child had exited by the time Disconnect returned. The fixture supplies a startup route snapshot and leaves Windows routing unchanged.
 
 The Windows Xray backend now has a successful startup test with the pinned executable. A supplied route snapshot stands in for the Windows TUN adapter; Xray validation, its loopback listener and health request, the restricted configuration file, and process shutdown are real. The test verifies that startup has removed the configuration while the listener still accepts connections, then that Disconnect stops the owned process. Skipping configuration removal failed the file-existence assertion. Restoring the call passed all six core tests.

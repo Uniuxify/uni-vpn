@@ -2,17 +2,32 @@ import 'policy.dart';
 import 'routing_profiles.dart';
 
 const standardRoutingId = 'builtin-standard';
+const allProxyRoutingId = 'builtin-all-proxy';
+const zapretOnlyRoutingId = 'builtin-zapret-only';
 
-RoutingProfiles withStandardRouting({
+const builtInRoutingNames = {
+  allProxyRoutingId: 'All Proxy',
+  zapretOnlyRoutingId: 'Zapret Only',
+  standardRoutingId: 'Smart Routing',
+};
+
+RoutingPolicy builtInRoutingPolicy(String id, {String? proxyId}) =>
+    switch (id) {
+      allProxyRoutingId => RoutingPolicy(
+        defaultExit: ExitKind.vless,
+        defaultProfileId: proxyId,
+      ),
+      zapretOnlyRoutingId => _zapretOnlyPolicy(),
+      standardRoutingId => standardRoutingPolicy(proxyId: proxyId),
+      _ => throw StateError('Only built-in routing profiles can be reset.'),
+    };
+
+RoutingProfiles withBuiltInRouting({
   RoutingProfiles? existing,
   RoutingPolicy? legacy,
   String? proxyId,
 }) {
-  if (existing != null &&
-      existing.profiles.any((profile) => profile.id == standardRoutingId)) {
-    return existing;
-  }
-  final profiles =
+  final saved =
       existing?.profiles ??
       [
         if (legacy != null)
@@ -22,23 +37,80 @@ RoutingProfiles withStandardRouting({
             policy: legacy,
           ),
       ];
-  final names = {for (final profile in profiles) profile.name.toLowerCase()};
-  var name = 'Standard';
-  for (var suffix = 2; names.contains(name.toLowerCase()); suffix++) {
-    name = 'Standard ($suffix)';
+  final reserved = builtInRoutingNames.values
+      .map((name) => name.toLowerCase())
+      .toSet();
+  final usedNames = {
+    ...reserved,
+    for (final profile in saved) profile.name.toLowerCase(),
+  };
+  final profiles = <NamedRoutingProfile>[];
+  for (final profile in saved) {
+    var name = builtInRoutingNames[profile.id] ?? profile.name;
+    if (!builtInRoutingNames.containsKey(profile.id) &&
+        reserved.contains(name.toLowerCase())) {
+      name = '${profile.name} (Custom)';
+      for (var suffix = 2; usedNames.contains(name.toLowerCase()); suffix++) {
+        name = '${profile.name} (Custom $suffix)';
+      }
+      usedNames.add(name.toLowerCase());
+    }
+    profiles.add(
+      name == profile.name
+          ? profile
+          : NamedRoutingProfile(
+              id: profile.id,
+              name: name,
+              policy: profile.policy,
+            ),
+    );
+  }
+  final present = profiles.map((profile) => profile.id).toSet();
+  for (final entry in builtInRoutingNames.entries) {
+    if (present.contains(entry.key)) continue;
+    profiles.add(
+      NamedRoutingProfile(
+        id: entry.key,
+        name: entry.value,
+        policy: builtInRoutingPolicy(entry.key, proxyId: proxyId),
+      ),
+    );
+  }
+  if (existing != null &&
+      profiles.length == saved.length &&
+      profiles.indexed.every((item) => identical(item.$2, saved[item.$1]))) {
+    return existing;
   }
   return RoutingProfiles(
     activeId:
         existing?.activeId ??
         (legacy == null ? standardRoutingId : legacyRoutingProfileId),
-    profiles: [
-      ...profiles,
-      NamedRoutingProfile(
-        id: standardRoutingId,
-        name: name,
-        policy: standardRoutingPolicy(proxyId: proxyId),
+    profiles: profiles,
+  );
+}
+
+RoutingPolicy _zapretOnlyPolicy() {
+  const node = ZapretNode(id: 'zapret-only-processor', name: 'Zapret');
+  return RoutingPolicy(
+    paths: [
+      createPath(
+        existingId: 'zapret-only-discord',
+        name: 'Discord',
+        conditions: const [Condition(ConditionKind.serviceGroup, 'discord')],
+        exit: ExitKind.direct,
+        priority: 10,
+        zapretNode: node,
+      ),
+      createPath(
+        existingId: 'zapret-only-youtube',
+        name: 'YouTube',
+        conditions: const [Condition(ConditionKind.serviceGroup, 'youtube')],
+        exit: ExitKind.direct,
+        priority: 20,
+        zapretNode: node,
       ),
     ],
+    zapretNodes: const [node],
   );
 }
 

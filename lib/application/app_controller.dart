@@ -37,7 +37,7 @@ class AppController extends ChangeNotifier {
     required this.repository,
     required this.backend,
     this.verifyNetworkPrivileges,
-    this.includeStandardRouting = false,
+    this.includeBuiltInRouting = false,
     this.zapretRelease = pinnedZapretRelease,
     SubscriptionClient? subscriptionClient,
     ZapretManager? zapretManager,
@@ -71,7 +71,7 @@ class AppController extends ChangeNotifier {
   final AppRepository repository;
   final VpnBackend backend;
   final Future<void> Function()? verifyNetworkPrivileges;
-  final bool includeStandardRouting;
+  final bool includeBuiltInRouting;
   CoreDiagnostics? _coreDiagnostics;
   bool get hasCoreDiagnostics => _coreDiagnostics != null;
   List<CoreDiagnostic> get coreDiagnostics =>
@@ -237,8 +237,8 @@ class AppController extends ChangeNotifier {
         ? await repository.loadLegacyPolicy()
         : null;
     profiles = await repository.loadProfiles();
-    if (includeStandardRouting) {
-      final catalog = withStandardRouting(
+    if (includeBuiltInRouting) {
+      final catalog = withBuiltInRouting(
         existing: _routingProfiles,
         legacy: legacy,
         proxyId: profiles.lastOrNull?.id,
@@ -571,6 +571,21 @@ class AppController extends ChangeNotifier {
 
   Future<void> createRoutingProfile(String name) =>
       _changeRoutingProfiles((profiles) => profiles.add(name));
+
+  bool get activeRoutingProfileIsBuiltIn =>
+      builtInRoutingNames.containsKey(activeRoutingProfileId);
+
+  Future<void> resetRoutingProfile(String id) =>
+      _changeRoutingProfiles((catalog) {
+        if (catalog.activeId != id) {
+          throw StateError('The selected routing profile changed.');
+        }
+        final priorProxy = catalog.active.policy.defaultProfileId;
+        final proxyId = profiles.any((profile) => profile.id == priorProxy)
+            ? priorProxy
+            : profiles.lastOrNull?.id;
+        return catalog.replaceActive(builtInRoutingPolicy(id, proxyId: proxyId));
+      });
 
   Future<void> selectRoutingProfile(String id) async {
     if (id == activeRoutingProfileId) return;
