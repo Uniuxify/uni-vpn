@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<ProcessResult> _powershell(
@@ -43,7 +44,25 @@ void main() {
       await file.parent.create(recursive: true);
       await file.writeAsString(entry.value);
     }
-    final script = File('scripts/package-windows.ps1').absolute.path;
+    final fixture = await Directory('${root.path}/packager/scripts').create(recursive: true);
+    final fixtureRoot = fixture.parent.path;
+    await Directory('$fixtureRoot/docs').create();
+    for (final file in ['LICENSE', 'pubspec.yaml', 'docs/PORTABLE_WINDOWS.md',
+      'scripts/package-windows.ps1', 'scripts/verify-windows-package.ps1']) {
+      await File(file).copy('$fixtureRoot/$file');
+    }
+    const xrayVersion = 'v26.10.31';
+    final xray = await Directory('$fixtureRoot/runtime/xray/$xrayVersion').create(recursive: true);
+    final hashes = <String, String>{};
+    for (final name in ['xray.exe', 'wintun.dll', 'geoip.dat', 'geosite.dat', 'LICENSE', 'LICENSE-Wintun']) {
+      final bytes = utf8.encode('fixture $name');
+      await File('${xray.path}/$name').writeAsBytes(bytes);
+      hashes[name] = sha256.convert(bytes).toString();
+    }
+    await File('${fixture.path}/xray-package.json').writeAsString(jsonEncode({
+      'version': xrayVersion, 'files': hashes,
+    }));
+    final script = '${fixture.path}/package-windows.ps1';
     Future<ProcessResult> packageRunner() => _powershell([
       '-NoProfile',
       '-NonInteractive',
@@ -67,6 +86,12 @@ void main() {
       expect(await output.exists(), isFalse);
       await file.writeAsString(files[required]!);
     }
+    final core = File('${xray.path}/xray.exe');
+    await core.writeAsString('damaged');
+    final damaged = await packageRunner();
+    expect(damaged.exitCode, isNot(0));
+    expect(damaged.stderr, contains('Xray package file does not match the pin: xray.exe'));
+    await core.writeAsString('fixture xray.exe');
     final result = await packageRunner();
     expect(result.exitCode, 0, reason: '${result.stdout} ${result.stderr}');
     final archive = (await output.list().toList())
@@ -111,6 +136,7 @@ void main() {
         'data/flutter_assets/NOTICES.Z',
         'README.md',
         'LICENSE',
+        for (final name in hashes.keys) 'xray/$xrayVersion/$name',
       ]),
     );
     expect(names, isNot(contains('subscription-url.txt')));
@@ -138,7 +164,7 @@ void main() {
       '-NoProfile',
       '-NonInteractive',
       '-File',
-      File('scripts/verify-windows-package.ps1').absolute.path,
+      '${fixture.path}/verify-windows-package.ps1',
       '-ArchivePath',
       archive.path,
     ]);
@@ -173,7 +199,7 @@ $zip = [IO.Compression.ZipFile]::Open($item.FullName, 'Update')
 try {
     $root = [IO.Path]::GetFileNameWithoutExtension($item.Name)
     $name = "$root\$env:PACKAGE_ENTRY"
-    $existing = $zip.GetEntry($name)
+    $existing = $zip.Entries | Where-Object { $_.FullName.Replace('\', '/') -ceq $name.Replace('\', '/') } | Select-Object -First 1
     if ($null -ne $existing) { $existing.Delete() }
     if ($env:PACKAGE_REMOVE_ENTRY -ne '1') {
         $writer = [IO.StreamWriter]::new($zip.CreateEntry($name).Open())
@@ -195,6 +221,31 @@ $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowe
     }
 
     final originalArchive = await archive.readAsBytes();
+    const bundledCorePath = 'xray/$xrayVersion/xray.exe';
+    const changedCore = 'substituted xray';
+    await alterArchive(bundledCorePath, changedCore);
+    await alterArchive(
+      'manifest.json',
+      jsonEncode({
+        ...manifest,
+        'files': [
+          for (final entry in entries)
+            if (entry['path'] == bundledCorePath)
+              {
+                ...entry,
+                'bytes': changedCore.length,
+                'sha256': sha256.convert(utf8.encode(changedCore)).toString(),
+              }
+            else
+              entry,
+        ],
+      }),
+    );
+    final changedPin = await verifyArchive();
+    expect(changedPin.exitCode, isNot(0));
+    expect(changedPin.stderr, contains('Xray package file does not match the pin: $bundledCorePath'));
+
+    await archive.writeAsBytes(originalArchive);
     await alterArchive('LICENSE', null);
     await alterArchive(
       'manifest.json',

@@ -6,10 +6,10 @@ This is an unsigned Windows x64 development build. Development-machine TUN and Z
 
 The app requires the Microsoft Visual C++ v14 Redistributable for x64. The archive omits the runtime, so install it first if your machine lacks a current x64 version. [Microsoft Visual C++ Redistributable downloads](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist#latest-supported-redistributable-version)
 
-Extract the entire archive into a writable directory. Keep the executable, DLL files, and `data` directory together. Open `uni_vpn_client.exe` and approve the Windows elevation prompt before the window opens. A standard account may need administrator credentials. Declining the prompt leaves the application closed. System TUN and Zapret require these privileges.
+Extract the entire archive into a writable directory. Keep the executable, DLL files, `data`, and `xray` directories together. Open `uni_vpn_client.exe` and approve the Windows elevation prompt before the window opens. A standard account may need administrator credentials. Declining the prompt leaves the application closed. System TUN and Zapret require these privileges.
 
-1. In **Settings**, select **Install verified Xray core**, then import a VLESS + REALITY link or an HTTPS subscription.
-2. For Zapret paths, go to **Settings → Zapret** and select **Install verified release**. Choose a strategy, or disconnect the VPN and select **Test all strategies** to compare HTTPS reachability. The results measure the configured probes. The project owner separately verified Discord voice and YouTube playback in their tested scenarios.
+1. In **Settings**, import a VLESS + REALITY link or an HTTPS subscription. The app verifies and uses the bundled Xray core on first launch. If it cannot verify the bundled or locally installed copy, Settings offers **Install verified Xray core**.
+2. For Zapret paths, go to **Settings → Zapret** and select **Install verified release**. Choose a strategy, or disconnect and select **Test all strategies**. Expand a strategy to see individual HTTPS, TLS, and ping results. Discord voice and YouTube playback require separate checks.
 3. In **Routing**, use the **Default** control to choose the exit for **Other** and configure any specific paths. Disconnect other VPNs before testing system TUN.
 4. Use **Connect** on Home to activate the policy. **Disconnect** stops the components started by Uni VPN. If cleanup fails, use **Retry cleanup**.
 
@@ -21,7 +21,7 @@ Profiles and subscription credentials are stored with Windows secure storage. Po
 
 ## Components and notices
 
-The archive includes the application's MIT license in `LICENSE` and Flutter's compressed dependency notices in `data/flutter_assets/NOTICES.Z`. The application source and locked dependencies are available in the project repository. Settings downloads Xray and Zapret separately. Their provenance, pinned versions, and license references are documented in the repository README and installer scripts.
+The archive includes the application's MIT license in `LICENSE` and Flutter's compressed dependency notices in `data/flutter_assets/NOTICES.Z`. The application source and locked dependencies are available in the project repository. The bundled Xray v26.10.31 and Wintun are unmodified and include `LICENSE` and `LICENSE-Wintun` next to the executable. The release's rule databases are from Xray-rules-dat. Zapret is downloaded from its pinned official release in Settings. [Xray source at v26.10.31](https://github.com/XTLS/Xray-core/tree/v26.10.31) [Upstream asset sources](https://github.com/XTLS/Xray-core/blob/v26.10.31/.github/workflows/scheduled-assets-update.yml) [Rule data source and licenses](https://github.com/XTLS/Xray-rules-dat)
 
 `manifest.json` lists the size and SHA-256 of each packaged file except the manifest itself. The adjacent `.zip.sha256` file checks archive integrity but is not a signature or independent proof of publisher identity. No code signing, automatic application update, installer, or uninstall flow is provided yet.
 

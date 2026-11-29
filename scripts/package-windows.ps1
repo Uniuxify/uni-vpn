@@ -1,6 +1,7 @@
 param(
     [string]$BuildDirectory = (Join-Path $PSScriptRoot '../build/windows/x64/runner/Release'),
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts'),
+    [string]$XrayRoot = (Join-Path $PSScriptRoot '../runtime/xray')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,14 +38,30 @@ foreach ($required in $requiredFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $required) -PathType Leaf)) { throw "Missing runner file: $required" }
 }
 $data = Join-Path $source 'data'
+$xray = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'xray-package.json') -Raw | ConvertFrom-Json
+$coreSource = Get-Item -LiteralPath (Join-Path $XrayRoot $xray.version)
+if (!$coreSource.PSIsContainer -or ($coreSource.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw 'The Xray source must be a regular directory.'
+}
+foreach ($pin in $xray.files.PSObject.Properties) {
+    $file = Get-Item -LiteralPath (Join-Path $coreSource.FullName $pin.Name) -Force
+    if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne $pin.Value) {
+        throw "Xray package file does not match the pin: $($pin.Name)"
+    }
+}
 if (Get-ChildItem -LiteralPath $source -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) {
     throw 'Runner directory must not contain links or reparse points.'
 }
-# Copy only runner binaries and Flutter data, never the workspace or local runtime.
+# Copy runner files, Flutter data, and only the pinned Xray payload.
 New-Item -ItemType Directory -Path $destination -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $source 'uni_vpn_client.exe') -Destination $destination
 Get-ChildItem -LiteralPath $source -Filter '*.dll' -File | Copy-Item -Destination $destination
 Copy-Item -LiteralPath $data -Destination $destination -Recurse
+$coreDestination = New-Item -ItemType Directory -Path (Join-Path $destination "xray/$($xray.version)") -Force
+foreach ($pin in $xray.files.PSObject.Properties) {
+    Copy-Item -LiteralPath (Join-Path $coreSource.FullName $pin.Name) -Destination $coreDestination.FullName
+}
 if (Test-Path -LiteralPath (Join-Path $source 'native_assets.json')) {
     Copy-Item -LiteralPath (Join-Path $source 'native_assets.json') -Destination $destination
 }

@@ -13,6 +13,11 @@ $expectedHash = $Matches[1]
 if ((Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash -ne $expectedHash) {
     throw 'Windows archive checksum mismatch.'
 }
+$xray = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'xray-package.json') -Raw | ConvertFrom-Json
+$coreHashes = @{}
+foreach ($pin in $xray.files.PSObject.Properties) {
+    $coreHashes["xray/$($xray.version)/$($pin.Name)"] = $pin.Value
+}
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::OpenRead($archive.FullName)
@@ -51,7 +56,7 @@ try {
         'data/flutter_assets/scripts/install-xray.ps1',
         'data/flutter_assets/scripts/install-zapret.ps1'
     )
-    foreach ($required in $requiredFiles) {
+    foreach ($required in @($requiredFiles) + @($coreHashes.Keys)) {
         if (-not $files.ContainsKey($required)) { throw "Missing Windows package file: $required" }
     }
 
@@ -73,6 +78,9 @@ try {
         $stream = $entry.Open()
         try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
         if ($hash -ne $file.sha256) { throw "Windows package file checksum mismatch: $($file.path)" }
+        if ($coreHashes.ContainsKey($file.path) -and $hash -ne $coreHashes[$file.path]) {
+            throw "Xray package file does not match the pin: $($file.path)"
+        }
         $files.Remove($file.path)
     }
     if ($files.Count -gt 0) { throw 'Windows archive contains files missing from its manifest.' }

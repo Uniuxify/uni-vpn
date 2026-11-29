@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_vpn_client/application/xray_executable_io.dart';
 import 'package:uni_vpn_client/application/xray_installer.dart';
+import 'package:uni_vpn_client/application/xray_installer_io.dart';
 
 void main() {
   late Directory root;
@@ -29,6 +30,25 @@ void main() {
       contains('Install the verified core in Settings'),
     ),
   );
+
+  final pinned = Directory('runtime/xray/$xrayVersion');
+  test('the bundled Xray works without local installation and rejects a damaged DLL', () async {
+    final bundled = await Directory('${root.path}/bundle/$xrayVersion')
+        .create(recursive: true);
+    for (final name in ['xray.exe', 'wintun.dll', 'geoip.dat', 'geosite.dat']) {
+      await File('${pinned.path}/$name').copy('${bundled.path}/$name');
+    }
+    final installer = WindowsXrayInstaller(
+      bundledRoot: bundled.parent,
+      supportDirectory: () async => support,
+    );
+    expect(
+      (await installer.verifiedExecutable())?.uri,
+      File('${bundled.path}/xray.exe').uri,
+    );
+    await File('${bundled.path}/wintun.dll').writeAsString('damaged');
+    expect(await installer.verifiedExecutable(), isNull);
+  }, skip: !pinned.existsSync());
 
   test(
     'Corrupt verification metadata is treated as an incomplete install',

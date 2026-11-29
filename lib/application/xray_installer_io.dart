@@ -23,10 +23,15 @@ class WindowsXrayInstaller implements XrayInstaller {
   WindowsXrayInstaller({
     InstallerProcessRunner? processRunner,
     Future<Directory> Function()? supportDirectory,
+    Directory? bundledRoot,
   }) : _processRunner = processRunner ?? InstallerProcessRunner(),
-       _supportDirectory = supportDirectory ?? getApplicationSupportDirectory;
+       _supportDirectory = supportDirectory ?? getApplicationSupportDirectory,
+       _bundledRoot = bundledRoot ?? Directory(
+         '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}xray',
+       );
   final InstallerProcessRunner _processRunner;
   final Future<Directory> Function() _supportDirectory;
+  final Directory _bundledRoot;
   Future<Directory> get _root async {
     final support = await _supportDirectory();
     return Directory('${support.path}${Platform.pathSeparator}xray');
@@ -36,7 +41,11 @@ class WindowsXrayInstaller implements XrayInstaller {
   Future<bool> isInstalled() async => await verifiedExecutable() != null;
 
   Future<File?> verifiedExecutable() async {
-    final root = await _root;
+    return await _verify(_bundledRoot, requireMarker: false) ??
+        await _verify(await _root, requireMarker: true);
+  }
+
+  Future<File?> _verify(Directory root, {required bool requireMarker}) async {
     final version = Directory(
       '${root.path}${Platform.pathSeparator}$xrayVersion',
     );
@@ -44,8 +53,10 @@ class WindowsXrayInstaller implements XrayInstaller {
       '${version.path}${Platform.pathSeparator}.verified-release',
     );
     try {
-      final markerText = await marker.readAsString();
-      if (markerText.trim() != '$xrayVersion $xrayArchiveSha256') return null;
+      if (requireMarker) {
+        final markerText = await marker.readAsString();
+        if (markerText.trim() != '$xrayVersion $xrayArchiveSha256') return null;
+      }
       for (final entry in _fileHashes.entries) {
         final file = File(
           '${version.path}${Platform.pathSeparator}${entry.key}',
