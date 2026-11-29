@@ -9,6 +9,23 @@ void main() {
       '{"up":true,"hasDefaultRoute":true,"bestRouteInterface":"uni-vpn","secondaryDnsRouteInterface":"uni-vpn","hasIPv6DefaultRoute":true,"bestIPv6RouteInterface":"uni-vpn","dnsServers":["1.1.1.1","8.8.8.8"]}';
 
   test(
+    'TUN readiness retries a timed-out route query during startup',
+    () async {
+      var attempts = 0;
+      await WindowsTunReadiness(
+        attempts: 2,
+        readSnapshot: (_) async {
+          if (++attempts == 1) {
+            throw TimeoutException('TUN route check timed out.');
+          }
+          return ready;
+        },
+      ).verify();
+      expect(attempts, 2);
+    },
+  );
+
+  test(
     'TUN readiness requires its own selected default route and DNS',
     () async {
       final verifier = WindowsTunReadiness(

@@ -130,6 +130,20 @@ class _TestZapretProbe implements ZapretProbe {
   }
 }
 
+class _DetailedTestZapretProbe extends _TestZapretProbe
+    implements DetailedZapretProbe {
+  _DetailedTestZapretProbe(super.manager);
+
+  @override
+  Future<List<ZapretCheck>> checkDetails(ZapretTarget target) async {
+    final elapsed = await check(target);
+    return [
+      ZapretCheck('${target.name} endpoint', elapsed == null ? 'Timed out' : 'HTTP 200', elapsed),
+      const ZapretCheck('Ping', 'No reply', null, ping: true),
+    ];
+  }
+}
+
 void main() {
   testWidgets('Connection control announces a single actionable label', (
     tester,
@@ -938,7 +952,7 @@ void main() {
       final zapret = _TestZapretManager()
         ..installed = '1.10.4'
         ..availableStrategies = ['general.bat'];
-      final probe = _TestZapretProbe(zapret);
+      final probe = _DetailedTestZapretProbe(zapret);
       final repository = MemoryRepository();
       final controller = AppController(
         repository: repository,
@@ -1002,13 +1016,18 @@ void main() {
         findsOneWidget,
       );
       final result = find.textContaining(
-        'general.bat: Discord passed, YouTube passed',
+        'general.bat: Discord 1/1 HTTPS, YouTube 1/1 HTTPS',
       );
       final passed = tester.widget<Text>(result).textSpan! as TextSpan;
       expect(
         (passed.children![1] as TextSpan).style!.color,
         const Color(0xFF83D89A),
       );
+      expect(find.text('Discord: general.bat · 1 gained, 0 lost'), findsOneWidget);
+      await tester.tap(result);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('discord endpoint: HTTP 200'), findsOneWidget);
+      expect(find.textContaining('Ping: No reply'), findsWidgets);
       expect(probe.checks, 4);
       expect(zapret.stopCount, 1);
       expect(await repository.loadZapretStrategy(), 'general.bat');

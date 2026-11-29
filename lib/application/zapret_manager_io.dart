@@ -241,7 +241,12 @@ class WindowsZapretManager implements ZapretManager {
         result.add(entry.uri.pathSegments.last);
       }
     }
-    result.sort();
+    final digits = RegExp(r'\d+');
+    String order(String value) => value.toLowerCase().replaceAllMapped(
+      digits,
+      (match) => match[0]!.padLeft(10, '0'),
+    );
+    result.sort((a, b) => order(a).compareTo(order(b)));
     return result;
   }
 

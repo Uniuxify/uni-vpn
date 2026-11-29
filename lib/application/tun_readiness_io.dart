@@ -122,6 +122,8 @@ class WindowsTunReadiness {
         lastProblem = problem;
       } on FormatException {
         // A transient adapter query is retried while Xray finishes setup.
+      } on TimeoutException catch (error) {
+        lastProblem = error.message ?? lastProblem;
       }
       if (attempt < attempts - 1) {
         await Future.any<void>([

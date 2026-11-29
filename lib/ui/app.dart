@@ -2131,22 +2131,34 @@ class _ZapretTestsScreenState extends State<_ZapretTestsScreen> {
                   _ZapretCheckRow(
                     label: 'Direct baseline',
                     checks: report.baseline,
+                    details: report.baselineDetails,
                   ),
                 for (final result in report.results)
                   _ZapretCheckRow(
                     label: result.strategy,
                     checks: result.checks,
+                    details: result.details,
                     error: result.error,
                   ),
-                if (progress == null && controller.zapretTestError == null)
+                if (progress == null && controller.zapretTestError == null &&
+                    !controller.zapretTestCancelled) ...[
+                  for (final (target, name) in [
+                    (ZapretTarget.discord, 'Discord'),
+                    (ZapretTarget.youtube, 'YouTube'),
+                  ])
+                    if (report.bestImprovement(target) case final best?)
+                      Text('$name: ${best.strategy} · ${best.gained} gained, ${best.lost} lost')
+                    else
+                      Text('$name: no new HTTPS checks passed.'),
                   if (report.recommendedStrategy case final recommended?)
                     Text(
                       controller.zapretTestApplied
                           ? 'Selected best observed strategy: $recommended'
                           : 'Best observed strategy (not selected): $recommended',
                     )
-                  else if (!controller.zapretTestCancelled)
-                    const Text('No strategy improved on direct access.'),
+                  else
+                    const Text('No strategy was selected automatically.'),
+                ],
               ],
             ],
           ),
@@ -2160,14 +2172,24 @@ class _ZapretCheckRow extends StatelessWidget {
   const _ZapretCheckRow({
     required this.label,
     required this.checks,
+    required this.details,
     this.error,
   });
 
   final String label;
   final Map<ZapretTarget, Duration?> checks;
+  final Map<ZapretTarget, List<ZapretCheck>> details;
   final String? error;
 
   TextSpan _status(ZapretTarget target) {
+    if (details[target] case final rows?) {
+      final https = rows.where((row) => !row.ping);
+      final passed = https.where((row) => row.elapsed != null).length;
+      final color = passed == https.length
+          ? const Color(0xFF83D89A)
+          : passed == 0 ? const Color(0xFFFF8D8D) : _amber;
+      return TextSpan(text: '$passed/${https.length} HTTPS', style: TextStyle(color: color));
+    }
     if (!checks.containsKey(target)) {
       return const TextSpan(
         text: 'not tested',
@@ -2186,9 +2208,8 @@ class _ZapretCheckRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: Text.rich(
+  Widget build(BuildContext context) {
+    final summary = Text.rich(
       TextSpan(
         style: const TextStyle(color: _muted, fontSize: 12),
         children: [
@@ -2199,8 +2220,31 @@ class _ZapretCheckRow extends StatelessWidget {
           if (error != null) TextSpan(text: ' · $error'),
         ],
       ),
-    ),
-  );
+    );
+    if (details.isEmpty) {
+      return Padding(padding: const EdgeInsets.only(top: 10), child: summary);
+    }
+    return ExpansionTile(
+      title: summary,
+      tilePadding: EdgeInsets.zero,
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final rows in details.values)
+          for (final row in rows)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text.rich(TextSpan(children: [
+                TextSpan(text: '${row.label}: '),
+                TextSpan(
+                  text: row.outcome,
+                  style: TextStyle(color: row.elapsed == null
+                      ? const Color(0xFFFF8D8D) : const Color(0xFF83D89A)),
+                ),
+              ]), style: const TextStyle(fontSize: 12)),
+            ),
+      ],
+    );
+  }
 }
 
 class _RouteInspector extends StatefulWidget {

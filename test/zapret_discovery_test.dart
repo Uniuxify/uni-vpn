@@ -155,6 +155,13 @@ try {
     await release('1.12.0', missingGoogleList: true);
     expect(await manager.installedVersions(), ['1.9.0']);
     expect(await manager.strategies('1.9.0'), ['general.bat']);
+    for (final suffix in ['ALT10', 'ALT2', 'ALT9', 'ALT']) {
+      await write('1.9.0', 'zapret-discord-youtube-1.9.0/general ($suffix).bat');
+    }
+    expect(await manager.strategies('1.9.0'), [
+      'general (ALT).bat', 'general (ALT2).bat', 'general (ALT9).bat',
+      'general (ALT10).bat', 'general.bat',
+    ]);
     expect(await manager.strategies('1.10.0'), isEmpty);
     expect(await manager.strategies('1.11.0'), isEmpty);
     expect(await manager.strategies('1.12.0'), isEmpty);

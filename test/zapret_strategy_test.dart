@@ -34,6 +34,29 @@ class _CancelProbe implements ZapretProbe {
   }
 }
 
+class _DetailedProbe extends _Probe implements DetailedZapretProbe {
+  _DetailedProbe(super.manager);
+
+  @override
+  Future<List<ZapretCheck>> checkDetails(ZapretTarget target) async {
+    final enabled = manager.activeStrategy != null;
+    return [
+      ZapretCheck(
+        'HTTPS',
+        enabled ? 'HTTP 200' : 'Timed out',
+        enabled ? const Duration(milliseconds: 20) : null,
+      ),
+      if (target == ZapretTarget.youtube)
+        const ZapretCheck(
+          'Video HTTPS',
+          'Certificate verification failed',
+          null,
+        ),
+      const ZapretCheck('Ping', 'No reply', null, ping: true),
+    ];
+  }
+}
+
 class _FailingManager extends MemoryZapretManager {
   @override
   Future<void> start(
@@ -53,6 +76,34 @@ class _FailingManager extends MemoryZapretManager {
 }
 
 void main() {
+  test('a partial improvement remains visible per service and keeps the current strategy', () async {
+    final manager = MemoryZapretManager();
+    final report = await ZapretStrategyTester(
+      manager: manager,
+      probe: _DetailedProbe(manager),
+    ).testAll(version: '1.10.4', strategies: ['general (ALT9).bat']);
+    expect(
+      report.baselineDetails[ZapretTarget.discord]!.first.outcome,
+      'Timed out',
+    );
+    final result = report.results.single;
+    expect(result.details[ZapretTarget.youtube]!.map((row) => row.outcome), [
+      'HTTP 200',
+      'Certificate verification failed',
+      'No reply',
+    ]);
+    expect(report.bestImprovement(ZapretTarget.discord), (
+      strategy: result.strategy,
+      gained: 1,
+      lost: 0,
+    ));
+    expect(report.bestImprovement(ZapretTarget.youtube), (
+      strategy: result.strategy,
+      gained: 1,
+      lost: 0,
+    ));
+    expect(report.recommendedStrategy, isNull);
+  });
   test(
     'cancel stops after the current strategy and cleans its process',
     () async {
