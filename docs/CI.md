@@ -18,4 +18,4 @@ The final step reads the embedded manifest from the packaged Release executable 
 
 The only external action is GitHub-maintained `actions/checkout` v4.2.2, pinned to its full commit SHA. Its purpose is source checkout; its MIT-licensed code runs in CI and is not distributed in the application. The workflow grants read-only repository access and disables persisted Git credentials. It does not publish, upload archives, sign binaries, or access repository secrets. Artifact publication can be added after the remaining release gates are resolved.
 
-A complete hosted run has yet to be verified for this preview. Local test and build results establish the behavior of the local toolchain. Hosted verification still needs to confirm the C++ and ATL components and the graphical-session checks.
+On 2026-12-01, the full hosted Windows workflow passed at `211ffee`. It exercised locked dependency resolution, local integration tests, the native UI and secure-storage checks, and verification of the packaged runner. [Successful GitHub Actions run](https://github.com/Uniuxify/uni-vpn/actions/runs/46538037408)

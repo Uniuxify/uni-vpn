@@ -47,7 +47,7 @@ After installing Zapret, use **Add Zapret node** in Routing. Connect destination
 
 The Graph path list warns when a single earlier enabled rule provably covers every match of a later rule. This supports explicit domains, suffixes, bounded service groups, IPv4 networks, and identical conditions. No warning does not prove absence of overlap: category membership, partial overlaps, and coverage by combinations of rules are not fully analyzed. Warnings never reorder or disable saved paths.
 
-The [Windows CI workflow](docs/CI.md) uses a pinned Flutter revision and runs analysis, tests, native build, and preview packaging. Its first hosted execution is still pending.
+The [Windows CI workflow](docs/CI.md) uses a pinned Flutter revision and runs analysis, tests, native build, and preview packaging. The hosted Windows workflow has completed successfully.
 
 After building Windows, prepare the pinned Xray fixture with `powershell -NoProfile -File scripts/install-xray.ps1` and run `powershell -NoProfile -File scripts/package-windows.ps1`. It verifies the Xray payload and installs it beside the executable in `build/windows/x64/runner/Release`. The ignored `releases/current/` directory contains the portable ZIP, its SHA-256 sidecar, and an unpacked directory with the same name as the ZIP without its extension. Launch `uni_vpn_client.exe` from that unpacked directory. Packaging retains the previous ZIP and sidecar in a timestamped directory under `releases/history/`. Use `-OutputDirectory <directory>` to create a distributable ZIP and sidecar on demand. Both layouts include a file manifest. The development build is unsigned and several release checks remain open. [Portable preview instructions](docs/PORTABLE_WINDOWS.md)
 
