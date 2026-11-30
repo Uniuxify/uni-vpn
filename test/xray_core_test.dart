@@ -24,6 +24,69 @@ String _readySnapshot(String name) => jsonEncode({
 
 void main() {
   final executable = File('runtime/xray/v26.10.31/xray.exe');
+  for (final allowsUdp443 in [false, true]) {
+    test(
+      allowsUdp443
+          ? 'Vision with UDP/443 enabled still dials the proxy'
+          : 'Plain Vision rejects UDP/443 before dialing the proxy',
+      () async {
+        final root = await Directory.systemTemp.createTemp('uni-vpn-quic-');
+        addTearDown(() => root.delete(recursive: true));
+        final loopback = InternetAddress.loopbackIPv4;
+        final server = await ServerSocket.bind(loopback, 0);
+        addTearDown(server.close);
+        final outcome = Completer<String>();
+        void report(String value) {
+          if (!outcome.isCompleted) outcome.complete(value);
+        }
+
+        final connections = server.listen((socket) {
+          socket.destroy();
+          report('proxy dialed');
+        });
+        addTearDown(connections.cancel);
+        final reserved = await RawDatagramSocket.bind(loopback, 0);
+        final port = reserved.port;
+        reserved.close();
+        final profile = parseVlessUri(
+          'vless://123e4567-e89b-12d3-a456-426614174000@127.0.0.1:${server.port}'
+          '?security=reality&sni=front.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+          '&flow=xtls-rprx-vision${allowsUdp443 ? '-udp443' : ''}#Test',
+        );
+        final config = compileXrayConfig(
+          const RoutingPolicy().withDefaultExit(ExitKind.vless, profileId: profile.id),
+          [profile],
+        );
+        config['inbounds'] = [
+          {
+            'listen': '127.0.0.1',
+            'port': port,
+            'protocol': 'dokodemo-door',
+            'settings': {'address': '127.0.0.1', 'port': 443, 'network': 'udp'},
+          },
+        ];
+        final file = await File('${root.path}/config.json').writeAsString(jsonEncode(config));
+        final core = await Process.start(executable.absolute.path, ['run', '-c', file.path]);
+        addTearDown(() => stopOwnedProcess(core, 'Xray test core'));
+        core.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
+          if (line.contains('XUDP rejected UDP/443 traffic')) report('rejected locally');
+        });
+        unawaited(core.stderr.drain<void>());
+        unawaited(core.exitCode.then((code) => report('Xray exited ($code)')));
+        final client = await RawDatagramSocket.bind(loopback, 0);
+        addTearDown(client.close);
+        final packets = Timer.periodic(const Duration(milliseconds: 100), (_) {
+          client.send([1, 2, 3], loopback, port);
+        });
+        addTearDown(packets.cancel);
+        expect(
+          await outcome.future.timeout(const Duration(seconds: 5)),
+          allowsUdp443 ? 'proxy dialed' : 'rejected locally',
+        );
+      },
+      skip: !Platform.isWindows || !executable.existsSync(),
+    );
+  }
   final skipInstalledBackend =
       !Platform.isWindows ||
       !executable.existsSync() ||

@@ -105,6 +105,14 @@ Map<String, Object?> compileXrayConfig(
         'encryption': 'none',
         'flow': profile.flow,
       },
+      if (profile.flow == 'xtls-rprx-vision')
+        // Apply Vision's UDP/443 restriction before dialing the VPS.
+        'mux': {
+          'enabled': true,
+          'concurrency': -1,
+          'xudpConcurrency': -1,
+          'xudpProxyUDP443': 'reject',
+        },
       'streamSettings': {
         'network': 'raw',
         'security': 'reality',
