@@ -284,8 +284,78 @@ $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowe
 
     final inPlace = await packageRunner(inPlace: true);
     expect(inPlace.exitCode, 0, reason: '${inPlace.stderr}');
-    final localArchive = File('$fixtureRoot/releases/${archive.uri.pathSegments.last}');
-    expect(await localArchive.exists(), isTrue);
-    expect(await File('${localArchive.path}.sha256').exists(), isTrue);
+    final releases = Directory('$fixtureRoot/releases');
+    final current = Directory('${releases.path}/current');
+    final archiveName = archive.uri.pathSegments.last;
+    final packageName = archiveName.replaceFirst(RegExp(r'\.zip$'), '');
+    final currentRunner = File('${current.path}/$packageName/uni_vpn_client.exe');
+    final currentZip = File('${current.path}/$archiveName');
+    expect(await currentRunner.readAsString(), files['uni_vpn_client.exe']);
+    final firstZip = await currentZip.readAsBytes();
+    final currentChecksum = File('${currentZip.path}.sha256');
+    final firstChecksum = await currentChecksum.readAsBytes();
+
+    const nextRunner = 'next Windows build';
+    await File('${source.path}/uni_vpn_client.exe').writeAsString(nextRunner);
+    await currentChecksum.writeAsString('invalid checksum');
+    final badHistory = await packageRunner(inPlace: true);
+    expect(badHistory.exitCode, isNot(0));
+    expect(
+      badHistory.stderr,
+      contains('Previous release archive checksum mismatch.'),
+    );
+    expect(await currentRunner.readAsString(), files['uni_vpn_client.exe']);
+    expect(await currentZip.readAsBytes(), firstZip);
+    await currentChecksum.writeAsBytes(firstChecksum);
+
+    final next = await packageRunner(inPlace: true);
+    expect(next.exitCode, 0, reason: '${next.stderr}');
+    expect(await currentRunner.readAsString(), nextRunner);
+    final currentEntries = await current
+        .list()
+        .map((entry) => entry.path.substring(current.path.length + 1))
+        .toList();
+    expect(
+      currentEntries,
+      unorderedEquals([packageName, archiveName, '$archiveName.sha256']),
+    );
+
+    final history = Directory('${releases.path}/history');
+    final archived = await history
+        .list(recursive: true)
+        .where((entry) => entry is File && entry.path.endsWith('.zip'))
+        .cast<File>()
+        .single;
+    expect(await archived.readAsBytes(), firstZip);
+    expect(await File('${archived.path}.sha256').readAsBytes(), firstChecksum);
+
+    final verifiedCurrent = await _powershell([
+      '-NoProfile',
+      '-NonInteractive',
+      '-File',
+      '${fixture.path}/verify-windows-package.ps1',
+      '-ArchivePath',
+      currentZip.path,
+    ]);
+    expect(verifiedCurrent.exitCode, 0, reason: '${verifiedCurrent.stderr}');
+    final latestExtraction = '${root.path}/latest';
+    final extractCurrent = await _powershell(
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        r'Expand-Archive -LiteralPath $env:PACKAGE_ARCHIVE -DestinationPath $env:PACKAGE_EXTRACTED',
+      ],
+      environment: {
+        'PACKAGE_ARCHIVE': currentZip.path,
+        'PACKAGE_EXTRACTED': latestExtraction,
+      },
+    );
+    expect(extractCurrent.exitCode, 0, reason: '${extractCurrent.stderr}');
+    final latestFolder = await Directory(latestExtraction).list().single;
+    expect(
+      await File('${latestFolder.path}/uni_vpn_client.exe').readAsString(),
+      nextRunner,
+    );
   }, skip: !Platform.isWindows ? 'Windows packaging contract.' : false);
 }

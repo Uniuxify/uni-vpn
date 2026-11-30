@@ -75,7 +75,7 @@ jobs:
         run: flutter build windows --release
 
       - name: Package development preview
-        run: ./scripts/package-windows.ps1
+        run: ./scripts/package-windows.ps1 -OutputDirectory releases
 
       - name: Verify the packaged Windows startup contract
         run: |
