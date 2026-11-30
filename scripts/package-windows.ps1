@@ -1,13 +1,13 @@
 param(
     [string]$BuildDirectory = (Join-Path $PSScriptRoot '../build/windows/x64/runner/Release'),
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../artifacts'),
+    [string]$OutputDirectory,
     [string]$XrayRoot = (Join-Path $PSScriptRoot '../runtime/xray')
 )
 
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path $PSScriptRoot -Parent
 $source = (Resolve-Path -LiteralPath $BuildDirectory).Path
-$output = [IO.Path]::GetFullPath($OutputDirectory)
+$output = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $repository 'releases' }
 $versionLine = Get-Content -LiteralPath (Join-Path $repository 'pubspec.yaml') | Where-Object { $_ -match '^version: ' }
 $version = ($versionLine -replace '^version: ', '').Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+\+\d+$') { throw 'Invalid application version.' }
@@ -16,10 +16,17 @@ $license = Join-Path $repository 'LICENSE'
 if (-not (Test-Path -LiteralPath $license -PathType Leaf)) {
     throw 'Missing application license.'
 }
-$destination = Join-Path $output $name
-$archive = "$destination.zip"
-if ((Test-Path -LiteralPath $destination) -or (Test-Path -LiteralPath $archive)) {
-    throw 'Package output already exists. Choose an empty output directory.'
+$archive = Join-Path $output "$name.zip"
+if ($OutputDirectory) {
+    if ((Test-Path -LiteralPath $archive) -or (Test-Path -LiteralPath "$archive.sha256")) {
+        throw 'Package output already exists. Choose an empty output directory.'
+    }
+} else {
+    $baseName = $name
+    for ($suffix = 2; (Test-Path -LiteralPath $archive) -or (Test-Path -LiteralPath "$archive.sha256"); $suffix++) {
+        $name = "$baseName-$suffix"
+        $archive = Join-Path $output "$name.zip"
+    }
 }
 $requiredFiles = @(
     'uni_vpn_client.exe',
@@ -50,33 +57,56 @@ foreach ($pin in $xray.files.PSObject.Properties) {
         throw "Xray package file does not match the pin: $($pin.Name)"
     }
 }
-if (Get-ChildItem -LiteralPath $source -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) {
+if (((Get-Item -LiteralPath $source -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+    (Get-ChildItem -LiteralPath $source -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })) {
     throw 'Runner directory must not contain links or reparse points.'
 }
-# Copy runner files, Flutter data, and only the pinned Xray payload.
-New-Item -ItemType Directory -Path $destination -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $source 'uni_vpn_client.exe') -Destination $destination
-Get-ChildItem -LiteralPath $source -Filter '*.dll' -File | Copy-Item -Destination $destination
-Copy-Item -LiteralPath $data -Destination $destination -Recurse
-$coreDestination = New-Item -ItemType Directory -Path (Join-Path $destination "xray/$($xray.version)") -Force
+$runnerCore = New-Item -ItemType Directory -Path (Join-Path $source "xray/$($xray.version)") -Force
 foreach ($pin in $xray.files.PSObject.Properties) {
-    Copy-Item -LiteralPath (Join-Path $coreSource.FullName $pin.Name) -Destination $coreDestination.FullName
+    $target = Join-Path $runnerCore.FullName $pin.Name
+    if (Test-Path -LiteralPath $target -PathType Container) { throw "Expected a runner file: $target" }
+    if ((Test-Path -LiteralPath $target -PathType Leaf) -and
+        (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -eq $pin.Value) { continue }
+    Copy-Item -LiteralPath (Join-Path $coreSource.FullName $pin.Name) -Destination $target -Force
 }
-if (Test-Path -LiteralPath (Join-Path $source 'native_assets.json')) {
-    Copy-Item -LiteralPath (Join-Path $source 'native_assets.json') -Destination $destination
-}
-Copy-Item -LiteralPath (Join-Path $repository 'docs/PORTABLE_WINDOWS.md') -Destination (Join-Path $destination 'README.md')
-Copy-Item -LiteralPath $license -Destination $destination
-$files = @(Get-ChildItem -LiteralPath $destination -File -Recurse | Sort-Object FullName | ForEach-Object {
-    [ordered]@{
-        path = $_.FullName.Substring($destination.Length + 1).Replace('\', '/')
-        sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-        bytes = $_.Length
+New-Item -ItemType Directory -Path $output -Force | Out-Null
+$staging = (New-Item -ItemType Directory -Path (Join-Path $output ('.package-' + [Guid]::NewGuid().ToString('N')))).FullName
+try {
+    # Copy runner files, Flutter data, and only the pinned Xray payload.
+    $destination = (New-Item -ItemType Directory -Path (Join-Path $staging $name)).FullName
+    Copy-Item -LiteralPath (Join-Path $source 'uni_vpn_client.exe') -Destination $destination
+    Get-ChildItem -LiteralPath $source -Filter '*.dll' -File | Copy-Item -Destination $destination
+    Copy-Item -LiteralPath $data -Destination $destination -Recurse
+    $coreDestination = New-Item -ItemType Directory -Path (Join-Path $destination "xray/$($xray.version)") -Force
+    foreach ($pin in $xray.files.PSObject.Properties) {
+        Copy-Item -LiteralPath (Join-Path $runnerCore.FullName $pin.Name) -Destination $coreDestination.FullName
     }
-})
-[ordered]@{ version = $version; platform = 'windows-x64'; channel = 'development'; files = $files } |
-    ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $destination 'manifest.json') -Encoding UTF8
-Compress-Archive -LiteralPath $destination -DestinationPath $archive -CompressionLevel Optimal
-$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText("$archive.sha256", "$hash  $name.zip`n")
-Write-Output "Created development archive: $archive"
+    if (Test-Path -LiteralPath (Join-Path $source 'native_assets.json')) {
+        Copy-Item -LiteralPath (Join-Path $source 'native_assets.json') -Destination $destination
+    }
+    Copy-Item -LiteralPath (Join-Path $repository 'docs/PORTABLE_WINDOWS.md') -Destination (Join-Path $destination 'README.md')
+    Copy-Item -LiteralPath $license -Destination $destination
+    $files = @(Get-ChildItem -LiteralPath $destination -File -Recurse | Sort-Object FullName | ForEach-Object {
+        [ordered]@{
+            path = $_.FullName.Substring($destination.Length + 1).Replace('\', '/')
+            sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            bytes = $_.Length
+        }
+    })
+    [ordered]@{ version = $version; platform = 'windows-x64'; channel = 'development'; files = $files } |
+        ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $destination 'manifest.json') -Encoding UTF8
+    $stagedArchive = Join-Path $staging "$name.zip"
+    Compress-Archive -LiteralPath $destination -DestinationPath $stagedArchive -CompressionLevel Optimal
+    $hash = (Get-FileHash -LiteralPath $stagedArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText("$stagedArchive.sha256", "$hash  $name.zip`n")
+    Move-Item -LiteralPath $stagedArchive -Destination $archive
+    Move-Item -LiteralPath "$stagedArchive.sha256" -Destination "$archive.sha256"
+    Write-Output "Created development archive: $archive"
+} finally {
+    $item = Get-Item -LiteralPath $staging -Force
+    if ($item.FullName -ne $staging -or $item.Parent.FullName -ne (Get-Item -LiteralPath $output).FullName -or
+        ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Package staging directory changed unexpectedly.'
+    }
+    Remove-Item -LiteralPath $item.FullName -Recurse -Force
+}

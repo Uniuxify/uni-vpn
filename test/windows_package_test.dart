@@ -63,15 +63,14 @@ void main() {
       'version': xrayVersion, 'files': hashes,
     }));
     final script = '${fixture.path}/package-windows.ps1';
-    Future<ProcessResult> packageRunner() => _powershell([
+    Future<ProcessResult> packageRunner({bool inPlace = false}) => _powershell([
       '-NoProfile',
       '-NonInteractive',
       '-File',
       script,
       '-BuildDirectory',
       source.path,
-      '-OutputDirectory',
-      output.path,
+      if (!inPlace) ...['-OutputDirectory', output.path],
     ]);
     for (final required in [
       'data/app.so',
@@ -94,6 +93,11 @@ void main() {
     await core.writeAsString('fixture xray.exe');
     final result = await packageRunner();
     expect(result.exitCode, 0, reason: '${result.stdout} ${result.stderr}');
+    for (final entry in hashes.entries) {
+      final file = File('${source.path}/xray/$xrayVersion/${entry.key}');
+      expect(await file.exists(), isTrue, reason: 'Runner is missing ${entry.key}.');
+      expect(sha256.convert(await file.readAsBytes()).toString(), entry.value);
+    }
     final archive = (await output.list().toList())
         .whereType<File>()
         .singleWhere((f) => f.path.endsWith('.zip'));
@@ -277,5 +281,11 @@ $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowe
 
     final repeated = await packageRunner();
     expect(repeated.exitCode, isNot(0));
+
+    final inPlace = await packageRunner(inPlace: true);
+    expect(inPlace.exitCode, 0, reason: '${inPlace.stderr}');
+    final localArchive = File('$fixtureRoot/releases/${archive.uri.pathSegments.last}');
+    expect(await localArchive.exists(), isTrue);
+    expect(await File('${localArchive.path}.sha256').exists(), isTrue);
   }, skip: !Platform.isWindows ? 'Windows packaging contract.' : false);
 }
