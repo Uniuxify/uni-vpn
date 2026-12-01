@@ -30,6 +30,8 @@ Xray and the Route Inspector read the same bundled rule-data files from private 
 
 ## Verification
 
+The local debug APK also passed `zipalign -c -P 16 4`. The loadable ELF segments in its ARM64 and x86-64 native libraries had alignment of at least 16 KiB, including the embedded libXray binaries. This is package evidence. Runtime behavior on a physical device with 16 KiB pages remains unverified.
+
 On an Android 16 x86_64 emulator (API 36), denying the system consent prompt reported the denial and left the TUN address absent. With permission granted, the debug build reached Connected with the app's TUN address present. Disconnect returned Home to Disconnected and removed that address. Direct, Block, and VLESS + REALITY traffic still require end-to-end verification on a physical Android device.
 
 The same emulator also verified system revocation in Android's VPN settings. Forget VPN stopped the foreground service, removed the TUN interface, and reported that Android revoked VPN permission. Reconnecting requested fresh consent. The earlier build omitted the notification permission and Android 16 hid the action. Declaring the permission and enabling the app's notifications exposed Disconnect in the notification shade. Pressing it stopped the service and removed TUN. Home Connect and Disconnect still worked after notifications were turned off again.
