@@ -25,7 +25,7 @@ Build an open-source Windows desktop client that makes traffic routing understan
 - Reuse the Flutter design, Home, Routing, and Settings, the saved policy format, and the typed graph. Store imported VLESS + REALITY profiles and subscription credentials using Android secure storage.
 - Establish system routing with Android's `VpnService` after user consent. Keep the tunnel in a foreground service, protect Xray's outbound sockets from recapture, and release the interface when disconnected or permission is revoked.
 - Support Direct, Block, and VLESS + REALITY exits. Support domain and IP selectors and port the geodata and diagnostics once Xray integration is available. Windows process-name selectors are unavailable in the initial Android milestone.
-- Verify permission grant and denial, cancellation, traffic through all exits, disconnect cleanup, and reconnection on a real Android device. The development preview supports profile and graph editing. Its connection control remains disabled until the native tunnel is available.
+- Verify permission grant and denial, cancellation, traffic through all exits, disconnect cleanup, and reconnection on a real Android device.
 
 ### Later phases
 

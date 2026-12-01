@@ -83,7 +83,9 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
-    lifecycle = AppLifecycleListener(onExitRequested: _requestExit);
+    lifecycle = AppLifecycleListener(
+      onExitRequested: widget.controller.isAndroid ? null : _requestExit,
+    );
   }
 
   Future<AppExitResponse> _requestExit() async {
@@ -242,9 +244,7 @@ class _HomeScreen extends StatelessWidget {
                   : 'Disconnecting',
             ConnectionStatus.error => 'Connection error',
           };
-    final VoidCallback? onAction = controller.androidPreview
-        ? null
-        : testingZapret
+    final VoidCallback? onAction = testingZapret
         ? canCancelZapret
               ? controller.stopZapretTests
               : null
@@ -274,11 +274,6 @@ class _HomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (controller.androidPreview)
-                  const Text(
-                    'The Android VPN tunnel is not available yet.',
-                    textAlign: TextAlign.center,
-                  ),
                 if (controller.error.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 13),
@@ -390,7 +385,7 @@ class _HomeScreen extends StatelessWidget {
                       '${controller.policy.paths.where((path) => path.enabled).length} active paths',
                   onTap: () => onNavigate(1),
                 ),
-                if (!controller.androidPreview) ...[
+                if (!controller.isAndroid) ...[
                   const SizedBox(height: 9),
                   _InfoCard(
                     icon: Icons.bolt_outlined,
@@ -500,7 +495,7 @@ class _GraphScreen extends StatelessWidget {
                     onEditZapret: (node) => _editZapret(context, node),
                     onConnectZapret: controller.connectCanvasPathToZapret,
                     showZapret: controller.zapretInstalled != null,
-                    sourceLabel: controller.androidPreview ? 'Phone' : 'PC',
+                    sourceLabel: controller.isAndroid ? 'Phone' : 'PC',
                   ),
                 ),
               ),
@@ -794,7 +789,7 @@ class _GraphScreen extends StatelessWidget {
           onEditZapret: (node) => _editZapret(context, node),
           onConnectZapret: controller.connectCanvasPathToZapret,
           showZapret: controller.zapretInstalled != null,
-          sourceLabel: controller.androidPreview ? 'Phone' : 'PC',
+          sourceLabel: controller.isAndroid ? 'Phone' : 'PC',
           onExpand: () => _expand(context),
         ),
         const SizedBox(height: 14),
@@ -1425,7 +1420,7 @@ class _PathEditorState extends State<_PathEditor> {
                       ),
                       items: [
                         for (final kind in ConditionKind.values)
-                          if (!widget.controller.androidPreview ||
+                          if (!widget.controller.isAndroid ||
                               kind == kinds[i] ||
                               (kind != ConditionKind.process &&
                                   kind != ConditionKind.geosite &&
@@ -1985,8 +1980,8 @@ class _SettingsScreenState extends State<_SettingsScreen> {
           ],
         ),
       ),
-      if (!widget.controller.androidPreview) const SizedBox(height: 13),
-      if (!widget.controller.androidPreview)
+      if (!widget.controller.isAndroid) const SizedBox(height: 13),
+      if (!widget.controller.isAndroid)
         _SettingsCard(
           title: 'Zapret',
           child: Column(
@@ -2096,7 +2091,7 @@ class _SettingsScreenState extends State<_SettingsScreen> {
             if (widget.controller.xrayInstalled) Text('Xray core $xrayVersion'),
             if (widget.controller.zapretInstalled != null)
               Text('Zapret v${widget.controller.zapretRelease.version}'),
-            if (!widget.controller.androidPreview &&
+            if (!widget.controller.isAndroid &&
                 !widget.controller.xrayInstalled) ...[
               const SizedBox(height: 10),
               FilledButton.icon(
@@ -2407,7 +2402,7 @@ class _RouteInspectorState extends State<_RouteInspector> {
               'Conditions (OR): ${analysis.selector.conditions.map((condition) => '${_conditionLabel(condition.kind)}: ${condition.value}').join(' OR ')}',
             ),
           Text(
-            'Processing: ${widget.controller.androidPreview ? 'Phone' : 'PC'} → ${analysis?.processor == null ? '' : 'Zapret → '}${exit.name}',
+            'Processing: ${widget.controller.isAndroid ? 'Phone' : 'PC'} → ${analysis?.processor == null ? '' : 'Zapret → '}${exit.name}',
           ),
           if (exit == ExitKind.vless)
             Text(

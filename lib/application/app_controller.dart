@@ -38,7 +38,7 @@ class AppController extends ChangeNotifier {
     required this.backend,
     this.verifyNetworkPrivileges,
     this.includeBuiltInRouting = false,
-    this.androidPreview = false,
+    this.isAndroid = false,
     this.zapretRelease = pinnedZapretRelease,
     SubscriptionClient? subscriptionClient,
     ZapretManager? zapretManager,
@@ -53,6 +53,14 @@ class AppController extends ChangeNotifier {
     this.geoDataLoader = geoDataLoader ?? createGeoDataLoader();
     _backendSubscription = backend.unexpectedExits.listen(_onComponentExit);
     final diagnosticSource = backend;
+    if (diagnosticSource is ResumableVpnBackend) {
+      _externalDisconnectSubscription = diagnosticSource.externalDisconnects
+          .listen((_) {
+            if (status != ConnectionStatus.connected) return;
+            status = ConnectionStatus.disconnected;
+            notifyListeners();
+          });
+    }
     if (diagnosticSource is CoreDiagnosticSource) {
       _coreDiagnostics =
           (diagnosticSource as CoreDiagnosticSource).coreDiagnostics;
@@ -73,9 +81,9 @@ class AppController extends ChangeNotifier {
   final VpnBackend backend;
   final Future<void> Function()? verifyNetworkPrivileges;
   final bool includeBuiltInRouting;
-  final bool androidPreview;
+  final bool isAndroid;
   XrayPlatform get _xrayPlatform =>
-      androidPreview ? XrayPlatform.android : XrayPlatform.windows;
+      isAndroid ? XrayPlatform.android : XrayPlatform.windows;
   CoreDiagnostics? _coreDiagnostics;
   bool get hasCoreDiagnostics => _coreDiagnostics != null;
   List<CoreDiagnostic> get coreDiagnostics =>
@@ -106,6 +114,7 @@ class AppController extends ChangeNotifier {
 
   late final ZapretStrategyTester zapretStrategyTester;
   late final StreamSubscription<String> _backendSubscription;
+  StreamSubscription<void>? _externalDisconnectSubscription;
   late final StreamSubscription<String> _zapretSubscription;
   String? _componentFailure;
   RoutingPolicy policy = const RoutingPolicy();
@@ -229,6 +238,11 @@ class AppController extends ChangeNotifier {
   void dispose() {
     _coreDiagnostics?.removeListener(notifyListeners);
     _backendSubscription.cancel();
+    _externalDisconnectSubscription?.cancel();
+    final session = backend;
+    if (session is ResumableVpnBackend) {
+      session.detach();
+    }
     _zapretSubscription.cancel();
     super.dispose();
   }
@@ -254,7 +268,20 @@ class AppController extends ChangeNotifier {
     policy = _routingProfiles?.active.policy ?? legacy ?? const RoutingPolicy();
     _routingLoadFailed = false;
     subscriptionUrl = await repository.loadSubscriptionUrl();
-    if (androidPreview) {
+    if (isAndroid) {
+      final session = backend;
+      if (session is ResumableVpnBackend) {
+        switch (await session.restoreSession()) {
+          case VpnSessionState.connected:
+            status = ConnectionStatus.connected;
+          case VpnSessionState.cleanupRequired:
+            status = ConnectionStatus.error;
+            _cleanupRequired = true;
+            error = 'Android VPN cleanup is incomplete. Retry Disconnect.';
+          case VpnSessionState.disconnected:
+            break;
+        }
+      }
       notifyListeners();
       return;
     }

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'android_backend.dart';
+
 import 'package:path_provider/path_provider.dart';
 
 import '../domain/health_probe.dart';
@@ -293,5 +295,5 @@ class WindowsXrayBackend
 }
 
 VpnBackend createBackend() => Platform.isAndroid
-    ? const PreviewBackend('The Android VPN tunnel is not available yet.')
+    ? AndroidVpnBackend()
     : WindowsXrayBackend();

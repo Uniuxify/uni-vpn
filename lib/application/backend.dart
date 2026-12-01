@@ -18,6 +18,14 @@ abstract interface class CancellableVpnBackend implements VpnBackend {
   void cancelStartup();
 }
 
+enum VpnSessionState { disconnected, connected, cleanupRequired }
+
+abstract interface class ResumableVpnBackend implements VpnBackend {
+  Future<VpnSessionState> restoreSession();
+  Stream<void> get externalDisconnects;
+  void detach();
+}
+
 class PreviewBackend implements VpnBackend {
   const PreviewBackend(this.message);
 

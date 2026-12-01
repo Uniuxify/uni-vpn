@@ -1,29 +1,29 @@
-# Android development preview
+# Android development build
 
-The Android project uses the same Flutter Home, Routing, and Settings screens as Windows. It can import VLESS + REALITY keys and HTTPS subscriptions, save profiles through Android secure storage, and edit Direct, Block, and VLESS routes. Android starts from a separate local policy without the Windows presets. The connection control is disabled in this preview.
+Android shares the Flutter Home, Routing, and Settings screens with Windows. It imports VLESS + REALITY keys and HTTPS subscriptions, stores credentials in Android secure storage, and uses a separate local routing policy with Direct, Block, and VLESS exits.
 
 ## Build
 
-Install Flutter 3.50.1, Android Studio, the Android SDK, and a compatible JDK. The Flutter build uses Android NDK `28.2.13676358` and CMake `3.22.1`. Accept the Android SDK licenses and check that Flutter detects the Android toolchain.
+Install Flutter 3.50.1, Android Studio, the Android SDK, and a compatible JDK. The Flutter build uses Android NDK `28.2.13676358` and CMake `3.22.1`. Accept the Android SDK licenses and use `flutter doctor -v` to check the toolchain.
 
-```text
-flutter doctor -v
+```powershell
 flutter pub get --enforce-lockfile
+powershell -NoProfile -File scripts/install-android-xray.ps1
 flutter build apk --debug
 ```
 
-The debug APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. Install it with `adb install -r build/app/outputs/flutter-apk/app-debug.apk` on an Android emulator or a device with USB debugging. This build uses a development key.
+The installer checks the pinned release archive and the extracted AAR by SHA-256. Pass `-ArchivePath` to use a local copy of the same release archive. Gradle verifies the installed AAR before building. Run `flutter pub get --enforce-lockfile` at least once after checkout to generate the Android plugin registrant.
 
-Run `flutter pub get --enforce-lockfile` after adding Android support to an existing Flutter checkout. Flutter uses this step to generate the Android plugin registrant. Building with `--no-pub` before that registration caused a native JNI crash on startup.
+The debug APK uses the development signing key. To install it, enable USB debugging on a device or start an emulator, then run `adb install -r build/app/outputs/flutter-apk/app-debug.apk`.
+
+## Tunnel
+
+The Android activity requests system consent before starting the foreground `VpnService`. The service owns the IPv4 and IPv6 TUN interface and gives its file descriptor to embedded Xray. It protects Xray's outbound sockets from tunnel recapture and releases the interface on disconnect or revocation. Its notification offers a Disconnect action. The shared compiler uses Android TUN settings, with route and DNS setup handled by the service. [Android VPN guide](https://developer.android.com/develop/connectivity/vpn) [Xray Android TUN support](https://github.com/XTLS/Xray-core/blob/v26.10.31/proxy/tun/README.md#android-support)
+
+The build embeds the official libXray v26.10.31 Android release (MIT), which includes Xray-core (MPL 2.0). Its AAR contains arm64-v8a, armeabi-v7a, x86, and x86_64 binaries. [Official Android asset](https://github.com/XTLS/libXray/releases/expanded_assets/v26.10.31) [Bridge API and license](https://github.com/XTLS/libXray/blob/v26.10.31/README.md) [Xray-core license](https://github.com/XTLS/Xray-core/blob/v26.10.31/LICENSE)
 
 ## Verification
 
-On Windows, `flutter analyze --no-pub` passed and `flutter test --no-pub` reported 211 passing tests and six opt-in skips. In an isolated copy, adding Windows route options to the Android TUN configuration failed the compiler test at `autoSystemRoutingTable`. Enabling the preview's power button failed the widget test because it invoked the backend. Both tests passed with the production code.
+On an Android 16 x86_64 emulator (API 36), denying the system consent prompt reported the denial and left the TUN address absent. With permission granted, the debug build reached Connected with the app's TUN address present. Disconnect returned Home to Disconnected and removed that address. Direct, Block, and VLESS + REALITY traffic still require end-to-end verification on a physical Android device. Routing diagnostics and geodata support are still pending.
 
-The debug APK built at source revision `3e03cfd` installed on a fresh Android 16 x86_64 emulator (API 36). It launched into the disconnected Home screen, opened the Phone routing graph with its Other exit, and opened the HTTPS subscription settings. Tunnel lifecycle testing remains pending.
-
-## Tunnel integration
-
-Android's `VpnService` will own the TUN interface and provide its file descriptor to an embedded Xray core. The shared policy compiler already emits an Android TUN configuration without automatic Windows route, DNS, interface-binding, or WFP settings. The Android service must request consent, protect Xray's sockets from the tunnel, promote itself to a foreground service, and close the tunnel on Disconnect or revocation. The core integration also needs a pinned build and a real-device smoke test for Direct, Block, and VLESS egress. [Android VPN guide](https://developer.android.com/develop/connectivity/vpn) [Pinned Xray Android TUN support](https://github.com/XTLS/Xray-core/blob/v26.10.31/proxy/tun/README.md#android-support)
-
-The selected candidate for the native bridge is the official MIT-licensed libXray v26.10.31 Android release, which embeds Xray-core under MPL 2.0. The downloaded archive matched the release SHA-256 `fb99f04acf379cc2957c1e1d0ce2b3c0005d3f49974a44c09a11242a0562c1ca`. Its AAR contains arm64-v8a, armeabi-v7a, x86, and x86_64 binaries and exposes the structured core API and Android socket-protection callback. The preview APK does not link the archive. [Official Android asset](https://github.com/XTLS/libXray/releases/expanded_assets/v26.10.31) [Bridge API and license](https://github.com/XTLS/libXray/blob/v26.10.31/README.md) [Xray-core license](https://github.com/XTLS/Xray-core/blob/v26.10.31/LICENSE)
+On the Windows development host, `flutter analyze --no-pub` passed and `flutter test --no-pub --reporter expanded` reported 213 passes and six optional skips. Three isolated mutations verified that the Android tests fail when denial starts the service, pending startup ignores cancellation, or the Home control never reaches the backend. The affected assertions detected an unexpected native start, failure to settle after cancellation, and zero backend connect calls. All three tests passed after restoring the code.

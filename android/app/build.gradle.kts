@@ -1,7 +1,35 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val libXray = rootProject.file("../runtime/libxray/v26.10.31/libXray.aar")
+val verifyLibXray by tasks.registering {
+    inputs.file(libXray).optional()
+    doLast {
+        check(libXray.isFile) { "Run scripts/install-android-xray.ps1 before building Android." }
+        val digest = MessageDigest.getInstance("SHA-256")
+        libXray.inputStream().buffered().use { input ->
+            val chunk = ByteArray(65536)
+            while (true) {
+                val count = input.read(chunk)
+                if (count < 0) break
+                digest.update(chunk, 0, count)
+            }
+        }
+        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+        check(hash == "4c90532f61ff8363e7fcf52e064ff1aa66d065e06afbadc0ea4c6acf384c452f") {
+            "Android libXray AAR checksum mismatch."
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(verifyLibXray) }
+
+dependencies {
+    implementation(files(libXray))
 }
 
 android {

@@ -145,14 +145,14 @@ class _DetailedTestZapretProbe extends _TestZapretProbe
 }
 
 void main() {
-  testWidgets('Android preview cannot start a connection from Home', (
+  testWidgets('Android Home connects and disconnects through its backend', (
     tester,
   ) async {
     final backend = FakeBackend();
     final controller = AppController(
       repository: MemoryRepository(),
       backend: backend,
-      androidPreview: true,
+      isAndroid: true,
     );
     addTearDown(controller.dispose);
     await controller.initialize();
@@ -160,7 +160,11 @@ void main() {
 
     await tester.tap(find.byKey(const Key('connectionButton')));
     await tester.pumpAndSettle();
-    expect(backend.connectCount, 0);
+    expect(backend.connectCount, 1);
+    expect(find.text('Connected'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('connectionButton')));
+    await tester.pumpAndSettle();
+    expect(backend.disconnectCount, 1);
     expect(find.text('Disconnected'), findsOneWidget);
   });
 

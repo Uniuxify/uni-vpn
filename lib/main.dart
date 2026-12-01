@@ -16,7 +16,7 @@ Future<void> main() async {
     backend: createBackend(),
     verifyNetworkPrivileges: android ? null : verifyWindowsNetworkPrivileges,
     includeBuiltInRouting: !android,
-    androidPreview: android,
+    isAndroid: android,
   );
   try {
     await controller.initialize();
