@@ -16,6 +16,8 @@ The installer checks the pinned release archive and the extracted AAR by SHA-256
 
 The debug APK uses the development signing key. To install it, enable USB debugging on a device or start an emulator, then run `adb install -r build/app/outputs/flutter-apk/app-debug.apk`.
 
+Run `pwsh -File scripts/verify-android-apk.ps1 -ApkPath build/app/outputs/flutter-apk/app-debug.apk` to verify the APK signature, native libraries, and rule-data hashes. Set `ANDROID_HOME` or pass `-AndroidSdkDirectory` to locate Android Build Tools 36.0.0. [Android CI](CI.md#android)
+
 ## Tunnel
 
 The Android activity requests system consent before starting the foreground `VpnService`. The service owns the IPv4 and IPv6 TUN interface and gives its file descriptor to embedded Xray. It protects Xray's outbound sockets from tunnel recapture and releases the interface on disconnect or revocation. Its notification offers a Disconnect action. The shared compiler uses Android TUN settings, with route and DNS setup handled by the service. [Android VPN guide](https://developer.android.com/develop/connectivity/vpn) [Xray Android TUN support](https://github.com/XTLS/Xray-core/blob/v26.10.31/proxy/tun/README.md#android-support)

@@ -1,6 +1,8 @@
-# Windows continuous integration
+# Continuous integration
 
-The workflow also runs `flutter test integration_test/app_smoke_test.dart -d windows`. This launches the native runner with offline test state and isolated secure-storage keys. Close any open Uni VPN window before running the command locally, since Windows allows one Uni VPN instance per session. Local execution passed in earlier runs. Hosted graphical-session behavior is still unverified.
+## Windows
+
+The workflow runs `flutter test integration_test/app_smoke_test.dart -d windows`. This launches the native runner with offline test state and isolated secure-storage keys. Close any open Uni VPN window before running the command locally, since Windows allows one Uni VPN instance per session.
 
 `integration_test` is a development-only package supplied by the pinned Flutter SDK and maintained with Flutter under its BSD-style license. Its SDK testing dependencies and locked Dart support packages add no application runtime dependency. The Dart `file`, `process`, and `sync_http` packages use BSD-style licenses; `webdriver` uses Apache 2.0. These packages support the SDK test harness, not a browser feature in the product.
 
@@ -19,3 +21,13 @@ The final step reads the embedded manifest from the packaged Release executable 
 The only external action is GitHub-maintained `actions/checkout` v4.2.2, pinned to its full commit SHA. Its purpose is source checkout; its MIT-licensed code runs in CI and is not distributed in the application. The workflow grants read-only repository access and disables persisted Git credentials. It does not publish, upload archives, sign binaries, or access repository secrets. Artifact publication can be added after the remaining release gates are resolved.
 
 On 2026-12-01, the full hosted Windows workflow passed at `211ffee`. It exercised locked dependency resolution, local integration tests, the native UI and secure-storage checks, and verification of the packaged runner. [Successful GitHub Actions run](https://github.com/Uniuxify/uni-vpn/actions/runs/46538037408)
+
+## Android
+
+`.github/workflows/android.yml` uses an Ubuntu 24.04 runner and the same Flutter bootstrap as Windows. It installs the Android 36 platform, build tools 36.0.0, JDK 21 from the runner image, NDK 28.2.13676358, and CMake 3.22.1. The Gradle wrapper checks the pinned distribution checksum. The build uses the locked Dart dependencies and verifies the pinned libXray and rule data before packaging. [Gradle distribution checksums](https://gradle.org/release-checksums/) [Hosted runner image](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)
+
+The job analyzes source, builds the debug-signed APK, verifies its Android signature, and checks that it includes Flutter and Xray libraries for arm64-v8a, armeabi-v7a, and x86_64. It independently hashes GeoIP and GeoSite inside the APK. It then checks geodata validation and the Route Inspector on an Android 16 x86_64 emulator. The job uses Android SDK tooling and does not need a private subscription or a VPS.
+
+Local verification checked the shared Flutter bootstrap against the pinned Git tag, built a debug APK, and passed the package verifier with Android Build Tools 36.0.0. Two modified APKs had valid test signatures. The verifier rejected one for a missing arm64 Xray library and the other for a changed GeoSite hash. The original APK passed again. The hosted Android job still needs its first run.
+
+For an Android release, also run the separate tunnel and physical-device checks. Approval for VPN consent, traffic through Direct, Block, and VLESS + REALITY, and connectivity restoration need device evidence. [Android test procedures](ANDROID.md)

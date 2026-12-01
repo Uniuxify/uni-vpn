@@ -20,8 +20,6 @@ jobs:
       run:
         shell: pwsh
     env:
-      FLUTTER_VERSION: '3.50.1'
-      FLUTTER_REVISION: ae9b586f34a8443573f82ef57c3bf914a908cbf7
       UNI_VPN_LIVE_TEST: '0'
     steps:
       - name: Check out source
@@ -32,22 +30,8 @@ jobs:
       - name: Install pinned Flutter SDK
         run: |
           $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
-          git init $sdk
+          ./scripts/ci-install-flutter.ps1 -Destination $sdk
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git -C $sdk remote add origin https://github.com/flutter/flutter.git
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $tag = "refs/tags/$env:FLUTTER_VERSION"
-          # Flutter uses the release tag to determine its version in a shallow checkout.
-          git -C $sdk fetch --depth 1 --no-tags origin "${tag}:$tag"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git -C $sdk -c core.longpaths=true checkout --detach $tag
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ((git -C $sdk rev-parse HEAD).Trim() -ne $env:FLUTTER_REVISION) { throw 'Flutter revision mismatch.' }
-          $versionOutput = & (Join-Path $sdk 'bin/flutter.bat') --version
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $versionOutput | Write-Output
-          $versionLine = '^Flutter ' + [regex]::Escape($env:FLUTTER_VERSION) + '(\s|$)'
-          if (-not ($versionOutput -match $versionLine)) { throw 'Flutter version mismatch.' }
           (Join-Path $sdk 'bin') | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Resolve locked dependencies
