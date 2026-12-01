@@ -89,23 +89,28 @@ class _TrafficLogScreenState extends State<TrafficLogScreen> {
               child: DropdownButtonFormField<String>(
                 initialValue: '',
                 decoration: const InputDecoration(labelText: 'Filter routes'),
-                items: const [
-                  DropdownMenuItem(value: '', child: Text('All routes')),
-                  DropdownMenuItem(
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('All routes')),
+                  const DropdownMenuItem(
                     value: 'xray-events',
                     child: Text('Xray events'),
                   ),
-                  DropdownMenuItem(value: 'Direct', child: Text('Direct')),
-                  DropdownMenuItem(value: 'Proxy', child: Text('Proxy')),
-                  DropdownMenuItem(value: 'Block', child: Text('Block')),
-                  DropdownMenuItem(
-                    value: 'Zapret → Direct',
-                    child: Text('Zapret → Direct'),
+                  const DropdownMenuItem(
+                    value: 'Direct',
+                    child: Text('Direct'),
                   ),
-                  DropdownMenuItem(
-                    value: 'Zapret → Proxy',
-                    child: Text('Zapret → Proxy'),
-                  ),
+                  const DropdownMenuItem(value: 'Proxy', child: Text('Proxy')),
+                  const DropdownMenuItem(value: 'Block', child: Text('Block')),
+                  if (!widget.controller.isAndroid) ...const [
+                    DropdownMenuItem(
+                      value: 'Zapret → Direct',
+                      child: Text('Zapret → Direct'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'Zapret → Proxy',
+                      child: Text('Zapret → Proxy'),
+                    ),
+                  ],
                 ],
                 onChanged: (value) =>
                     setState(() => _routeFilter = value == '' ? null : value),

@@ -26,10 +26,26 @@ Xray and the Route Inspector read the same bundled rule-data files from private 
 
 ## Verification
 
-On an Android 16 x86_64 emulator (API 36), denying the system consent prompt reported the denial and left the TUN address absent. With permission granted, the debug build reached Connected with the app's TUN address present. Disconnect returned Home to Disconnected and removed that address. Direct, Block, and VLESS + REALITY traffic still require end-to-end verification on a physical Android device. Live traffic logs are still pending on Android.
+On an Android 16 x86_64 emulator (API 36), denying the system consent prompt reported the denial and left the TUN address absent. With permission granted, the debug build reached Connected with the app's TUN address present. Disconnect returned Home to Disconnected and removed that address. Direct, Block, and VLESS + REALITY traffic still require end-to-end verification on a physical Android device.
 
 To run the packaged geodata check on an Android emulator or a disconnected test device, run `flutter test integration_test/android_geodata_test.dart -d <device-id>`. It loads the APK's rule data through embedded Xray and the Route Inspector without starting a tunnel or contacting a network endpoint.
 
 The Android 16 x86_64 run confirmed that embedded Xray accepts the bundled `geosite:youtube` and `geoip:private` categories and rejects an unknown category. The inspector selected the category route for YouTube and a private IPv4 address, then returned the default exit for a public IPv4 address. In the mutation run, ignoring the core's negative validation result broke the expected `FormatException` assertion. Reading a nonexistent rule-data filename broke the inspector's winning-route assertion.
+
+Settings opens the live traffic viewer for Direct, Block, Proxy, and classified Xray events. Parsed destinations are kept in memory while the viewer is open. The Android service transfers diagnostic output through an anonymous pipe with a short, bounded in-memory queue.
+
+To verify the actual log stream, run `flutter test integration_test/android_traffic_log_test.dart -d <device-id> --dart-define=UNI_VPN_ANDROID_TUN_TEST=true` on a dedicated emulator or test device. Accept Android's VPN prompt if it appears. The test starts and stops a system VPN with a Block rule for a documentation-only address and expects its actual Xray route decision in the viewer's data source. On Android 16 x86_64, the test passed. Redirecting Xray's diagnostic output to `/dev/null` left the tunnel running and failed the Block assertion. Restoring the pipe made the test pass again.
+
+### Physical device release check
+
+Use the APK built from the revision under test. Record the app revision, Android version, and connection type. On a dedicated device, start from a disconnected baseline and use an approved HTTPS IP-check endpoint. Import the authorized VLESS + REALITY profile in the app. Keep the subscription URL and profile secrets out of the report.
+
+1. With the phone's other VPNs off, load the IP-check endpoint and record whether it is reachable. Compare the public IPv4 locally during later steps.
+2. Start Uni VPN with Other set to Direct on a fresh installation. Deny Android's consent prompt and confirm the app reports that permission was denied and no VPN stays active. Retry, accept consent, then confirm the endpoint shows the baseline IPv4.
+3. Disconnect. Add an exact-domain route for the test endpoint to Block and reconnect. Open View live logs in Settings before switching to the browser, then keep the viewer open in the background. In a fresh browser tab, confirm the endpoint fails and the viewer shows Block for the requested host. Confirm an unrelated known-good site still loads.
+4. Disconnect. Change the test route to the VLESS + REALITY profile and reconnect. Open the viewer again and use a fresh browser tab. Confirm the endpoint reports the VPS IPv4 and the live log shows Proxy. Confirm an unrelated known-good site shows Direct in the log.
+5. Disconnect, start a new connection, and cancel while it is starting. Confirm the phone returns to its baseline and retry from the Home button. Disconnect from Android's VPN notification or system settings, return to the app, and confirm the disconnected state and baseline IPv4.
+
+Record which exits and lifecycle transitions were observed. A failed or unobserved step remains open for the tested revision.
 
 On the Windows development host, `flutter analyze --no-pub` passed and `flutter test --no-pub --reporter expanded` reported 213 passes and six optional skips. Three isolated mutations verified that the Android tests fail when denial starts the service, pending startup ignores cancellation, or the Home control never reaches the backend. The affected assertions detected an unexpected native start, failure to settle after cancellation, and zero backend connect calls. All three tests passed after restoring the code.

@@ -19,3 +19,9 @@ Expose the optional diagnostic source through the controller in Settings. Diagno
 Privacy no longer depends on finding every credential format. Summaries lose destination attribution and cannot establish which application failed; the UI states this limitation. Empty diagnostics do not establish that all traffic works, and messages emitted only at debug level are not captured. Info logging increases the managed process's output volume, but storage and UI update frequency are bounded.
 
 Unit tests cover classification, framing, malformed and oversized input, stream failures, immutable snapshots, count/notification limits, clearing, and attempt isolation. A widget journey verifies live updates and clearing without disconnect. A real pinned Xray process with a deliberately unused loopback VLESS port verifies failure reporting without TUN, administrator rights, credentials, or external network access. Temporary defects and their observed failures are recorded in `docs/TESTING.md`. Live TUN diagnostics and Discord remediation still require a controlled manual reproduction.
+
+## Android transport
+
+The pinned Android library does not expose a log callback. The foreground service creates an anonymous pipe and gives the core a path to its write descriptor. It continuously drains the read descriptor on a separate thread and bounds the queue to 64 in-memory lines of at most 8192 bytes each. The queue discards old data when the Flutter client stops polling. Configuration validation disables logging. No raw log file, Android system log forwarding, or log export is required.
+
+Flutter drains the pipe queue when it checks service state and passes each line through the existing diagnostics classifier. The traffic viewer keeps parsed destinations and selected exits while the screen is open and clears them when it closes. The pipe is independent of the TUN descriptor and closes when the Android service stops.

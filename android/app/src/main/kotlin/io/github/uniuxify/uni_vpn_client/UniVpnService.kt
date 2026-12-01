@@ -39,7 +39,11 @@ class UniVpnService : VpnService() {
             fd in 0..Int.MAX_VALUE.toLong() && socketOwner?.protect(fd.toInt()) == true
         }
 
-        fun status(): Map<String, String?> = mapOf("state" to state, "message" to message)
+        fun status(): Map<String, Any?> = mapOf(
+            "state" to state,
+            "message" to message,
+            "diagnostics" to activeService?.diagnosticPipe?.takeLines(),
+        )
 
         fun ruleDataPath(context: Context, result: (String?) -> Unit) {
             worker.execute {
@@ -55,6 +59,7 @@ class UniVpnService : VpnService() {
                     // Android's descriptor only exists after consent and establishment.
                     validation.put("inbounds", JSONArray())
                     validation.put("env", xrayEnvironment(context))
+                    validation.put("log", JSONObject().put("loglevel", "none").put("access", "none"))
                     invoke("testXray", validation)
                 }.isSuccess
                 main.post { result(valid) }
@@ -109,6 +114,7 @@ class UniVpnService : VpnService() {
     private var coreStarted = false
     private var resolverInstalled = false
     private var tunnel: ParcelFileDescriptor? = null
+    @Volatile private var diagnosticPipe: XrayLogPipe? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP && activeService === this) {
@@ -162,7 +168,12 @@ class UniVpnService : VpnService() {
             LibXray.setDNS(protector, resolvers.getString(0) + ":53")
             resolverInstalled = true
             config.put("env", xrayEnvironment(this).put("xray.tun.fd", checkNotNull(tunnel).fd.toString()))
-            config.put("log", JSONObject().put("loglevel", "none"))
+            val diagnostics = runCatching { XrayLogPipe.open() }.getOrNull()
+            diagnosticPipe = diagnostics
+            val logging = JSONObject().put("access", "none")
+                .put("loglevel", if (diagnostics == null) "none" else "info")
+            if (diagnostics != null) logging.put("error", diagnostics.path)
+            config.put("log", logging)
             invoke("runXray", config)
             coreStarted = true
             main.post {
@@ -182,6 +193,8 @@ class UniVpnService : VpnService() {
                 clean = runCatching { invoke("stopXray") }.isSuccess
                 if (clean) coreStarted = false
             }
+            val pipeClosed = runCatching { diagnosticPipe?.close() }.isSuccess
+            if (pipeClosed) diagnosticPipe = null else clean = false
             if (resolverInstalled) {
                 val reset = runCatching { LibXray.resetDNS() }.isSuccess
                 if (reset) resolverInstalled = false else clean = false

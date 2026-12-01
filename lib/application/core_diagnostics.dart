@@ -62,7 +62,7 @@ class CoreDiagnostics extends ChangeNotifier {
         for (final byte in chunk) {
           if (byte == 10) {
             if (!oversized && generation == _generation) {
-              _classify(utf8.decode(line, allowMalformed: true));
+              recordLine(utf8.decode(line, allowMalformed: true));
             }
             line.clear();
             oversized = false;
@@ -77,14 +77,15 @@ class CoreDiagnostics extends ChangeNotifier {
         }
       }
       if (!oversized && line.isNotEmpty && generation == _generation) {
-        _classify(utf8.decode(line, allowMalformed: true));
+        recordLine(utf8.decode(line, allowMalformed: true));
       }
     } catch (_) {
       if (generation == _generation) add(CoreIssue.outputUnavailable);
     }
   }
 
-  void _classify(String raw) {
+  void recordLine(String raw) {
+    if (_disposed || raw.length > maxLineBytes) return;
     trafficLog.record(raw);
     final text = raw.toLowerCase();
     final issue = switch (text) {

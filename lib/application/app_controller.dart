@@ -273,6 +273,7 @@ class AppController extends ChangeNotifier {
       if (session is ResumableVpnBackend) {
         switch (await session.restoreSession()) {
           case VpnSessionState.connected:
+            trafficLog?.setProxyProfiles(profiles);
             status = ConnectionStatus.connected;
           case VpnSessionState.cleanupRequired:
             status = ConnectionStatus.error;

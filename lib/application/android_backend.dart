@@ -4,10 +4,15 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import 'backend.dart';
+import 'core_diagnostics.dart';
 
 const androidTunnelChannel = MethodChannel('uni_vpn/android_tunnel');
 
-class AndroidVpnBackend implements CancellableVpnBackend, ResumableVpnBackend {
+class AndroidVpnBackend
+    implements
+        CancellableVpnBackend,
+        ResumableVpnBackend,
+        CoreDiagnosticSource {
   AndroidVpnBackend({
     this.channel = androidTunnelChannel,
     this.pollInterval = const Duration(milliseconds: 300),
@@ -15,11 +20,14 @@ class AndroidVpnBackend implements CancellableVpnBackend, ResumableVpnBackend {
 
   final MethodChannel channel;
   final Duration pollInterval;
+  @override
+  final coreDiagnostics = CoreDiagnostics();
   final _exits = StreamController<String>.broadcast();
   final _disconnects = StreamController<void>.broadcast();
   Timer? _monitor;
   bool _checking = false;
   bool _cancelled = false;
+  int _attempt = 0;
 
   @override
   Stream<String> get unexpectedExits => _exits.stream;
@@ -33,16 +41,26 @@ class AndroidVpnBackend implements CancellableVpnBackend, ResumableVpnBackend {
     _monitor = null;
     unawaited(_exits.close());
     unawaited(_disconnects.close());
+    coreDiagnostics.dispose();
   }
 
   @override
   Future<void> prepare() async {}
 
   Future<({String state, String? message})> _status() async {
-    final reply = await channel.invokeMapMethod<String, String?>('status');
+    final attempt = _attempt;
+    final reply = await channel.invokeMapMethod<String, Object?>('status');
     final state = reply?['state'];
-    if (state == null) throw StateError('Android VPN status is unavailable.');
-    return (state: state, message: reply?['message']);
+    if (state is! String) {
+      throw StateError('Android VPN status is unavailable.');
+    }
+    if (reply?['diagnostics'] case final List<Object?> lines
+        when attempt == _attempt) {
+      for (final line in lines.whereType<String>()) {
+        coreDiagnostics.recordLine(line);
+      }
+    }
+    return (state: state, message: reply?['message'] as String?);
   }
 
   Future<({String state, String? message})> _waitForSettled({
@@ -81,6 +99,8 @@ class AndroidVpnBackend implements CancellableVpnBackend, ResumableVpnBackend {
     Future<void> Function()? beforeNetworking,
   }) async {
     _cancelled = false;
+    _attempt++;
+    coreDiagnostics.startAttempt();
     final config = jsonEncode(configuration);
     if (await channel.invokeMethod<bool>('validate', config) != true) {
       throw StateError('Xray rejected the Android routing configuration.');
