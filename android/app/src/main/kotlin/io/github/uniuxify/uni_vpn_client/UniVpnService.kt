@@ -7,16 +7,27 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import libXray.DialerController
 import libXray.LibXray
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class UniVpnService : VpnService() {
@@ -24,6 +35,9 @@ class UniVpnService : VpnService() {
         private const val STOP = "io.github.uniuxify.uni_vpn_client.DISCONNECT"
         private const val CHANNEL = "univpn_tunnel"
         private const val NOTIFICATION_ID = 1
+        private const val IPV4_TUN_ADDRESS = "172.19.0.1"
+        private const val IPV6_TUN_ADDRESS = "fd00:19::1"
+        private const val ROUTE_CHECK_TIMEOUT_MS = 5000L
         private val main = Handler(Looper.getMainLooper())
         private val worker = Executors.newSingleThreadExecutor()
 
@@ -152,8 +166,8 @@ class UniVpnService : VpnService() {
                 .setSession("Uni VPN")
                 .setBlocking(true)
                 .setMtu(mtu)
-                .addAddress("172.19.0.1", 16)
-                .addAddress("fd00:19::1", 64)
+                .addAddress(IPV4_TUN_ADDRESS, 16)
+                .addAddress(IPV6_TUN_ADDRESS, 64)
                 .addRoute("0.0.0.0", 0)
                 .addRoute("::", 0)
             for (i in 0 until resolvers.length()) builder.addDnsServer(resolvers.getString(i))
@@ -176,11 +190,48 @@ class UniVpnService : VpnService() {
             config.put("log", logging)
             invoke("runXray", config)
             coreStarted = true
+            failure = "Android did not publish both VPN default routes."
+            awaitTunRoutes()
             main.post {
                 if (activeService === this && !stopping.get()) state = "connected"
             }
         } catch (_: Exception) {
             main.post { if (activeService === this && !stopping.get()) stopTunnel(failure) }
+        }
+    }
+
+    private fun awaitTunRoutes() {
+        val manager = getSystemService(ConnectivityManager::class.java)
+        val ipv4 = InetAddress.getByName(IPV4_TUN_ADDRESS)
+        val ipv6 = InetAddress.getByName(IPV6_TUN_ADDRESS)
+        val ready = CountDownLatch(1)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
+                val hasIpv4 = properties.linkAddresses.any { it.address == ipv4 && it.prefixLength == 16 }
+                val hasIpv6 = properties.linkAddresses.any { it.address == ipv6 && it.prefixLength == 64 }
+                val capturesIpv4 = properties.routes.any {
+                    it.isDefaultRoute && it.destination.address is Inet4Address
+                }
+                val capturesIpv6 = properties.routes.any {
+                    it.isDefaultRoute && it.destination.address is Inet6Address
+                }
+                if (hasIpv4 && hasIpv6 && capturesIpv4 && capturesIpv6) ready.countDown()
+            }
+        }
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        manager.registerNetworkCallback(request, callback)
+        try {
+            val deadline = SystemClock.elapsedRealtime() + ROUTE_CHECK_TIMEOUT_MS
+            while (!stopping.get()) {
+                val remaining = deadline - SystemClock.elapsedRealtime()
+                check(remaining > 0)
+                if (ready.await(minOf(remaining, 100L), TimeUnit.MILLISECONDS)) return
+            }
+        } finally {
+            manager.unregisterNetworkCallback(callback)
         }
     }
 

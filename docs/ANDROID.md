@@ -22,6 +22,8 @@ Run `pwsh -File scripts/verify-android-apk.ps1 -ApkPath build/app/outputs/flutte
 
 The Android activity requests system consent before starting the foreground `VpnService`. The service owns the IPv4 and IPv6 TUN interface and gives its file descriptor to embedded Xray. It protects Xray's outbound sockets from tunnel recapture and releases the interface on disconnect or revocation. Its notification offers a Disconnect action. The shared compiler uses Android TUN settings, with route and DNS setup handled by the service. [Android VPN guide](https://developer.android.com/develop/connectivity/vpn) [Xray Android TUN support](https://github.com/XTLS/Xray-core/blob/v26.10.31/proxy/tun/README.md#android-support)
 
+After starting Xray, the service waits for Android to publish the app's VPN addresses and both default routes. A timeout triggers cleanup and reports an error. This route check runs locally. Internet reachability and VLESS egress are separate release checks. [Android network state API](https://developer.android.com/reference/android/net/ConnectivityManager.NetworkCallback)
+
 The build embeds the official libXray v26.10.31 Android release (MIT), which includes Xray-core (MPL 2.0). Its AAR contains arm64-v8a, armeabi-v7a, x86, and x86_64 binaries. [Official Android asset](https://github.com/XTLS/libXray/releases/expanded_assets/v26.10.31) [Bridge API and license](https://github.com/XTLS/libXray/blob/v26.10.31/README.md) [Xray-core license](https://github.com/XTLS/Xray-core/blob/v26.10.31/LICENSE)
 
 Xray and the Route Inspector read the same bundled rule-data files from private app storage. Edit routing categories while disconnected so the embedded core can validate them before saving. Route Inspector evaluates the supported matching types locally and reports uncertain matches for unsupported semantics. [Rule data sources and licenses](https://github.com/XTLS/Xray-rules-dat)
@@ -37,6 +39,10 @@ The Android 16 x86_64 run confirmed that embedded Xray accepts the bundled `geos
 Settings opens the live traffic viewer for Direct, Block, Proxy, and classified Xray events. Parsed destinations are kept in memory while the viewer is open. The Android service transfers diagnostic output through an anonymous pipe with a short, bounded in-memory queue.
 
 To verify the actual log stream, run `flutter test integration_test/android_traffic_log_test.dart -d <device-id> --dart-define=UNI_VPN_ANDROID_TUN_TEST=true` on a dedicated emulator or test device. Accept Android's VPN prompt if it appears. The test starts and stops a system VPN with a Block rule for a documentation-only address and expects its actual Xray route decision in the viewer's data source. On Android 16 x86_64, the test passed. Redirecting Xray's diagnostic output to `/dev/null` left the tunnel running and failed the Block assertion. Restoring the pipe made the test pass again.
+
+To include an end-to-end Direct check on the emulator, serve a local HTTP fixture on the Windows host and set `UNI_VPN_ANDROID_HTTP_FIXTURE_PORT` in the test command. Create `uni-vpn-tun.txt` in a dedicated local directory with exactly the text `Uni VPN Android loopback fixture` and no trailing newline. Serve that directory with `python -m http.server 17862 --bind 127.0.0.1 --directory <directory>`. Append `--dart-define=UNI_VPN_ANDROID_HTTP_FIXTURE_PORT=17862` to the test command. The test connects to the emulator's host-loopback alias and expects the HTTP response and a Direct route record while Other is set to Block. Stop the temporary server after the test.
+
+Both live checks passed on an Android 16 x86_64 emulator. Installing only `::/1` made Connect fail with the route-readiness error. Compiling the Direct rule to Block produced an empty HTTP response and failed the status assertion. The tests passed again with both defects removed.
 
 ### Physical device release check
 

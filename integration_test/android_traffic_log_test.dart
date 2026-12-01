@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:uni_vpn_client/domain/xray_config.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   const enabled = bool.fromEnvironment('UNI_VPN_ANDROID_TUN_TEST');
+  const fixturePort = int.fromEnvironment('UNI_VPN_ANDROID_HTTP_FIXTURE_PORT');
 
   testWidgets(
     'Android live logs show the Block decision from the running TUN',
@@ -76,4 +78,63 @@ void main() {
     },
     skip: !Platform.isAndroid || !enabled,
   );
+
+  testWidgets('Android TUN delivers a Direct response while Other is blocked', (
+    tester,
+  ) async {
+    const host = '10.0.2.2'; // Android emulator alias for the host loopback.
+    final policy = RoutingPolicy(
+      defaultExit: ExitKind.block,
+      paths: [
+        createPath(
+          name: 'Host fixture',
+          conditions: [const Condition(ConditionKind.ip, host)],
+          exit: ExitKind.direct,
+          priority: 0,
+        ),
+      ],
+    );
+    final backend = AndroidVpnBackend();
+    Socket? socket;
+    try {
+      await backend.connect(
+        compileXrayConfig(policy, [], platform: XrayPlatform.android),
+      );
+      final log = backend.coreDiagnostics.trafficLog;
+      log.setRecording(true);
+      socket = await Socket.connect(
+        host,
+        fixturePort,
+        timeout: const Duration(seconds: 3),
+      );
+      socket.write(
+        'GET /uni-vpn-tun.txt HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n',
+      );
+      await socket.flush();
+      final reply = await socket
+          .cast<List<int>>()
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 6));
+      expect(reply, matches(r'^HTTP/1\.[01] 200 '));
+      expect(reply, endsWith('Uni VPN Android loopback fixture'));
+
+      final wait = Stopwatch()..start();
+      List<String> routes() => log.entries
+          .where((entry) => entry.destination == 'tcp:$host:$fixturePort')
+          .map((entry) => entry.route)
+          .toList();
+      while (routes().isEmpty && wait.elapsed < const Duration(seconds: 7)) {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
+      expect(routes(), contains('Direct'));
+    } finally {
+      socket?.destroy();
+      try {
+        await backend.disconnect();
+      } finally {
+        backend.detach();
+      }
+    }
+  }, skip: !Platform.isAndroid || !enabled || fixturePort == 0);
 }
