@@ -20,7 +20,7 @@ Run `pwsh -File scripts/verify-android-apk.ps1 -ApkPath build/app/outputs/flutte
 
 ## Tunnel
 
-The Android activity requests system consent before starting the foreground `VpnService`. The service owns the IPv4 and IPv6 TUN interface and gives its file descriptor to embedded Xray. It protects Xray's outbound sockets from tunnel recapture and releases the interface on disconnect or revocation. Its notification offers a Disconnect action. The shared compiler uses Android TUN settings, with route and DNS setup handled by the service. [Android VPN guide](https://developer.android.com/develop/connectivity/vpn) [Xray Android TUN support](https://github.com/XTLS/Xray-core/blob/v26.10.31/proxy/tun/README.md#android-support)
+The Android activity requests system consent before starting the foreground `VpnService`. The service owns the IPv4 and IPv6 TUN interface and gives its file descriptor to embedded Xray. It protects Xray's outbound sockets from tunnel recapture and releases the interface on disconnect or revocation. To use Disconnect from the notification shade on Android 13 and later, enable Uni VPN notifications in Android's app settings. The Home control works with or without notification permission. The shared compiler uses Android TUN settings, with route and DNS setup handled by the service. [Android VPN guide](https://developer.android.com/develop/connectivity/vpn) [Android notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission) [Xray Android TUN support](https://github.com/XTLS/Xray-core/blob/v26.10.31/proxy/tun/README.md#android-support)
 
 After starting Xray, the service waits for Android to publish the app's VPN addresses and both default routes. A timeout triggers cleanup and reports an error. This route check runs locally. Internet reachability and VLESS egress are separate release checks. [Android network state API](https://developer.android.com/reference/android/net/ConnectivityManager.NetworkCallback)
 
@@ -31,6 +31,8 @@ Xray and the Route Inspector read the same bundled rule-data files from private 
 ## Verification
 
 On an Android 16 x86_64 emulator (API 36), denying the system consent prompt reported the denial and left the TUN address absent. With permission granted, the debug build reached Connected with the app's TUN address present. Disconnect returned Home to Disconnected and removed that address. Direct, Block, and VLESS + REALITY traffic still require end-to-end verification on a physical Android device.
+
+The same emulator also verified system revocation in Android's VPN settings. Forget VPN stopped the foreground service, removed the TUN interface, and reported that Android revoked VPN permission. Reconnecting requested fresh consent. The earlier build omitted the notification permission and Android 16 hid the action. Declaring the permission and enabling the app's notifications exposed Disconnect in the notification shade. Pressing it stopped the service and removed TUN. Home Connect and Disconnect still worked after notifications were turned off again.
 
 To run the packaged geodata check on an Android emulator or a disconnected test device, run `flutter test integration_test/android_geodata_test.dart -d <device-id>`. It loads the APK's rule data through embedded Xray and the Route Inspector without starting a tunnel or contacting a network endpoint.
 
