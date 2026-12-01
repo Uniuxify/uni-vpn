@@ -66,7 +66,8 @@ jobs:
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --name uni-vpn-test --package "$ANDROID_TEST_IMAGE"
           "$ANDROID_HOME/emulator/emulator" -avd uni-vpn-test -port 5554 \
-            -no-snapshot -no-window -no-audio -gpu software > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            -no-snapshot -no-window -no-audio -no-boot-anim \
+            -gpu swiftshader -feature -Vulkan > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap '"$adb" -s emulator-5554 emu kill >/dev/null 2>&1 || true' EXIT
           if ! timeout 180 bash -c '
             until [ "$("$1" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do
@@ -76,4 +77,7 @@ jobs:
             tail -60 "$RUNNER_TEMP/emulator.log"
             exit 1
           fi
-          flutter test --no-pub integration_test/android_geodata_test.dart -d emulator-5554
+          if ! flutter test --no-pub integration_test/android_geodata_test.dart -d emulator-5554 --reporter expanded; then
+            tail -60 "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi

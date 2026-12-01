@@ -32,4 +32,6 @@ Local verification checked the shared Flutter bootstrap against the pinned Git t
 
 The first hosted Android job reached dependency installation. PowerShell on Ubuntu treated the temporary libXray download as hidden and failed to resolve it with `Get-Item`. The installer now uses a unique visible temporary filename and retains the archive and AAR checksum checks. [Initial Android job](https://github.com/Uniuxify/uni-vpn/actions/runs/46652939081/job/142661662719)
 
+At `47c0f58`, the full hosted Windows job passed, including the packaged startup check. The hosted Android job built and verified the APK, then its emulator process exited with an illegal instruction before running the integration tests. The workflow requests SwiftShader explicitly, disables Vulkan, and shows emulator output if the tests fail. [Windows run](https://github.com/Uniuxify/uni-vpn/actions/runs/46653881197) [Android run](https://github.com/Uniuxify/uni-vpn/actions/runs/46653880517)
+
 For an Android release, also run the separate tunnel and physical-device checks. Approval for VPN consent, traffic through Direct, Block, and VLESS + REALITY, and connectivity restoration need device evidence. [Android test procedures](ANDROID.md)
