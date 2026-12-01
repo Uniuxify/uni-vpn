@@ -12,7 +12,7 @@ This file governs work in this repository. Read `docs/PRODUCT_SPEC.md` before ma
 
 - Deliver a Windows-first desktop client for VLESS + REALITY and visual traffic routing. The user's own VPS must work with an imported connection profile.
 - Support direct, block, VLESS proxy, and Windows Zapret actions as specified in `docs/PRODUCT_SPEC.md`.
-- Treat Android, a local AI assistant, and WARP as later phases. Preserve clean extension points without implementing speculative frameworks for them.
+- Develop the Android milestone with the shared Flutter interface and routing policy. Defer Android Zapret, the local AI assistant, and WARP. Preserve clean extension points without implementing speculative frameworks for them.
 - The future Android-to-Windows LAN path must terminate in a local proxy on Windows; Windows Zapret does not support forwarded traffic as a simple network gateway. Validate the final integration on real devices before claiming support.
 
 ## Engineering standards

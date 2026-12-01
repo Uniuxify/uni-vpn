@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import 'application/app_controller.dart';
@@ -8,11 +10,13 @@ import 'ui/app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   final controller = AppController(
     repository: createRepository(),
     backend: createBackend(),
-    verifyNetworkPrivileges: verifyWindowsNetworkPrivileges,
-    includeBuiltInRouting: true,
+    verifyNetworkPrivileges: android ? null : verifyWindowsNetworkPrivileges,
+    includeBuiltInRouting: !android,
+    androidPreview: android,
   );
   try {
     await controller.initialize();

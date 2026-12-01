@@ -20,10 +20,16 @@ Build an open-source Windows desktop client that makes traffic routing understan
 8. Use a phone-first interface on Windows. The main screen centers one prominent connection control that starts, cancels startup, and stops the configured routing system as a whole.
 9. Save multiple named routing profiles. Each has its own graph, positions, and Other exit. Keep proxy connection profiles and credentials shared.
 
-### Later phases, outside Version 1
+### Android milestone
 
-- Android client using a shared policy model and a platform-specific VPN service.
-- Reuse the same visual design, navigation model, and policy interactions on Android. Platform permission and background-service flows may differ, but the primary screens should feel like the same application.
+- Reuse the Flutter design, Home, Routing, and Settings, the saved policy format, and the typed graph. Store imported VLESS + REALITY profiles and subscription credentials using Android secure storage.
+- Establish system routing with Android's `VpnService` after user consent. Keep the tunnel in a foreground service, protect Xray's outbound sockets from recapture, and release the interface when disconnected or permission is revoked.
+- Support Direct, Block, and VLESS + REALITY exits. Support domain and IP selectors and port the geodata and diagnostics once Xray integration is available. Windows process-name selectors are unavailable in the initial Android milestone.
+- Verify permission grant and denial, cancellation, traffic through all exits, disconnect cleanup, and reconnection on a real Android device. The development preview supports profile and graph editing. Its connection control remains disabled until the native tunnel is available.
+
+### Later phases
+
+- Zapret on Android.
 - A LAN companion mode: Android sends selected traffic to an authenticated proxy on the Windows machine, which creates outgoing connections locally so Windows Zapret can process them. This mode requires both devices to reach each other on the local network and the Windows machine to remain running. UDP behavior needs separate validation.
 - Cloudflare WARP as an additional exit, subject to platform feasibility and service terms. A proposed `zapret -> WARP` path needs a separate proof of concept and precise semantics: Zapret may affect the outer connection to Cloudflare, not the encrypted website traffic inside WARP. Do not present this path as supported in Version 1.
 - An optional local AI assistant. It may propose validated policy edits and diagnostic commands through a narrow application API, with user review for consequential changes. The core application must not depend on a model.

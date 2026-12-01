@@ -4,6 +4,53 @@ import 'package:uni_vpn_client/domain/profile.dart';
 import 'package:uni_vpn_client/domain/xray_config.dart';
 
 void main() {
+  test(
+    'Android delegates system routes to VpnService and keeps policy exits',
+    () {
+      final policy = RoutingPolicy(
+        paths: [
+          createPath(
+            name: 'Block example',
+            conditions: const [
+              Condition(ConditionKind.domain, 'blocked.example'),
+              Condition(ConditionKind.ip, '192.0.2.8'),
+            ],
+            exit: ExitKind.block,
+            priority: 0,
+          ),
+        ],
+        defaultExit: ExitKind.direct,
+      );
+      final config = compileXrayConfig(
+        policy,
+        [],
+        platform: XrayPlatform.android,
+      );
+      final inbounds = config['inbounds'] as List<Map<String, Object?>>;
+      expect(inbounds.single['protocol'], 'tun');
+      final settings = inbounds.single['settings'] as Map<String, Object?>;
+      expect(settings['mtu'], 1500);
+      expect(settings, isNot(contains('autoSystemRoutingTable')));
+      expect(settings, isNot(contains('autoSystemWfpBlockLeak')));
+      expect(settings, isNot(contains('autoOutboundsInterface')));
+      final routing = config['routing'] as Map<String, Object?>;
+      final rules = routing['rules'] as List<Map<String, Object?>>;
+      expect(rules.map((rule) => rule['outboundTag']), [
+        'block',
+        'block',
+        'direct',
+      ]);
+      expect(rules[0]['domain'], ['full:blocked.example']);
+      expect(rules[1]['ip'], ['192.0.2.8']);
+      expect(
+        (config['outbounds'] as List<Map<String, Object?>>).map(
+          (outbound) => outbound['protocol'],
+        ),
+        ['freedom', 'blackhole'],
+      );
+    },
+  );
+
   test('manual VLESS fields use the same REALITY validation as links', () {
     VlessProfile build({
       String userId = '123e4567-e89b-12d3-a456-426614174000',

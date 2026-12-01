@@ -6,6 +6,8 @@ import 'service_groups.dart';
 const _tunDnsServers = ['1.1.1.1', '8.8.8.8'];
 const _directDnsTag = 'direct-dns-tcp';
 
+enum XrayPlatform { windows, android }
+
 String _xrayIpMatch(String value) {
   final parts = value.split('/');
   var address = parts.first;
@@ -52,13 +54,26 @@ Map<String, List<String>> _fieldForCondition(Condition condition) {
 
 Map<String, Object?> compileXrayConfig(
   RoutingPolicy policy,
-  List<VlessProfile> profiles,
-) {
+  List<VlessProfile> profiles, {
+  XrayPlatform platform = XrayPlatform.windows,
+}) {
   validatePolicy(policy);
+  final rewriteDirectDns =
+      platform == XrayPlatform.windows && policy.defaultExit == ExitKind.direct;
   final profileById = {for (final profile in profiles) profile.id: profile};
   final requiredIds = <String>{};
   for (final path in policy.paths.where((path) => path.enabled)) {
-    final exit = analyzePath(path).exit;
+    final analysis = analyzePath(path);
+    if (platform == XrayPlatform.android &&
+        (analysis.processor != null ||
+            analysis.selector.conditions.any(
+              (condition) => condition.kind == ConditionKind.process,
+            ))) {
+      throw const FormatException(
+        'Zapret and process name conditions are unavailable on Android.',
+      );
+    }
+    final exit = analysis.exit;
     if (exit.exit == ExitKind.vless) requiredIds.add(exit.profileId!);
   }
   if (policy.defaultExit == ExitKind.vless && policy.defaultProfileId == null) {
@@ -78,7 +93,7 @@ Map<String, Object?> compileXrayConfig(
   final outbounds = <Map<String, Object?>>[
     {'tag': 'direct', 'protocol': 'freedom'},
     {'tag': 'block', 'protocol': 'blackhole'},
-    if (policy.defaultExit == ExitKind.direct)
+    if (rewriteDirectDns)
       {
         'tag': _directDnsTag,
         'protocol': 'dns',
@@ -153,7 +168,7 @@ Map<String, Object?> compileXrayConfig(
   final defaultTag = policy.defaultExit == ExitKind.vless
       ? 'vless:${policy.defaultProfileId}'
       : policy.defaultExit.name;
-  if (policy.defaultExit == ExitKind.direct) {
+  if (rewriteDirectDns) {
     // Keep explicit policy routes ahead of the transport used by Other.
     rules.add({
       'type': 'field',
@@ -173,9 +188,7 @@ Map<String, Object?> compileXrayConfig(
   });
   return {
     'log': {'loglevel': 'info'},
-    'dns': {
-      'servers': _tunDnsServers,
-    },
+    'dns': {'servers': _tunDnsServers},
     'inbounds': [
       {
         'tag': 'system-tun',
@@ -184,11 +197,13 @@ Map<String, Object?> compileXrayConfig(
           'name': 'uni-vpn',
           'desc': 'Uni VPN',
           'mtu': 1500,
-          'gateway': ['172.19.0.1/16', 'fd00:19::1/64'],
-          'dns': _tunDnsServers,
-          'autoSystemRoutingTable': ['0.0.0.0/0', '::/0'],
-          'autoOutboundsInterface': 'auto',
-          'autoSystemWfpBlockLeak': ['dns', 'misconfigtun'],
+          if (platform == XrayPlatform.windows) ...{
+            'gateway': ['172.19.0.1/16', 'fd00:19::1/64'],
+            'dns': _tunDnsServers,
+            'autoSystemRoutingTable': ['0.0.0.0/0', '::/0'],
+            'autoOutboundsInterface': 'auto',
+            'autoSystemWfpBlockLeak': ['dns', 'misconfigtun'],
+          },
         },
         'sniffing': {
           'enabled': true,

@@ -16,6 +16,7 @@ class RoutingCanvas extends StatefulWidget {
     this.onEditZapret,
     this.onConnectZapret,
     this.showZapret = true,
+    this.sourceLabel = 'PC',
     this.editable = true,
     this.onExpand,
     this.canvasHeight = 190,
@@ -29,6 +30,7 @@ class RoutingCanvas extends StatefulWidget {
   final void Function(ZapretNode)? onEditZapret;
   final Future<void> Function(String, String)? onConnectZapret;
   final bool showZapret;
+  final String sourceLabel;
   final bool editable;
   final VoidCallback? onExpand;
   final double canvasHeight;
@@ -172,7 +174,7 @@ class _RoutingCanvasState extends State<RoutingCanvas> {
       );
     }
 
-    add('pc', 'PC', const Offset(20, 130));
+    add('pc', widget.sourceLabel, const Offset(20, 130));
     add('exit:direct', 'Direct', const Offset(640, 30));
     add('exit:block', 'Block', const Offset(640, 130));
     for (var i = 0; i < widget.profiles.length; i++) {

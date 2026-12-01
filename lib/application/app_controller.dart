@@ -38,6 +38,7 @@ class AppController extends ChangeNotifier {
     required this.backend,
     this.verifyNetworkPrivileges,
     this.includeBuiltInRouting = false,
+    this.androidPreview = false,
     this.zapretRelease = pinnedZapretRelease,
     SubscriptionClient? subscriptionClient,
     ZapretManager? zapretManager,
@@ -72,6 +73,9 @@ class AppController extends ChangeNotifier {
   final VpnBackend backend;
   final Future<void> Function()? verifyNetworkPrivileges;
   final bool includeBuiltInRouting;
+  final bool androidPreview;
+  XrayPlatform get _xrayPlatform =>
+      androidPreview ? XrayPlatform.android : XrayPlatform.windows;
   CoreDiagnostics? _coreDiagnostics;
   bool get hasCoreDiagnostics => _coreDiagnostics != null;
   List<CoreDiagnostic> get coreDiagnostics =>
@@ -250,6 +254,10 @@ class AppController extends ChangeNotifier {
     policy = _routingProfiles?.active.policy ?? legacy ?? const RoutingPolicy();
     _routingLoadFailed = false;
     subscriptionUrl = await repository.loadSubscriptionUrl();
+    if (androidPreview) {
+      notifyListeners();
+      return;
+    }
     xrayInstalled = await xrayInstaller.isInstalled();
     geoDataSource = await geoDataLoader.source(pinnedInstalled: xrayInstalled);
     zapretStrategies = await zapretManager.strategies(zapretRelease.version);
@@ -659,6 +667,7 @@ class AppController extends ChangeNotifier {
     compileXrayConfig(
       isDraft ? next.withDefaultExit(ExitKind.block) : next,
       profiles,
+      platform: _xrayPlatform,
     );
     await ruleDataValidator.validate(next);
     await _storePolicy(next);
@@ -779,7 +788,11 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     try {
       _requireLoadedRouting();
-      final configuration = compileXrayConfig(policy, profiles);
+      final configuration = compileXrayConfig(
+        policy,
+        profiles,
+        platform: _xrayPlatform,
+      );
       final zapretPlan = ZapretPlan.fromPolicy(policy, profiles: profiles);
       final version = zapretInstalled;
       final strategy = selectedZapretStrategy;

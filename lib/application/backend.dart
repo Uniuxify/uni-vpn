@@ -18,4 +18,25 @@ abstract interface class CancellableVpnBackend implements VpnBackend {
   void cancelStartup();
 }
 
+class PreviewBackend implements VpnBackend {
+  const PreviewBackend(this.message);
+
+  final String message;
+
+  @override
+  Stream<String> get unexpectedExits => const Stream<String>.empty();
+
+  @override
+  Future<void> prepare() async {}
+
+  @override
+  Future<void> connect(
+    Map<String, Object?> configuration, {
+    Future<void> Function()? beforeNetworking,
+  }) async => throw StateError(message);
+
+  @override
+  Future<void> disconnect() async {}
+}
+
 VpnBackend createBackend() => implementation.createBackend();

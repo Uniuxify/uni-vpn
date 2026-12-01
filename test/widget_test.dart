@@ -145,6 +145,25 @@ class _DetailedTestZapretProbe extends _TestZapretProbe
 }
 
 void main() {
+  testWidgets('Android preview cannot start a connection from Home', (
+    tester,
+  ) async {
+    final backend = FakeBackend();
+    final controller = AppController(
+      repository: MemoryRepository(),
+      backend: backend,
+      androidPreview: true,
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await tester.pumpWidget(UniVpnApp(controller: controller));
+
+    await tester.tap(find.byKey(const Key('connectionButton')));
+    await tester.pumpAndSettle();
+    expect(backend.connectCount, 0);
+    expect(find.text('Disconnected'), findsOneWidget);
+  });
+
   testWidgets('Connection control announces a single actionable label', (
     tester,
   ) async {

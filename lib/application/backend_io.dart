@@ -292,4 +292,6 @@ class WindowsXrayBackend
   }
 }
 
-VpnBackend createBackend() => WindowsXrayBackend();
+VpnBackend createBackend() => Platform.isAndroid
+    ? const PreviewBackend('The Android VPN tunnel is not available yet.')
+    : WindowsXrayBackend();

@@ -242,7 +242,9 @@ class _HomeScreen extends StatelessWidget {
                   : 'Disconnecting',
             ConnectionStatus.error => 'Connection error',
           };
-    final VoidCallback? onAction = testingZapret
+    final VoidCallback? onAction = controller.androidPreview
+        ? null
+        : testingZapret
         ? canCancelZapret
               ? controller.stopZapretTests
               : null
@@ -272,6 +274,11 @@ class _HomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (controller.androidPreview)
+                  const Text(
+                    'The Android VPN tunnel is not available yet.',
+                    textAlign: TextAlign.center,
+                  ),
                 if (controller.error.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 13),
@@ -383,15 +390,17 @@ class _HomeScreen extends StatelessWidget {
                       '${controller.policy.paths.where((path) => path.enabled).length} active paths',
                   onTap: () => onNavigate(1),
                 ),
-                const SizedBox(height: 9),
-                _InfoCard(
-                  icon: Icons.bolt_outlined,
-                  title: 'Zapret',
-                  detail: controller.zapretInstalled == null
-                      ? 'Not installed'
-                      : '${controller.zapretInstalled} · ${controller.selectedZapretStrategy ?? 'Select a strategy'}',
-                  onTap: () => onNavigate(2),
-                ),
+                if (!controller.androidPreview) ...[
+                  const SizedBox(height: 9),
+                  _InfoCard(
+                    icon: Icons.bolt_outlined,
+                    title: 'Zapret',
+                    detail: controller.zapretInstalled == null
+                        ? 'Not installed'
+                        : '${controller.zapretInstalled} · ${controller.selectedZapretStrategy ?? 'Select a strategy'}',
+                    onTap: () => onNavigate(2),
+                  ),
+                ],
               ],
             ),
           ),
@@ -491,6 +500,7 @@ class _GraphScreen extends StatelessWidget {
                     onEditZapret: (node) => _editZapret(context, node),
                     onConnectZapret: controller.connectCanvasPathToZapret,
                     showZapret: controller.zapretInstalled != null,
+                    sourceLabel: controller.androidPreview ? 'Phone' : 'PC',
                   ),
                 ),
               ),
@@ -784,6 +794,7 @@ class _GraphScreen extends StatelessWidget {
           onEditZapret: (node) => _editZapret(context, node),
           onConnectZapret: controller.connectCanvasPathToZapret,
           showZapret: controller.zapretInstalled != null,
+          sourceLabel: controller.androidPreview ? 'Phone' : 'PC',
           onExpand: () => _expand(context),
         ),
         const SizedBox(height: 14),
@@ -1414,13 +1425,18 @@ class _PathEditorState extends State<_PathEditor> {
                       ),
                       items: [
                         for (final kind in ConditionKind.values)
-                          DropdownMenuItem(
-                            value: kind,
-                            child: Text(
-                              _conditionLabel(kind),
-                              style: const TextStyle(fontSize: 11),
+                          if (!widget.controller.androidPreview ||
+                              kind == kinds[i] ||
+                              (kind != ConditionKind.process &&
+                                  kind != ConditionKind.geosite &&
+                                  kind != ConditionKind.geoip))
+                            DropdownMenuItem(
+                              value: kind,
+                              child: Text(
+                                _conditionLabel(kind),
+                                style: const TextStyle(fontSize: 11),
+                              ),
                             ),
-                          ),
                       ],
                       onChanged: (kind) => setState(() {
                         conditionErrors.remove(values[i]);
@@ -1969,83 +1985,87 @@ class _SettingsScreenState extends State<_SettingsScreen> {
           ],
         ),
       ),
-      const SizedBox(height: 13),
-      _SettingsCard(
-        title: 'Zapret',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.controller.zapretStrategies.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                key: ValueKey(widget.controller.selectedZapretStrategy),
-                initialValue: widget.controller.selectedZapretStrategy,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Zapret strategy'),
-                items: [
-                  for (final strategy in widget.controller.zapretStrategies)
-                    DropdownMenuItem(
-                      value: strategy,
-                      child: Text(strategy, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: widget.controller.busy
-                    ? null
-                    : (value) {
-                        if (value != null) selectZapretStrategy(value);
-                      },
-              ),
-            ],
-            if (widget.controller.zapretInstalled == null)
-              FilledButton.icon(
-                onPressed:
-                    widget.controller.busy ||
-                        widget.controller.zapretBusy ||
-                        widget.controller.status == ConnectionStatus.connected
-                    ? null
-                    : installZapret,
-                icon: const Icon(Icons.download),
-                label: Text(
-                  widget.controller.zapretBusy
-                      ? 'Installing...'
-                      : 'Install verified release',
+      if (!widget.controller.androidPreview) const SizedBox(height: 13),
+      if (!widget.controller.androidPreview)
+        _SettingsCard(
+          title: 'Zapret',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.controller.zapretStrategies.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  key: ValueKey(widget.controller.selectedZapretStrategy),
+                  initialValue: widget.controller.selectedZapretStrategy,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Zapret strategy',
+                  ),
+                  items: [
+                    for (final strategy in widget.controller.zapretStrategies)
+                      DropdownMenuItem(
+                        value: strategy,
+                        child: Text(strategy, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: widget.controller.busy
+                      ? null
+                      : (value) {
+                          if (value != null) selectZapretStrategy(value);
+                        },
                 ),
-              ),
-            if (widget.controller.zapretInstalled != null) ...[
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: widget.controller.canTestZapret
-                    ? () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              _ZapretTestsScreen(controller: widget.controller),
+              ],
+              if (widget.controller.zapretInstalled == null)
+                FilledButton.icon(
+                  onPressed:
+                      widget.controller.busy ||
+                          widget.controller.zapretBusy ||
+                          widget.controller.status == ConnectionStatus.connected
+                      ? null
+                      : installZapret,
+                  icon: const Icon(Icons.download),
+                  label: Text(
+                    widget.controller.zapretBusy
+                        ? 'Installing...'
+                        : 'Install verified release',
+                  ),
+                ),
+              if (widget.controller.zapretInstalled != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: widget.controller.canTestZapret
+                      ? () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => _ZapretTestsScreen(
+                              controller: widget.controller,
+                            ),
+                          ),
+                        )
+                      : null,
+                  child: const Text('Test all strategies'),
+                ),
+                if (widget.controller.zapretTestProgress != null ||
+                    widget.controller.zapretTestReport != null ||
+                    widget.controller.zapretTestError != null)
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => _ZapretTestsScreen(
+                          controller: widget.controller,
+                          start: false,
                         ),
-                      )
-                    : null,
-                child: const Text('Test all strategies'),
-              ),
-              if (widget.controller.zapretTestProgress != null ||
-                  widget.controller.zapretTestReport != null ||
-                  widget.controller.zapretTestError != null)
-                TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => _ZapretTestsScreen(
-                        controller: widget.controller,
-                        start: false,
                       ),
                     ),
+                    child: Text(
+                      widget.controller.zapretTestProgress == null
+                          ? 'View test results'
+                          : 'View running test',
+                    ),
                   ),
-                  child: Text(
-                    widget.controller.zapretTestProgress == null
-                        ? 'View test results'
-                        : 'View running test',
-                  ),
-                ),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
       if (widget.controller.trafficLog case final log?) ...[
         const SizedBox(height: 13),
         _SettingsCard(
@@ -2076,7 +2096,8 @@ class _SettingsScreenState extends State<_SettingsScreen> {
             if (widget.controller.xrayInstalled) Text('Xray core $xrayVersion'),
             if (widget.controller.zapretInstalled != null)
               Text('Zapret v${widget.controller.zapretRelease.version}'),
-            if (!widget.controller.xrayInstalled) ...[
+            if (!widget.controller.androidPreview &&
+                !widget.controller.xrayInstalled) ...[
               const SizedBox(height: 10),
               FilledButton.icon(
                 onPressed:
@@ -2386,7 +2407,7 @@ class _RouteInspectorState extends State<_RouteInspector> {
               'Conditions (OR): ${analysis.selector.conditions.map((condition) => '${_conditionLabel(condition.kind)}: ${condition.value}').join(' OR ')}',
             ),
           Text(
-            'Processing: PC → ${analysis?.processor == null ? '' : 'Zapret → '}${exit.name}',
+            'Processing: ${widget.controller.androidPreview ? 'Phone' : 'PC'} → ${analysis?.processor == null ? '' : 'Zapret → '}${exit.name}',
           ),
           if (exit == ExitKind.vless)
             Text(
