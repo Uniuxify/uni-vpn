@@ -6,7 +6,7 @@ $archiveHash = 'fb99f04acf379cc2957c1e1d0ce2b3c0005d3f49974a44c09a11242a0562c1ca
 $libraryHash = '4c90532f61ff8363e7fcf52e064ff1aa66d065e06afbadc0ea4c6acf384c452f'
 $directory = (New-Item -ItemType Directory -Force -Path (Join-Path $repository 'runtime/libxray/v26.10.31')).FullName
 $target = Join-Path $directory 'libXray.aar'
-$download = Join-Path $directory ('.download-' + [guid]::NewGuid().ToString('N'))
+$download = Join-Path $directory ('libxray-download-' + [guid]::NewGuid().ToString('N') + '.zip')
 $stagedLibrary = "$download.aar"
 try {
     # Android uses the same pinned rule data as the Windows distribution.

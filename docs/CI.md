@@ -28,6 +28,8 @@ On 2026-12-01, the full hosted Windows workflow passed at `211ffee`. It exercise
 
 The job analyzes source, builds the debug-signed APK, verifies its Android signature, and checks that it includes Flutter and Xray libraries for arm64-v8a, armeabi-v7a, and x86_64. It independently hashes GeoIP and GeoSite inside the APK. It then checks geodata validation and the Route Inspector on an Android 16 x86_64 emulator. The job uses Android SDK tooling and does not need a private subscription or a VPS.
 
-Local verification checked the shared Flutter bootstrap against the pinned Git tag, built a debug APK, and passed the package verifier with Android Build Tools 36.0.0. Two modified APKs had valid test signatures. The verifier rejected one for a missing arm64 Xray library and the other for a changed GeoSite hash. The original APK passed again. The hosted Android job still needs its first run.
+Local verification checked the shared Flutter bootstrap against the pinned Git tag, built a debug APK, and passed the package verifier with Android Build Tools 36.0.0. Two modified APKs had valid test signatures. The verifier rejected one for a missing arm64 Xray library and the other for a changed GeoSite hash. The original APK passed again.
+
+The first hosted Android job reached dependency installation. PowerShell on Ubuntu treated the temporary libXray download as hidden and failed to resolve it with `Get-Item`. The installer now uses a unique visible temporary filename and retains the archive and AAR checksum checks. [Initial Android job](https://github.com/Uniuxify/uni-vpn/actions/runs/46652939081/job/142661662719)
 
 For an Android release, also run the separate tunnel and physical-device checks. Approval for VPN consent, traffic through Direct, Block, and VLESS + REALITY, and connectivity restoration need device evidence. [Android test procedures](ANDROID.md)
