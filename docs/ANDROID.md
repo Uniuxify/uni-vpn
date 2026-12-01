@@ -4,7 +4,7 @@ The Android project uses the same Flutter Home, Routing, and Settings screens as
 
 ## Build
 
-Install Flutter 3.50.1, Android Studio, the Android SDK, and a compatible JDK. The Flutter toolchain uses Android NDK `28.2.13676358`. Accept the Android SDK licenses and check that Flutter detects the Android toolchain.
+Install Flutter 3.50.1, Android Studio, the Android SDK, and a compatible JDK. The Flutter build uses Android NDK `28.2.13676358` and CMake `3.22.1`. Accept the Android SDK licenses and check that Flutter detects the Android toolchain.
 
 ```text
 flutter doctor -v
@@ -14,9 +14,13 @@ flutter build apk --debug
 
 The debug APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. Install it with `adb install -r build/app/outputs/flutter-apk/app-debug.apk` on an Android emulator or a device with USB debugging. This build uses a development key.
 
+Run `flutter pub get --enforce-lockfile` after adding Android support to an existing Flutter checkout. Flutter uses this step to generate the Android plugin registrant. Building with `--no-pub` before that registration caused a native JNI crash on startup.
+
 ## Verification
 
 On Windows, `flutter analyze --no-pub` passed and `flutter test --no-pub` reported 211 passing tests and six opt-in skips. In an isolated copy, adding Windows route options to the Android TUN configuration failed the compiler test at `autoSystemRoutingTable`. Enabling the preview's power button failed the widget test because it invoked the backend. Both tests passed with the production code.
+
+The debug APK built at source revision `3e03cfd` installed on a fresh Android 16 x86_64 emulator (API 36). It launched into the disconnected Home screen, opened the Phone routing graph with its Other exit, and opened the HTTPS subscription settings. Tunnel lifecycle testing remains pending.
 
 ## Tunnel integration
 
