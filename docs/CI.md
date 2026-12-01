@@ -34,4 +34,8 @@ The first hosted Android job reached dependency installation. PowerShell on Ubun
 
 At `47c0f58`, the full hosted Windows job passed, including the packaged startup check. The hosted Android job built and verified the APK, then its emulator process exited with an illegal instruction before running the integration tests. The workflow requests SwiftShader explicitly, disables Vulkan, and shows emulator output if the tests fail. [Windows run](https://github.com/Uniuxify/uni-vpn/actions/runs/46653881197) [Android run](https://github.com/Uniuxify/uni-vpn/actions/runs/46653880517)
 
+At `593c1c5`, the hosted Android job passed the verified build and both embedded-Xray geodata tests on an Android 16 emulator. The Windows job passed the unit and local integration tests, then failed in the native graph persistence check. The check read the saved policy before the node-position write completed. [Android run](https://github.com/Uniuxify/uni-vpn/actions/runs/46655396382) [Windows graph test failure](https://github.com/Uniuxify/uni-vpn/actions/runs/46655396427/job/142670337613#step:12:40)
+
+The graph test now waits for the controller's save to finish before loading the policy or reconnecting a path. On the local Android emulator, adding a temporary delay to the shared persistence fixture reproduced the missing saved position with the previous wait. The same test and delay passed with the new wait. The active Windows app held its normal instance lock, so the Windows-native repeat runs in CI.
+
 For an Android release, also run the separate tunnel and physical-device checks. Approval for VPN consent, traffic through Direct, Block, and VLESS + REALITY, and connectivity restoration need device evidence. [Android test procedures](ANDROID.md)

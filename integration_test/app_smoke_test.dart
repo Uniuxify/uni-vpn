@@ -859,6 +859,24 @@ void main() {
       );
       final controller = createController();
       await controller.initialize();
+
+      Future<void> settlePolicySave() async {
+        // Flutter can stop scheduling frames before the policy rename finishes.
+        final complete = Completer<void>();
+        void observe() {
+          if (!controller.busy && !complete.isCompleted) complete.complete();
+        }
+
+        controller.addListener(observe);
+        try {
+          observe();
+          await complete.future.timeout(const Duration(seconds: 5));
+        } finally {
+          controller.removeListener(observe);
+        }
+        await tester.pumpAndSettle();
+      }
+
       await tester.pumpWidget(UniVpnApp(controller: controller));
       expect(find.text('Disconnected'), findsOneWidget);
       await tester.tap(
@@ -887,7 +905,7 @@ void main() {
       final save = find.text('Save path');
       await tester.ensureVisible(save);
       await tester.tap(save);
-      await tester.pumpAndSettle();
+      await settlePolicySave();
       final saved = await _PolicySmokeRepository(root).loadPolicy();
       expect(saved.paths.single.name, 'Smoke destination');
       expect(find.text('Smoke destination'), findsWidgets);
@@ -931,7 +949,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Edit path'), findsNothing);
       await tester.drag(node, const Offset(35, 26));
-      await tester.pumpAndSettle();
+      await settlePolicySave();
       final moved = await _PolicySmokeRepository(root).loadPolicy();
       expect(moved.nodePositions[selector], isNotNull);
       expect(compileXrayConfig(moved, []), compileXrayConfig(saved, []));
@@ -939,7 +957,7 @@ void main() {
       await tester.tap(find.byTooltip('Reconnect Smoke destination'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Connect to Block'));
-      await tester.pumpAndSettle();
+      await settlePolicySave();
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
 
