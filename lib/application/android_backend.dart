@@ -5,9 +5,11 @@ import 'package:flutter/services.dart';
 
 import 'backend.dart';
 
+const androidTunnelChannel = MethodChannel('uni_vpn/android_tunnel');
+
 class AndroidVpnBackend implements CancellableVpnBackend, ResumableVpnBackend {
   AndroidVpnBackend({
-    this.channel = const MethodChannel('uni_vpn/android_tunnel'),
+    this.channel = androidTunnelChannel,
     this.pollInterval = const Duration(milliseconds: 300),
   });
 
@@ -67,7 +69,9 @@ class AndroidVpnBackend implements CancellableVpnBackend, ResumableVpnBackend {
       _startMonitor();
       return VpnSessionState.connected;
     }
-    if (current.state == 'cleanupFailed') return VpnSessionState.cleanupRequired;
+    if (current.state == 'cleanupFailed') {
+      return VpnSessionState.cleanupRequired;
+    }
     return VpnSessionState.disconnected;
   }
 

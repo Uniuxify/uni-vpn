@@ -9,6 +9,8 @@ $target = Join-Path $directory 'libXray.aar'
 $download = Join-Path $directory ('.download-' + [guid]::NewGuid().ToString('N'))
 $stagedLibrary = "$download.aar"
 try {
+    # Android uses the same pinned rule data as the Windows distribution.
+    & (Join-Path $PSScriptRoot 'install-xray.ps1')
     if (-not $ArchivePath) {
         $ArchivePath = $download
         Invoke-WebRequest -TimeoutSec 120 -UseBasicParsing -Uri 'https://github.com/XTLS/libXray/releases/download/v26.10.31/libxray-android.zip' -OutFile $ArchivePath

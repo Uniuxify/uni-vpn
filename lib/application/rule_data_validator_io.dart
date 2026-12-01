@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
 import '../domain/policy.dart';
+import 'android_backend.dart';
 import 'rule_data_validator.dart';
 import 'xray_executable_io.dart';
 
@@ -16,19 +19,10 @@ class WindowsRuleDataValidator implements RuleDataValidator {
 
   @override
   Future<void> validate(RoutingPolicy policy) async {
-    final categories = <String, Condition>{};
-    for (final path in policy.paths) {
-      for (final condition in analyzePath(path).selector.conditions) {
-        if (condition.kind == ConditionKind.geosite ||
-            condition.kind == ConditionKind.geoip) {
-          categories['${condition.kind.name}:${condition.matchValue}'] =
-              condition;
-        }
-      }
-    }
+    final categories = _categories(policy);
     if (categories.isEmpty) return;
     final executable = await _findExecutable();
-    for (final condition in categories.values) {
+    for (final condition in categories) {
       await _validateCategory(executable, condition);
     }
   }
@@ -39,26 +33,8 @@ class WindowsRuleDataValidator implements RuleDataValidator {
       '${directory.path}${Platform.pathSeparator}config.json',
     );
     try {
-      final field = condition.kind == ConditionKind.geosite ? 'domain' : 'ip';
       final value = '${condition.kind.name}:${condition.matchValue}';
-      await config.writeAsString(
-        jsonEncode({
-          'inbounds': <Object>[],
-          'outbounds': [
-            {'tag': 'direct', 'protocol': 'freedom'},
-          ],
-          'routing': {
-            'rules': [
-              {
-                'type': 'field',
-                field: [value],
-                'outboundTag': 'direct',
-              },
-            ],
-          },
-        }),
-        flush: true,
-      );
+      await config.writeAsString(_validationConfig(condition), flush: true);
       final process = await Process.start(
         executable.path,
         ['run', '-test', '-c', config.path],
@@ -87,4 +63,55 @@ class WindowsRuleDataValidator implements RuleDataValidator {
   }
 }
 
-RuleDataValidator createRuleDataValidator() => WindowsRuleDataValidator();
+class AndroidRuleDataValidator implements RuleDataValidator {
+  const AndroidRuleDataValidator({this.channel = androidTunnelChannel});
+
+  final MethodChannel channel;
+
+  @override
+  Future<void> validate(RoutingPolicy policy) async {
+    for (final condition in _categories(policy)) {
+      final valid = await channel.invokeMethod<bool>(
+        'validate',
+        _validationConfig(condition),
+      );
+      if (valid != true) {
+        throw FormatException(
+          'Xray could not validate ${condition.kind.name}:${condition.matchValue}. '
+          'Check the category and disconnect before editing routes.',
+        );
+      }
+    }
+  }
+}
+
+Iterable<Condition> _categories(RoutingPolicy policy) => {
+  for (final path in policy.paths)
+    for (final condition in analyzePath(path).selector.conditions)
+      if (condition.kind == ConditionKind.geosite ||
+          condition.kind == ConditionKind.geoip)
+        (condition.kind, condition.matchValue): condition,
+}.values;
+
+String _validationConfig(Condition condition) {
+  final field = condition.kind == ConditionKind.geosite ? 'domain' : 'ip';
+  return jsonEncode({
+    'inbounds': <Object>[],
+    'outbounds': [
+      {'tag': 'direct', 'protocol': 'freedom'},
+    ],
+    'routing': {
+      'rules': [
+        {
+          'type': 'field',
+          field: ['${condition.kind.name}:${condition.matchValue}'],
+          'outboundTag': 'direct',
+        },
+      ],
+    },
+  });
+}
+
+RuleDataValidator createRuleDataValidator() => Platform.isAndroid
+    ? const AndroidRuleDataValidator()
+    : WindowsRuleDataValidator();

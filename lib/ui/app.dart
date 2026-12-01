@@ -1422,9 +1422,7 @@ class _PathEditorState extends State<_PathEditor> {
                         for (final kind in ConditionKind.values)
                           if (!widget.controller.isAndroid ||
                               kind == kinds[i] ||
-                              (kind != ConditionKind.process &&
-                                  kind != ConditionKind.geosite &&
-                                  kind != ConditionKind.geoip))
+                              kind != ConditionKind.process)
                             DropdownMenuItem(
                               value: kind,
                               child: Text(

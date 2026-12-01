@@ -28,7 +28,10 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
-                        "validate" -> UniVpnService.validate(configuration(call.arguments)) { valid ->
+                        "ruleDataPath" -> UniVpnService.ruleDataPath(applicationContext) { path ->
+                            result.success(path)
+                        }
+                        "validate" -> UniVpnService.validate(applicationContext, configuration(call.arguments)) { valid ->
                             result.success(valid)
                         }
                         "consent" -> requestVpnConsent(result)

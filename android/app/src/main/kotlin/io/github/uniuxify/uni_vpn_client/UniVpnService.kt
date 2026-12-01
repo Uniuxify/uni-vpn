@@ -41,12 +41,20 @@ class UniVpnService : VpnService() {
 
         fun status(): Map<String, String?> = mapOf("state" to state, "message" to message)
 
-        fun validate(config: String, result: (Boolean) -> Unit) {
+        fun ruleDataPath(context: Context, result: (String?) -> Unit) {
+            worker.execute {
+                val path = runCatching { XrayRuleData.directory(context).absolutePath }.getOrNull()
+                main.post { result(path) }
+            }
+        }
+
+        fun validate(context: Context, config: String, result: (Boolean) -> Unit) {
             worker.execute {
                 val valid = runCatching {
                     val validation = JSONObject(config)
                     // Android's descriptor only exists after consent and establishment.
                     validation.put("inbounds", JSONArray())
+                    validation.put("env", xrayEnvironment(context))
                     invoke("testXray", validation)
                 }.isSuccess
                 main.post { result(valid) }
@@ -92,6 +100,9 @@ class UniVpnService : VpnService() {
             }
             check(JSONObject(LibXray.invoke(request.toString())).optBoolean("success"))
         }
+
+        private fun xrayEnvironment(context: Context): JSONObject =
+            JSONObject().put("xray.location.asset", XrayRuleData.directory(context).absolutePath)
     }
 
     private val stopping = AtomicBoolean(false)
@@ -150,7 +161,7 @@ class UniVpnService : VpnService() {
             }
             LibXray.setDNS(protector, resolvers.getString(0) + ":53")
             resolverInstalled = true
-            config.put("env", JSONObject().put("xray.tun.fd", checkNotNull(tunnel).fd.toString()))
+            config.put("env", xrayEnvironment(this).put("xray.tun.fd", checkNotNull(tunnel).fd.toString()))
             config.put("log", JSONObject().put("loglevel", "none"))
             invoke("runXray", config)
             coreStarted = true
