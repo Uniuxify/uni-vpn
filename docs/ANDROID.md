@@ -44,6 +44,10 @@ To include an end-to-end Direct check on the emulator, serve a local HTTP fixtur
 
 Both live checks passed on an Android 16 x86_64 emulator. Installing only `::/1` made Connect fail with the route-readiness error. Compiling the Direct rule to Block produced an empty HTTP response and failed the status assertion. The tests passed again with both defects removed.
 
+For an offline VLESS + REALITY check, use Python 3.11 or newer on the Windows development host and run `python scripts/test-android-reality.py <emulator-id>`. The script verifies the pinned Windows Xray executable, creates a one-time REALITY profile, and runs the Direct, Block, and VLESS tests over the Android TUN. Accept the VPN consent prompt if it appears. The fixture binds to host loopback and serves one HTTP target. The response for the documentation-only VLESS destination can come only from the local Xray server. The temporary server stops and its configuration is removed on exit. Use only generated fixture profiles in Flutter test definitions.
+
+The local Android 16 x86_64 run observed a Proxy decision and received HTTP 200 and the expected body over VLESS + REALITY with Vision. Replacing the outbound's REALITY public key with an invalid value produced an empty response and failed the HTTP status assertion. Restoring the key passed the original three-case run.
+
 ### Physical device release check
 
 Use the APK built from the revision under test. Record the app revision, Android version, and connection type. On a dedicated device, start from a disconnected baseline and use an approved HTTPS IP-check endpoint. Import the authorized VLESS + REALITY profile in the app. Keep the subscription URL and profile secrets out of the report.
